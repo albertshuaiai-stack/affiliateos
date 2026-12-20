@@ -1,0 +1,137 @@
+package com.affiliateos.backend.membership.domain;
+
+import com.affiliateos.backend.authorization.domain.Role;
+
+import com.affiliateos.backend.identity.domain.UserAccount;
+import com.affiliateos.backend.workspace.domain.Workspace;
+import jakarta.persistence.*;
+
+import java.time.Instant;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.Set;
+import java.util.HashSet;
+
+@Entity
+@Table(name = "workspace_memberships")
+public class WorkspaceMembership {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "workspace_id", nullable = false)
+    private Workspace workspace;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
+    @JoinColumn(name = "user_id", nullable = false)
+    private UserAccount user;
+
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(
+        name = "membership_roles",
+        joinColumns = @JoinColumn(name = "membership_id"),
+        inverseJoinColumns = @JoinColumn(name = "role_id")
+    )
+    private Set<Role> roles = new HashSet<>();
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 20)
+    private MembershipStatus status = MembershipStatus.ACTIVE;
+
+    @Column(name = "joined_at")
+    private Instant joinedAt;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private Instant createdAt;
+
+    @Column(name = "updated_at", nullable = false)
+    private Instant updatedAt;
+
+    protected WorkspaceMembership() {
+    }
+
+    public WorkspaceMembership(Workspace workspace, UserAccount user) {
+        this.workspace = Objects.requireNonNull(workspace);
+        this.user = Objects.requireNonNull(user);
+        this.status = MembershipStatus.ACTIVE;
+        this.joinedAt = Instant.now();
+    }
+
+    @PrePersist
+    protected void onCreate() {
+        Instant now = Instant.now();
+
+        if (createdAt == null) {
+            createdAt = now;
+        }
+
+        updatedAt = now;
+
+        if (status == null) {
+            status = MembershipStatus.ACTIVE;
+        }
+
+        if (status == MembershipStatus.ACTIVE && joinedAt == null) {
+            joinedAt = now;
+        }
+    }
+
+    @PreUpdate
+    protected void onUpdate() {
+        updatedAt = Instant.now();
+    }
+
+    public void assignRole(Role role) {
+        this.roles.add(Objects.requireNonNull(role));
+    }
+
+    public Set<Role> getRoles() {
+        return roles;
+    }
+
+    public void suspend() {
+        this.status = MembershipStatus.SUSPENDED;
+    }
+
+    public void reactivate() {
+        this.status = MembershipStatus.ACTIVE;
+
+        if (this.joinedAt == null) {
+            this.joinedAt = Instant.now();
+        }
+    }
+
+    public void remove() {
+        this.status = MembershipStatus.REMOVED;
+    }
+
+    public UUID getId() {
+        return id;
+    }
+
+    public Workspace getWorkspace() {
+        return workspace;
+    }
+
+    public UserAccount getUser() {
+        return user;
+    }
+
+    public MembershipStatus getStatus() {
+        return status;
+    }
+
+    public Instant getJoinedAt() {
+        return joinedAt;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
+    }
+
+    public Instant getUpdatedAt() {
+        return updatedAt;
+    }
+}
