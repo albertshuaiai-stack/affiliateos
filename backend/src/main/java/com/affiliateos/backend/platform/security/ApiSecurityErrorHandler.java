@@ -77,6 +77,7 @@ public class ApiSecurityErrorHandler
         response.setContentType(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
         response.setCharacterEncoding("UTF-8");
         response.setHeader("Cache-Control", "no-store");
+        response.setHeader("Pragma", "no-cache");
 
         objectMapper.writeValue(response.getOutputStream(), problem);
     }

@@ -50,7 +50,10 @@ public class AuthController {
     ) {
         UserLoginResponse response = loginService.login(request);
 
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .body(response);
     }
 
     @PostMapping("/refresh")
@@ -60,7 +63,10 @@ public class AuthController {
         RefreshTokenResponse response =
                 refreshTokenService.refresh(request.refreshToken());
 
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .body(response);
     }
 
     @PostMapping("/logout")

@@ -1,6 +1,8 @@
 package com.affiliateos.backend.platform.exception;
 
 import com.affiliateos.backend.identity.application.PasswordTooLongException;
+import com.affiliateos.backend.identity.application.InvalidCredentialsException;
+import com.affiliateos.backend.identity.application.InvalidRefreshTokenException;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
@@ -102,6 +104,30 @@ class ApiExceptionHandlerTests {
         );
     }
 
+
+    @Test
+    void handleInvalidCredentialsShouldPreventCaching() {
+        ResponseEntity<ProblemDetail> response =
+                handler.handleInvalidCredentials(new InvalidCredentialsException());
+
+        assertAll(
+                () -> assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode()),
+                () -> assertEquals("no-store", response.getHeaders().getCacheControl()),
+                () -> assertEquals("no-cache", response.getHeaders().getFirst("Pragma"))
+        );
+    }
+
+    @Test
+    void handleInvalidRefreshTokenShouldPreventCaching() {
+        ResponseEntity<ProblemDetail> response =
+                handler.handleInvalidRefreshToken(new InvalidRefreshTokenException());
+
+        assertAll(
+                () -> assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode()),
+                () -> assertEquals("no-store", response.getHeaders().getCacheControl()),
+                () -> assertEquals("no-cache", response.getHeaders().getFirst("Pragma"))
+        );
+    }
 
     private void sampleMethod(String value) {
         // Used to provide a real MethodParameter for validation testing.

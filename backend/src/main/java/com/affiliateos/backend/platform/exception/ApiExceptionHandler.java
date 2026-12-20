@@ -91,6 +91,8 @@ public class ApiExceptionHandler {
 
         return ResponseEntity
                 .status(HttpStatus.UNAUTHORIZED)
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
                 .body(problem);
     }
 
@@ -109,6 +111,8 @@ public class ApiExceptionHandler {
 
         return ResponseEntity
                 .status(HttpStatus.UNAUTHORIZED)
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
                 .body(problem);
     }
 
