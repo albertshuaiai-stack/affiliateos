@@ -13,7 +13,8 @@ public class SecurityConfiguration {
 
     @Bean
     public SecurityFilterChain applicationSecurityFilterChain(
-            HttpSecurity http
+            HttpSecurity http,
+            ApiSecurityErrorHandler apiSecurityErrorHandler
     ) throws Exception {
 
         http
@@ -27,6 +28,11 @@ public class SecurityConfiguration {
                 session.sessionCreationPolicy(
                     SessionCreationPolicy.STATELESS
                 )
+            )
+
+            .exceptionHandling(exception -> exception
+                .authenticationEntryPoint(apiSecurityErrorHandler)
+                .accessDeniedHandler(apiSecurityErrorHandler)
             )
 
             .authorizeHttpRequests(authorize -> authorize
@@ -52,8 +58,10 @@ public class SecurityConfiguration {
                 .anyRequest().authenticated()
             )
 
-            .oauth2ResourceServer(oauth2 ->
-                oauth2.jwt(jwt -> {})
+            .oauth2ResourceServer(oauth2 -> oauth2
+                .jwt(jwt -> {})
+                .authenticationEntryPoint(apiSecurityErrorHandler)
+                .accessDeniedHandler(apiSecurityErrorHandler)
             );
 
         return http.build();
