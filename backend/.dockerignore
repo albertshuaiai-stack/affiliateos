@@ -1,0 +1,28 @@
+# Git and build output
+.git
+.git/**
+target
+**/target
+
+# Secrets and environment files
+.secrets
+**/.secrets
+**/.secrets/**
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Private keys and certificates
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+
+# Backups and local tooling
+*.backup
+.idea
+.vscode
+*.log
