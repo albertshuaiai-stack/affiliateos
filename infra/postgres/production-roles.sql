@@ -1,0 +1,134 @@
+-- AffiliateOS production PostgreSQL roles and grants.
+--
+-- Execute as a database administrator connected to the target database.
+-- Run once before migrations and again after migrations.
+--
+-- This file deliberately does not set or change role passwords.
+-- Provision LOGIN credentials separately through the production secret process.
+-- No ALTER DEFAULT PRIVILEGES are configured: new tables require explicit grants.
+
+-- 1. Create roles if they do not exist.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_roles WHERE rolname = 'affiliateos_owner'
+    ) THEN
+        CREATE ROLE affiliateos_owner;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_roles WHERE rolname = 'affiliateos_migrator'
+    ) THEN
+        CREATE ROLE affiliateos_migrator;
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_roles WHERE rolname = 'affiliateos_app'
+    ) THEN
+        CREATE ROLE affiliateos_app;
+    END IF;
+END
+$$;
+
+-- 2. Enforce role attributes without changing passwords.
+ALTER ROLE affiliateos_owner
+    NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+    NOREPLICATION NOBYPASSRLS NOINHERIT;
+
+ALTER ROLE affiliateos_migrator
+    LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+    NOREPLICATION NOBYPASSRLS NOINHERIT;
+
+ALTER ROLE affiliateos_app
+    LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE
+    NOREPLICATION NOBYPASSRLS NOINHERIT;
+
+-- 3. Migrator may explicitly SET ROLE to owner, but does not inherit it.
+GRANT affiliateos_owner TO affiliateos_migrator
+    WITH SET TRUE, INHERIT FALSE;
+
+-- App must never inherit the owner role.
+REVOKE affiliateos_owner FROM affiliateos_app;
+
+-- 4. Database and schema access.
+DO $$
+BEGIN
+    EXECUTE format(
+        'GRANT CONNECT ON DATABASE %I TO affiliateos_migrator',
+        current_database()
+    );
+
+    EXECUTE format(
+        'GRANT CONNECT ON DATABASE %I TO affiliateos_app',
+        current_database()
+    );
+END
+$$;
+
+GRANT USAGE, CREATE ON SCHEMA public TO affiliateos_owner;
+GRANT USAGE ON SCHEMA public TO affiliateos_migrator;
+GRANT USAGE ON SCHEMA public TO affiliateos_app;
+
+REVOKE CREATE ON SCHEMA public FROM affiliateos_migrator;
+REVOKE CREATE ON SCHEMA public FROM affiliateos_app;
+
+-- 5. Remove previously granted direct table privileges from the app role.
+-- The following explicit grants define the intended application access.
+REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public
+    FROM affiliateos_app;
+
+REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public
+    FROM affiliateos_app;
+
+-- 6. Grant only the privileges required by the current application code.
+DO $$
+DECLARE
+    table_name TEXT;
+BEGIN
+    -- SELECT, INSERT, UPDATE
+    FOREACH table_name IN ARRAY ARRAY[
+        'users',
+        'workspaces',
+        'workspace_memberships',
+        'refresh_sessions',
+        'email_verification_tokens',
+        'email_outbox'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    -- SELECT, INSERT only
+    IF to_regclass('public.membership_roles') IS NOT NULL THEN
+        GRANT SELECT, INSERT ON TABLE public.membership_roles
+            TO affiliateos_app;
+    END IF;
+
+    -- SELECT only
+    FOREACH table_name IN ARRAY ARRAY[
+        'roles',
+        'permissions',
+        'role_permissions'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+END
+$$;
+
+-- Intentionally no application grants on:
+--   audit_logs
+--   flyway_schema_history
+--
+-- Intentionally no DELETE, TRUNCATE, REFERENCES, TRIGGER, or sequence grants.
+-- New tables require an explicit review and an explicit grant update here.

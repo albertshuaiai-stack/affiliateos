@@ -1,0 +1,406 @@
+package com.affiliateos.backend.platform.migration;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.testcontainers.containers.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.MountableFile;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.HashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@Testcontainers
+class DatabaseRolesPostgresIntegrationTests {
+
+    private static final String MIGRATOR_ROLE = "affiliateos_migrator";
+    private static final String APP_ROLE = "affiliateos_app";
+
+    private static final String MIGRATOR_PASSWORD =
+            "migration-test-password";
+
+    private static final String APP_PASSWORD =
+            "application-test-password";
+
+    private static final String PROBE_SEQUENCE =
+            "permission_probe_seq";
+
+    @org.testcontainers.junit.jupiter.Container
+    static final PostgreSQLContainer POSTGRES =
+            new PostgreSQLContainer("postgres:16-alpine")
+                    .withDatabaseName("affiliateos_database_roles_test")
+                    .withUsername("affiliateos_test")
+                    .withPassword("affiliateos_test");
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void shouldEnforceProductionDatabaseRoleBoundaries() throws Exception {
+        copyRoleScriptToContainer();
+
+        // First execution: roles and schema privileges before migrations.
+        executeRoleScript();
+
+        setRolePassword(MIGRATOR_ROLE, MIGRATOR_PASSWORD);
+        setRolePassword(APP_ROLE, APP_PASSWORD);
+
+        assertMigratorCannotCreateObjectsWithoutRoleSwitch();
+
+        // Run the real production migration runner against this isolated DB.
+        Path passwordFile = tempDir.resolve("migration-password");
+        Files.writeString(passwordFile, MIGRATOR_PASSWORD);
+
+        Map<String, String> environment = new HashMap<>();
+        environment.put(
+                "AFFILIATEOS_MIGRATION_DB_URL",
+                POSTGRES.getJdbcUrl()
+        );
+        environment.put(
+                "AFFILIATEOS_MIGRATION_DB_USERNAME",
+                MIGRATOR_ROLE
+        );
+        environment.put(
+                "AFFILIATEOS_MIGRATION_DB_PASSWORD_FILE",
+                passwordFile.toString()
+        );
+
+        assertEquals(0, MigrationMain.run(environment));
+
+        assertObjectOwner("users", "affiliateos_owner");
+        assertObjectOwner("flyway_schema_history", "affiliateos_owner");
+
+        // Create a sequence and deliberately grant it to App.
+        // The second script execution must remove this accidental grant.
+        createSequenceAndGrantToApp();
+
+        // Second execution: apply application table grants after migrations.
+        executeRoleScript();
+
+        assertRoleAttributes();
+        assertAppTablePrivileges();
+        assertAppCannotCreateObjects();
+        assertSequencePrivilegesRevoked();
+    }
+
+    private void copyRoleScriptToContainer() throws Exception {
+        Path script = locateRoleScript();
+
+        POSTGRES.copyFileToContainer(
+                MountableFile.forHostPath(script),
+                "/tmp/production-roles.sql"
+        );
+    }
+
+    private Path locateRoleScript() {
+        Path fromRepositoryRoot =
+                Path.of("infra/postgres/production-roles.sql");
+
+        Path fromBackendDirectory =
+                Path.of("../infra/postgres/production-roles.sql");
+
+        if (Files.isRegularFile(fromRepositoryRoot)) {
+            return fromRepositoryRoot.toAbsolutePath().normalize();
+        }
+
+        if (Files.isRegularFile(fromBackendDirectory)) {
+            return fromBackendDirectory.toAbsolutePath().normalize();
+        }
+
+        throw new IllegalStateException(
+                "Cannot locate infra/postgres/production-roles.sql"
+        );
+    }
+
+    private void executeRoleScript() throws Exception {
+        Container.ExecResult result = POSTGRES.execInContainer(
+                "psql",
+                "-v",
+                "ON_ERROR_STOP=1",
+                "-U",
+                POSTGRES.getUsername(),
+                "-d",
+                POSTGRES.getDatabaseName(),
+                "-f",
+                "/tmp/production-roles.sql"
+        );
+
+        assertEquals(
+                0,
+                result.getExitCode(),
+                "Role SQL failed:\n" + result.getStderr()
+                        + "\n" + result.getStdout()
+        );
+    }
+
+    private void setRolePassword(String role, String password)
+            throws SQLException {
+
+        try (Connection connection = openAdminConnection();
+             Statement statement = connection.createStatement()) {
+
+            statement.execute(
+                    "ALTER ROLE " + role + " PASSWORD '" + password + "'"
+            );
+        }
+    }
+
+    private void assertMigratorCannotCreateObjectsWithoutRoleSwitch()
+            throws SQLException {
+
+        try (Connection connection = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(),
+                MIGRATOR_ROLE,
+                MIGRATOR_PASSWORD
+        );
+             Statement statement = connection.createStatement()) {
+
+            assertThrows(
+                    SQLException.class,
+                    () -> statement.execute(
+                            "CREATE TABLE public.migrator_permission_probe "
+                                    + "(id INTEGER)"
+                    )
+            );
+        }
+    }
+
+    private void createSequenceAndGrantToApp() throws SQLException {
+        try (Connection connection = openAdminConnection();
+             Statement statement = connection.createStatement()) {
+
+            statement.execute("SET ROLE affiliateos_owner");
+            statement.execute(
+                    "CREATE SEQUENCE public." + PROBE_SEQUENCE
+            );
+            statement.execute("RESET ROLE");
+
+            statement.execute(
+                    "GRANT ALL PRIVILEGES ON SEQUENCE public."
+                            + PROBE_SEQUENCE + " TO " + APP_ROLE
+            );
+        }
+    }
+
+    private void assertRoleAttributes() throws SQLException {
+        String sql = """
+                SELECT rolname, rolsuper, rolinherit, rolcreaterole,
+                       rolcreatedb, rolcanlogin, rolreplication, rolbypassrls
+                FROM pg_roles
+                WHERE rolname IN (
+                    'affiliateos_owner',
+                    'affiliateos_migrator',
+                    'affiliateos_app'
+                )
+                """;
+
+        try (Connection connection = openAdminConnection();
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery(sql)) {
+
+            int count = 0;
+
+            while (result.next()) {
+                count++;
+
+                String role = result.getString("rolname");
+
+                assertFalse(result.getBoolean("rolsuper"));
+                assertFalse(result.getBoolean("rolcreaterole"));
+                assertFalse(result.getBoolean("rolcreatedb"));
+                assertFalse(result.getBoolean("rolreplication"));
+                assertFalse(result.getBoolean("rolbypassrls"));
+
+                if ("affiliateos_owner".equals(role)) {
+                    assertFalse(result.getBoolean("rolcanlogin"));
+                    assertFalse(result.getBoolean("rolinherit"));
+                } else {
+                    assertTrue(result.getBoolean("rolcanlogin"));
+                    assertFalse(result.getBoolean("rolinherit"));
+                }
+            }
+
+            assertEquals(3, count);
+        }
+
+        try (Connection connection = openAdminConnection();
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery("""
+                     SELECT set_option, inherit_option
+                     FROM pg_auth_members m
+                     JOIN pg_roles parent ON parent.oid = m.roleid
+                     JOIN pg_roles member ON member.oid = m.member
+                     WHERE parent.rolname = 'affiliateos_owner'
+                       AND member.rolname = 'affiliateos_migrator'
+                     """)) {
+
+            assertTrue(result.next());
+            assertTrue(result.getBoolean("set_option"));
+            assertFalse(result.getBoolean("inherit_option"));
+            assertFalse(result.next());
+        }
+    }
+
+    private void assertAppTablePrivileges() throws SQLException {
+        try (Connection connection = openAppConnection();
+             Statement statement = connection.createStatement()) {
+
+            assertPrivilege(statement, "users", "SELECT", true);
+            assertPrivilege(statement, "users", "INSERT", true);
+            assertPrivilege(statement, "users", "UPDATE", true);
+            assertPrivilege(statement, "users", "DELETE", false);
+
+            assertPrivilege(statement, "email_outbox", "SELECT", true);
+            assertPrivilege(statement, "email_outbox", "INSERT", true);
+            assertPrivilege(statement, "email_outbox", "UPDATE", true);
+            assertPrivilege(statement, "email_outbox", "DELETE", false);
+
+            assertPrivilege(statement, "membership_roles", "SELECT", true);
+            assertPrivilege(statement, "membership_roles", "INSERT", true);
+            assertPrivilege(statement, "membership_roles", "UPDATE", false);
+            assertPrivilege(statement, "membership_roles", "DELETE", false);
+
+            assertPrivilege(statement, "roles", "SELECT", true);
+            assertPrivilege(statement, "roles", "INSERT", false);
+            assertPrivilege(statement, "roles", "UPDATE", false);
+            assertPrivilege(statement, "roles", "DELETE", false);
+
+            assertPrivilege(statement, "audit_logs", "SELECT", false);
+            assertPrivilege(
+                    statement,
+                    "flyway_schema_history",
+                    "SELECT",
+                    false
+            );
+        }
+    }
+
+    private void assertPrivilege(
+            Statement statement,
+            String table,
+            String privilege,
+            boolean expected
+    ) throws SQLException {
+
+        String sql = "SELECT has_table_privilege("
+                + "current_user, "
+                + "'public." + table + "', "
+                + "'" + privilege + "')";
+
+        try (ResultSet result = statement.executeQuery(sql)) {
+            assertTrue(result.next());
+            assertEquals(
+                    expected,
+                    result.getBoolean(1),
+                    table + " " + privilege + " privilege mismatch"
+            );
+        }
+    }
+
+    private void assertAppCannotCreateObjects() throws SQLException {
+        try (Connection connection = openAppConnection();
+             Statement statement = connection.createStatement()) {
+
+            assertFalse(
+                    hasSchemaPrivilege(connection, "CREATE"),
+                    "App must not have CREATE on public schema"
+            );
+
+            assertThrows(
+                    SQLException.class,
+                    () -> statement.execute(
+                            "CREATE TABLE public.app_permission_probe "
+                                    + "(id INTEGER)"
+                    )
+            );
+        }
+    }
+
+    private boolean hasSchemaPrivilege(
+            Connection connection,
+            String privilege
+    ) throws SQLException {
+
+        try (Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery(
+                     "SELECT has_schema_privilege("
+                             + "current_user, 'public', '"
+                             + privilege + "')"
+             )) {
+
+            assertTrue(result.next());
+            return result.getBoolean(1);
+        }
+    }
+
+    private void assertSequencePrivilegesRevoked() throws SQLException {
+        try (Connection connection = openAppConnection();
+             Statement statement = connection.createStatement();
+             ResultSet result = statement.executeQuery(
+                     "SELECT "
+                             + "has_sequence_privilege(current_user, "
+                             + "'public." + PROBE_SEQUENCE + "', 'USAGE'), "
+                             + "has_sequence_privilege(current_user, "
+                             + "'public." + PROBE_SEQUENCE + "', 'SELECT'), "
+                             + "has_sequence_privilege(current_user, "
+                             + "'public." + PROBE_SEQUENCE + "', 'UPDATE')"
+             )) {
+
+            assertTrue(result.next());
+            assertFalse(result.getBoolean(1));
+            assertFalse(result.getBoolean(2));
+            assertFalse(result.getBoolean(3));
+        }
+    }
+
+    private void assertObjectOwner(String table, String expectedOwner)
+            throws SQLException {
+
+        try (Connection connection = openAdminConnection();
+             var statement = connection.prepareStatement("""
+                     SELECT pg_get_userbyid(c.relowner)
+                     FROM pg_class c
+                     JOIN pg_namespace n ON n.oid = c.relnamespace
+                     WHERE n.nspname = 'public'
+                       AND c.relname = ?
+                       AND c.relkind IN ('r', 'p')
+                     """)) {
+
+            statement.setString(1, table);
+
+            try (ResultSet result = statement.executeQuery()) {
+                assertTrue(result.next());
+                assertEquals(expectedOwner, result.getString(1));
+                assertFalse(result.next());
+            }
+        }
+    }
+
+    private Connection openAdminConnection() throws SQLException {
+        return DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(),
+                POSTGRES.getUsername(),
+                POSTGRES.getPassword()
+        );
+    }
+
+    private Connection openAppConnection() throws SQLException {
+        return DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(),
+                APP_ROLE,
+                APP_PASSWORD
+        );
+    }
+}
