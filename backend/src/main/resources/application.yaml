@@ -1,3 +1,30 @@
+affiliateos:
+  security:
+    jwt:
+      private-key-path: ${AFFILIATEOS_JWT_PRIVATE_KEY_PATH:.secrets/jwt-private.pem}
+      public-key-path: ${AFFILIATEOS_JWT_PUBLIC_KEY_PATH:.secrets/jwt-public.pem}
+  identity:
+    email-provider:
+      type: ${AFFILIATEOS_EMAIL_PROVIDER_TYPE:mock}
+      resend:
+        enabled: ${AFFILIATEOS_RESEND_ENABLED:false}
+        api-key: ${AFFILIATEOS_RESEND_API_KEY:}
+        from: ${AFFILIATEOS_RESEND_FROM:}
+        connect-timeout: ${AFFILIATEOS_RESEND_CONNECT_TIMEOUT:3s}
+        request-timeout: ${AFFILIATEOS_RESEND_REQUEST_TIMEOUT:10s}
+    email-verification:
+      token-ttl: 24h
+      verification-page-url: ${AFFILIATEOS_EMAIL_VERIFICATION_PAGE_URL:}
+      resend-rate-limit:
+        hmac-key: ${AFFILIATEOS_EMAIL_VERIFICATION_RATE_LIMIT_HMAC_KEY:}
+    email-outbox-encryption:
+      key: ${AFFILIATEOS_EMAIL_OUTBOX_ENCRYPTION_KEY:}
+      key-version: ${AFFILIATEOS_EMAIL_OUTBOX_ENCRYPTION_KEY_VERSION:}
+    email-outbox:
+      scheduler:
+        enabled: ${AFFILIATEOS_EMAIL_OUTBOX_SCHEDULER_ENABLED:false}
+        fixed-delay: ${AFFILIATEOS_EMAIL_OUTBOX_SCHEDULER_FIXED_DELAY:5s}
+
 spring:
   application:
     name: affiliateos-backend

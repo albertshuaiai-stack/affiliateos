@@ -1,0 +1,53 @@
+spring:
+  config:
+    import: "configtree:${AFFILIATEOS_CONFIGTREE_LOCATION:/run/secrets/app-config/}"
+
+  datasource:
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: none
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  data:
+    redis:
+      host: ${SPRING_DATA_REDIS_HOST}
+      port: ${SPRING_DATA_REDIS_PORT}
+      password: ${SPRING_DATA_REDIS_PASSWORD}
+
+  flyway:
+    enabled: false
+
+affiliateos:
+  security:
+    jwt:
+      private-key-path: ${AFFILIATEOS_JWT_PRIVATE_KEY_PATH}
+      public-key-path: ${AFFILIATEOS_JWT_PUBLIC_KEY_PATH}
+
+  identity:
+    email-provider:
+      type: ${AFFILIATEOS_EMAIL_PROVIDER_TYPE:mock}
+      resend:
+        enabled: ${AFFILIATEOS_RESEND_ENABLED:false}
+        from: ${AFFILIATEOS_RESEND_FROM:}
+        connect-timeout: ${AFFILIATEOS_RESEND_CONNECT_TIMEOUT:3s}
+        request-timeout: ${AFFILIATEOS_RESEND_REQUEST_TIMEOUT:10s}
+
+    email-verification:
+      token-ttl: 24h
+      verification-page-url: ${AFFILIATEOS_EMAIL_VERIFICATION_PAGE_URL:}
+
+    email-outbox:
+      scheduler:
+        enabled: ${AFFILIATEOS_EMAIL_OUTBOX_SCHEDULER_ENABLED:false}
+        fixed-delay: ${AFFILIATEOS_EMAIL_OUTBOX_SCHEDULER_FIXED_DELAY:5s}
+
+server:
+  port: ${SERVER_PORT:8080}

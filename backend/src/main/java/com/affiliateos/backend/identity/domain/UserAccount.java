@@ -25,7 +25,7 @@ public class UserAccount {
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 30)
-    private UserStatus status = UserStatus.ACTIVE;
+    private UserStatus status = UserStatus.PENDING_VERIFICATION;
 
     @Column(name = "email_verified_at")
     private Instant emailVerifiedAt;
@@ -53,7 +53,7 @@ public class UserAccount {
         this.email = normalizeEmail(email);
         this.displayName = requireText(displayName, "Display name").trim();
         this.passwordHash = requireText(passwordHash, "Password hash");
-        this.status = UserStatus.ACTIVE;
+        this.status = UserStatus.PENDING_VERIFICATION;
     }
 
     private static String normalizeEmail(String email) {
@@ -81,7 +81,7 @@ public class UserAccount {
         updatedAt = now;
 
         if (status == null) {
-            status = UserStatus.ACTIVE;
+            status = UserStatus.PENDING_VERIFICATION;
         }
     }
 
@@ -95,11 +95,25 @@ public class UserAccount {
     }
 
     public void markEmailVerified() {
-        this.emailVerifiedAt = Instant.now();
+        if (this.status == UserStatus.ACTIVE) {
+            if (this.emailVerifiedAt == null) {
+                throw new IllegalStateException(
+                        "An active account must already have a verified email"
+                );
+            }
 
-        if (this.status == UserStatus.PENDING_VERIFICATION) {
-            this.status = UserStatus.ACTIVE;
+            // Idempotent: do not change the original verification timestamp.
+            return;
         }
+
+        if (this.status != UserStatus.PENDING_VERIFICATION) {
+            throw new IllegalStateException(
+                    "Only a pending-verification account can be activated"
+            );
+        }
+
+        this.emailVerifiedAt = Instant.now();
+        this.status = UserStatus.ACTIVE;
     }
 
     public void disable() {

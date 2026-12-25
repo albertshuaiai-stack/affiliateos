@@ -17,6 +17,26 @@ import java.util.UUID;
 public interface RefreshSessionRepository
         extends JpaRepository<RefreshSession, UUID> {
 
+    @Query("""
+            SELECT s.familyId
+            FROM RefreshSession s
+            WHERE s.tokenHash = :tokenHash
+            """)
+    Optional<UUID> findFamilyIdByTokenHash(
+            @Param("tokenHash") String tokenHash
+    );
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT s
+            FROM RefreshSession s
+            WHERE s.familyId = :familyId
+              AND s.parentSession IS NULL
+            """)
+    Optional<RefreshSession> findFamilyRootForUpdate(
+            @Param("familyId") UUID familyId
+    );
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("""
             SELECT s

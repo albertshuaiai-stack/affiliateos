@@ -1,9 +1,14 @@
 package com.affiliateos.backend.platform.exception;
 
 import com.affiliateos.backend.identity.application.EmailAlreadyRegisteredException;
+import com.affiliateos.backend.identity.application.EmailVerificationResendRateLimitUnavailableException;
+import com.affiliateos.backend.identity.application.InvalidEmailVerificationTokenException;
 import com.affiliateos.backend.identity.application.InvalidCredentialsException;
 import com.affiliateos.backend.identity.application.InvalidRefreshTokenException;
 import com.affiliateos.backend.identity.application.PasswordTooLongException;
+import com.affiliateos.backend.identity.web.RegistrationAcceptedResponse;
+
+import org.hibernate.exception.ConstraintViolationException;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -29,7 +34,7 @@ public class ApiExceptionHandler {
         problem.setTitle("Validation failed");
         problem.setProperty("code", "VALIDATION_FAILED");
 
-        return ResponseEntity.badRequest().body(problem);
+        return errorResponse(HttpStatus.BAD_REQUEST, problem);
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
@@ -44,22 +49,14 @@ public class ApiExceptionHandler {
         problem.setTitle("Malformed request");
         problem.setProperty("code", "MALFORMED_REQUEST");
 
-        return ResponseEntity.badRequest().body(problem);
+        return errorResponse(HttpStatus.BAD_REQUEST, problem);
     }
 
     @ExceptionHandler(EmailAlreadyRegisteredException.class)
-    public ResponseEntity<ProblemDetail> handleDuplicateEmail(
+    public ResponseEntity<?> handleDuplicateEmail(
             EmailAlreadyRegisteredException exception
     ) {
-        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
-                HttpStatus.CONFLICT,
-                exception.getMessage()
-        );
-
-        problem.setTitle("Email already registered");
-        problem.setProperty("code", "EMAIL_ALREADY_REGISTERED");
-
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+        return registrationAcceptedResponse();
     }
 
     @ExceptionHandler(PasswordTooLongException.class)
@@ -74,7 +71,7 @@ public class ApiExceptionHandler {
         problem.setTitle("Password too long");
         problem.setProperty("code", "PASSWORD_TOO_LONG");
 
-        return ResponseEntity.badRequest().body(problem);
+        return errorResponse(HttpStatus.BAD_REQUEST, problem);
     }
 
     @ExceptionHandler(InvalidCredentialsException.class)
@@ -89,11 +86,7 @@ public class ApiExceptionHandler {
         problem.setTitle("Authentication failed");
         problem.setProperty("code", "INVALID_CREDENTIALS");
 
-        return ResponseEntity
-                .status(HttpStatus.UNAUTHORIZED)
-                .header("Cache-Control", "no-store")
-                .header("Pragma", "no-cache")
-                .body(problem);
+        return errorResponse(HttpStatus.UNAUTHORIZED, problem);
     }
 
 
@@ -109,17 +102,48 @@ public class ApiExceptionHandler {
         problem.setTitle("Refresh token rejected");
         problem.setProperty("code", "INVALID_REFRESH_TOKEN");
 
-        return ResponseEntity
-                .status(HttpStatus.UNAUTHORIZED)
-                .header("Cache-Control", "no-store")
-                .header("Pragma", "no-cache")
-                .body(problem);
+        return errorResponse(HttpStatus.UNAUTHORIZED, problem);
+    }
+
+
+    @ExceptionHandler(EmailVerificationResendRateLimitUnavailableException.class)
+    public ResponseEntity<ProblemDetail> handleEmailVerificationRateLimitUnavailable(
+            EmailVerificationResendRateLimitUnavailableException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.SERVICE_UNAVAILABLE,
+                "The service is temporarily unavailable. Please try again later."
+        );
+
+        problem.setTitle("Service temporarily unavailable");
+        problem.setProperty("code", "RATE_LIMIT_SERVICE_UNAVAILABLE");
+
+        return errorResponse(HttpStatus.SERVICE_UNAVAILABLE, problem);
+    }
+
+    @ExceptionHandler(InvalidEmailVerificationTokenException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidEmailVerificationToken(
+            InvalidEmailVerificationTokenException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                "The verification link is invalid or expired."
+        );
+
+        problem.setTitle("Email verification failed");
+        problem.setProperty("code", "INVALID_EMAIL_VERIFICATION_TOKEN");
+
+        return errorResponse(HttpStatus.BAD_REQUEST, problem);
     }
 
     @ExceptionHandler(DataIntegrityViolationException.class)
-    public ResponseEntity<ProblemDetail> handleDataConflict(
+    public ResponseEntity<?> handleDataConflict(
             DataIntegrityViolationException exception
     ) {
+        if (hasConstraintName(exception, "uk_users_email_lower")) {
+            return registrationAcceptedResponse();
+        }
+
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.CONFLICT,
                 "The request conflicts with existing data."
@@ -128,8 +152,51 @@ public class ApiExceptionHandler {
         problem.setTitle("Data conflict");
         problem.setProperty("code", "DATA_CONFLICT");
 
-        return ResponseEntity.status(HttpStatus.CONFLICT).body(problem);
+        return errorResponse(HttpStatus.CONFLICT, problem);
     }
 
+    private boolean hasConstraintName(
+            Throwable exception,
+            String expectedConstraintName
+    ) {
+        Throwable current = exception;
+
+        while (current != null) {
+            if (current instanceof ConstraintViolationException violation
+                    && expectedConstraintName.equals(
+                            violation.getConstraintName()
+                    )) {
+                return true;
+            }
+
+            Throwable next = current.getCause();
+            if (next == current) {
+                break;
+            }
+            current = next;
+        }
+
+        return false;
+    }
+
+    private ResponseEntity<RegistrationAcceptedResponse>
+    registrationAcceptedResponse() {
+        return ResponseEntity.accepted()
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .body(RegistrationAcceptedResponse.generic());
+    }
+
+
+
+    private ResponseEntity<ProblemDetail> errorResponse(
+            HttpStatus status,
+            ProblemDetail problem
+    ) {
+        return ResponseEntity.status(status)
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .body(problem);
+    }
 
 }

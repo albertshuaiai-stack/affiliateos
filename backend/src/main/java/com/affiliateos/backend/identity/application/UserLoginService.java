@@ -1,5 +1,8 @@
 package com.affiliateos.backend.identity.application;
 
+import com.affiliateos.backend.platform.security.JwtTokenConstants;
+import com.affiliateos.backend.platform.security.DummyPasswordHash;
+
 import com.affiliateos.backend.identity.domain.RefreshSession;
 import com.affiliateos.backend.identity.domain.UserAccount;
 import com.affiliateos.backend.identity.infrastructure.RefreshSessionRepository;
@@ -17,6 +20,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -30,19 +35,22 @@ public class UserLoginService {
     private final PasswordEncoder passwordEncoder;
     private final JwtEncoder jwtEncoder;
     private final RefreshTokenGenerator refreshTokenGenerator;
+    private final DummyPasswordHash dummyPasswordHash;
 
     public UserLoginService(
             UserAccountRepository userRepository,
             RefreshSessionRepository refreshSessionRepository,
             PasswordEncoder passwordEncoder,
             JwtEncoder jwtEncoder,
-            RefreshTokenGenerator refreshTokenGenerator
+            RefreshTokenGenerator refreshTokenGenerator,
+            DummyPasswordHash dummyPasswordHash
     ) {
         this.userRepository = userRepository;
         this.refreshSessionRepository = refreshSessionRepository;
         this.passwordEncoder = passwordEncoder;
         this.jwtEncoder = jwtEncoder;
         this.refreshTokenGenerator = refreshTokenGenerator;
+        this.dummyPasswordHash = dummyPasswordHash;
     }
 
     @Transactional
@@ -50,31 +58,37 @@ public class UserLoginService {
 
         String normalizedEmail = request.email().trim();
 
-        UserAccount user = userRepository
-                .findByEmailIgnoreCase(normalizedEmail)
-                .orElseThrow(InvalidCredentialsException::new);
+        Optional<UserAccount> userOptional =
+                userRepository.findByEmailIgnoreCase(normalizedEmail);
 
-        if (!user.isActive()) {
-            throw new InvalidCredentialsException();
-        }
+        String candidatePasswordHash = userOptional
+                .map(UserAccount::getPasswordHash)
+                .orElseGet(dummyPasswordHash::getHash);
 
-        if (!passwordEncoder.matches(
+        boolean passwordMatches = passwordEncoder.matches(
                 request.password(),
-                user.getPasswordHash()
-        )) {
+                candidatePasswordHash
+        );
+
+        if (userOptional.isEmpty()
+                || !userOptional.get().isActive()
+                || !passwordMatches) {
             throw new InvalidCredentialsException();
         }
+
+        UserAccount user = userOptional.get();
 
         Instant now = Instant.now();
         Instant accessExpiresAt = now.plusSeconds(ACCESS_TOKEN_TTL_SECONDS);
 
         JwtClaimsSet claims = JwtClaimsSet.builder()
-                .issuer("affiliateos")
+                .issuer(JwtTokenConstants.ISSUER)
                 .subject(user.getId().toString())
                 .issuedAt(now)
                 .expiresAt(accessExpiresAt)
                 .id(UUID.randomUUID().toString())
-                .claim("token_type", "access")
+                .audience(List.of(JwtTokenConstants.AUDIENCE))
+                .claim("token_type", JwtTokenConstants.ACCESS_TOKEN_TYPE)
                 .claim("email", user.getEmail())
                 .build();
 

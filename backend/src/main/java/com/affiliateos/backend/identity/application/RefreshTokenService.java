@@ -10,14 +10,11 @@ import org.springframework.stereotype.Service;
 public class RefreshTokenService {
 
     private final RefreshTokenRotationService rotationService;
-    private final RefreshTokenRevocationService revocationService;
 
     public RefreshTokenService(
-            RefreshTokenRotationService rotationService,
-            RefreshTokenRevocationService revocationService
+            RefreshTokenRotationService rotationService
     ) {
         this.rotationService = rotationService;
-        this.revocationService = revocationService;
     }
 
     public RefreshTokenResponse refresh(String rawRefreshToken) {
@@ -28,12 +25,7 @@ public class RefreshTokenService {
             return result.response();
         }
 
-        if (result.outcome() == Outcome.REPLAY) {
-            // The rotation transaction has ended and released its row lock.
-            // Revoke in a separate transaction so the change is committed.
-            revocationService.revokeFamily(result.familyId());
-        }
-
+        // Replay revocation is committed by the rotation transaction.
         throw new InvalidRefreshTokenException();
     }
 }

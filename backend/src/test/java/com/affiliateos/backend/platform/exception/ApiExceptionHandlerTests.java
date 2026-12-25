@@ -1,11 +1,19 @@
 package com.affiliateos.backend.platform.exception;
 
 import com.affiliateos.backend.identity.application.PasswordTooLongException;
+import com.affiliateos.backend.identity.application.EmailVerificationResendRateLimitUnavailableException;
+import com.affiliateos.backend.identity.application.EmailAlreadyRegisteredException;
+import com.affiliateos.backend.identity.application.InvalidEmailVerificationTokenException;
 import com.affiliateos.backend.identity.application.InvalidCredentialsException;
 import com.affiliateos.backend.identity.application.InvalidRefreshTokenException;
+import com.affiliateos.backend.identity.web.RegistrationAcceptedResponse;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
+
+import java.sql.SQLException;
 import org.springframework.core.MethodParameter;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +28,46 @@ class ApiExceptionHandlerTests {
 
     private final ApiExceptionHandler handler = new ApiExceptionHandler();
 
+
+    @Test
+    void handleEmailVerificationRateLimitUnavailableShouldReturnGenericServiceUnavailable() {
+        EmailVerificationResendRateLimitUnavailableException exception =
+                new EmailVerificationResendRateLimitUnavailableException(
+                        new RuntimeException("redis.internal.example.com secret-detail")
+                );
+
+        ResponseEntity<ProblemDetail> response =
+                handler.handleEmailVerificationRateLimitUnavailable(exception);
+
+        assertNoStore(response);
+
+        assertAll(
+                () -> assertEquals(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        response.getStatusCode()
+                ),
+                () -> assertNotNull(response.getBody()),
+                () -> assertEquals(
+                        "Service temporarily unavailable",
+                        response.getBody().getTitle()
+                ),
+                () -> assertEquals(
+                        "The service is temporarily unavailable. Please try again later.",
+                        response.getBody().getDetail()
+                ),
+                () -> assertEquals(
+                        "RATE_LIMIT_SERVICE_UNAVAILABLE",
+                        response.getBody().getProperties().get("code")
+                ),
+                () -> assertFalse(
+                        response.getBody().getDetail().contains("redis.internal.example.com")
+                ),
+                () -> assertFalse(
+                        response.getBody().getDetail().contains("secret-detail")
+                )
+        );
+    }
+
     @Test
     void handlePasswordTooLongShouldReturnBadRequest() {
         PasswordTooLongException exception =
@@ -27,6 +75,8 @@ class ApiExceptionHandlerTests {
 
         ResponseEntity<ProblemDetail> response =
                 handler.handlePasswordTooLong(exception);
+
+        assertNoStore(response);
 
         assertAll(
                 () -> assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode()),
@@ -66,6 +116,8 @@ class ApiExceptionHandlerTests {
         ResponseEntity<ProblemDetail> response =
                 handler.handleValidationFailure(exception);
 
+        assertNoStore(response);
+
         assertAll(
                 () -> assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode()),
                 () -> assertNotNull(response.getBody()),
@@ -88,6 +140,8 @@ class ApiExceptionHandlerTests {
 
         ResponseEntity<ProblemDetail> response =
                 handler.handleMalformedRequest(exception);
+
+        assertNoStore(response);
 
         assertAll(
                 () -> assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode()),
@@ -126,6 +180,142 @@ class ApiExceptionHandlerTests {
                 () -> assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode()),
                 () -> assertEquals("no-store", response.getHeaders().getCacheControl()),
                 () -> assertEquals("no-cache", response.getHeaders().getFirst("Pragma"))
+        );
+    }
+
+
+    @Test
+    void handleDuplicateEmailShouldReturnGenericAcceptedResponse() {
+        ResponseEntity<?> response =
+                handler.handleDuplicateEmail(
+                        new EmailAlreadyRegisteredException("existing@example.com")
+                );
+
+        assertNoStore(response);
+
+        assertAll(
+                () -> assertEquals(HttpStatus.ACCEPTED, response.getStatusCode()),
+                () -> assertEquals(
+                        RegistrationAcceptedResponse.generic(),
+                        response.getBody()
+                )
+        );
+    }
+
+    @Test
+    void handleEmailUniqueConstraintViolationShouldReturnGenericAcceptedResponse() {
+        ConstraintViolationException hibernateException =
+                new ConstraintViolationException(
+                        "Duplicate email",
+                        new SQLException("duplicate key", "23505"),
+                        "uk_users_email_lower"
+                );
+
+        DataIntegrityViolationException exception =
+                new DataIntegrityViolationException(
+                        "Email already exists",
+                        hibernateException
+                );
+
+        ResponseEntity<?> response =
+                handler.handleDataConflict(exception);
+
+        assertNoStore(response);
+
+        assertAll(
+                () -> assertEquals(HttpStatus.ACCEPTED, response.getStatusCode()),
+                () -> assertEquals(
+                        RegistrationAcceptedResponse.generic(),
+                        response.getBody()
+                )
+        );
+    }
+
+    @Test
+    void handleDifferentConstraintViolationShouldRemainDataConflict() {
+        ConstraintViolationException hibernateException =
+                new ConstraintViolationException(
+                        "Duplicate workspace slug",
+                        new SQLException("duplicate key", "23505"),
+                        "uk_workspaces_slug"
+                );
+
+        DataIntegrityViolationException exception =
+                new DataIntegrityViolationException(
+                        "Workspace conflict",
+                        hibernateException
+                );
+
+        ResponseEntity<?> response =
+                handler.handleDataConflict(exception);
+
+        assertNoStore(response);
+
+        assertAll(
+                () -> assertEquals(HttpStatus.CONFLICT, response.getStatusCode()),
+                () -> assertNotNull(response.getBody()),
+                () -> assertEquals(
+                        "DATA_CONFLICT",
+                        ((ProblemDetail) response.getBody())
+                                .getProperties().get("code")
+                )
+        );
+    }
+
+
+    @Test
+    void handleInvalidEmailVerificationTokenShouldReturnGenericBadRequest() {
+        ResponseEntity<ProblemDetail> response =
+                handler.handleInvalidEmailVerificationToken(
+                        new InvalidEmailVerificationTokenException()
+                );
+
+        assertNoStore(response);
+
+        assertAll(
+                () -> assertEquals(HttpStatus.BAD_REQUEST, response.getStatusCode()),
+                () -> assertNotNull(response.getBody()),
+                () -> assertEquals(
+                        "Email verification failed",
+                        response.getBody().getTitle()
+                ),
+                () -> assertEquals(
+                        "The verification link is invalid or expired.",
+                        response.getBody().getDetail()
+                ),
+                () -> assertEquals(
+                        "INVALID_EMAIL_VERIFICATION_TOKEN",
+                        response.getBody().getProperties().get("code")
+                )
+        );
+    }
+
+    @Test
+    void handleDataConflictWithoutHibernateConstraintShouldRemainDataConflict() {
+        ResponseEntity<?> response =
+                handler.handleDataConflict(
+                        new DataIntegrityViolationException("Simulated conflict")
+                );
+
+        assertNoStore(response);
+
+        assertAll(
+                () -> assertEquals(HttpStatus.CONFLICT, response.getStatusCode()),
+                () -> assertEquals(
+                        "DATA_CONFLICT",
+                        ((ProblemDetail) response.getBody())
+                                .getProperties().get("code")
+                )
+        );
+    }
+
+    private void assertNoStore(ResponseEntity<?> response) {
+        assertAll(
+                () -> assertEquals("no-store", response.getHeaders().getCacheControl()),
+                () -> assertEquals(
+                        "no-cache",
+                        response.getHeaders().getFirst("Pragma")
+                )
         );
     }
 

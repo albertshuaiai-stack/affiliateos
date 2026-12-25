@@ -3,55 +3,69 @@ package com.affiliateos.backend.identity.application;
 import com.affiliateos.backend.authorization.domain.Role;
 import com.affiliateos.backend.authorization.infrastructure.RoleRepository;
 import com.affiliateos.backend.identity.domain.UserAccount;
+import com.affiliateos.backend.identity.domain.EmailOutboxMessage;
+import com.affiliateos.backend.identity.infrastructure.EmailOutboxRepository;
 import com.affiliateos.backend.identity.infrastructure.UserAccountRepository;
 import com.affiliateos.backend.identity.web.UserRegistrationRequest;
-import com.affiliateos.backend.identity.web.UserRegistrationResponse;
 import com.affiliateos.backend.membership.domain.WorkspaceMembership;
 import com.affiliateos.backend.membership.infrastructure.WorkspaceMembershipRepository;
 import com.affiliateos.backend.workspace.domain.Workspace;
 import com.affiliateos.backend.workspace.infrastructure.WorkspaceRepository;
 
-import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import tools.jackson.databind.json.JsonMapper;
+
 import java.nio.charset.StandardCharsets;
 import java.text.Normalizer;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
 public class UserRegistrationService {
+
+    private static final String EMAIL_VERIFICATION_EVENT_TYPE =
+            "EMAIL_VERIFICATION_REQUESTED";
 
     private final UserAccountRepository userRepository;
     private final WorkspaceRepository workspaceRepository;
     private final WorkspaceMembershipRepository membershipRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final EmailVerificationTokenService verificationTokenService;
+    private final EmailOutboxRepository emailOutboxRepository;
+    private final EmailOutboxPayloadEncryptor payloadEncryptor;
+    private final JsonMapper jsonMapper;
 
     public UserRegistrationService(
             UserAccountRepository userRepository,
             WorkspaceRepository workspaceRepository,
             WorkspaceMembershipRepository membershipRepository,
             RoleRepository roleRepository,
-            PasswordEncoder passwordEncoder
+            PasswordEncoder passwordEncoder,
+            EmailVerificationTokenService verificationTokenService,
+            EmailOutboxRepository emailOutboxRepository,
+            EmailOutboxPayloadEncryptor payloadEncryptor,
+            JsonMapper jsonMapper
     ) {
         this.userRepository = userRepository;
         this.workspaceRepository = workspaceRepository;
         this.membershipRepository = membershipRepository;
         this.roleRepository = roleRepository;
         this.passwordEncoder = passwordEncoder;
+        this.verificationTokenService = verificationTokenService;
+        this.emailOutboxRepository = emailOutboxRepository;
+        this.payloadEncryptor = payloadEncryptor;
+        this.jsonMapper = jsonMapper;
     }
 
     @Transactional
-    public UserRegistrationResponse register(UserRegistrationRequest request) {
+    public void register(UserRegistrationRequest request) {
 
         String normalizedEmail = request.email().trim().toLowerCase(Locale.ROOT);
-
-        if (userRepository.existsByEmailIgnoreCase(normalizedEmail)) {
-            throw new EmailAlreadyRegisteredException(normalizedEmail);
-        }
 
         if (request.password().getBytes(StandardCharsets.UTF_8).length > 72) {
             throw new PasswordTooLongException();
@@ -91,16 +105,45 @@ public class UserRegistrationService {
 
         membershipRepository.save(membership);
 
-        return new UserRegistrationResponse(
-            user.getId(),
-            workspace.getId(),
-            membership.getId(),
-            user.getEmail(),
-            workspace.getName(),
-            workspace.getSlug(),
-            user.getStatus().name(),
-            "Account and default workspace created successfully."
+        // Join the registration transaction through the injected Spring service.
+        String rawToken = verificationTokenService.createTokenForUser(
+                user.getId()
         );
+
+        // Bind the encrypted payload to both the outbox and user identities.
+        UUID outboxId = UUID.randomUUID();
+
+        byte[] plaintext = jsonMapper.writeValueAsBytes(
+                Map.of(
+                        "schemaVersion", 1,
+                        "userId", user.getId().toString(),
+                        "verificationToken", rawToken
+                )
+        );
+
+        try {
+            EmailOutboxPayloadEncryptor.EncryptedPayload encrypted =
+                    payloadEncryptor.encrypt(
+                            outboxId,
+                            user.getId(),
+                            plaintext
+                    );
+
+            EmailOutboxMessage outboxMessage = new EmailOutboxMessage(
+                    outboxId,
+                    EMAIL_VERIFICATION_EVENT_TYPE,
+                    user.getId(),
+                    normalizedEmail,
+                    encrypted.ciphertext(),
+                    encrypted.nonce(),
+                    encrypted.keyVersion()
+            );
+
+            emailOutboxRepository.saveAndFlush(outboxMessage);
+        } finally {
+            java.util.Arrays.fill(plaintext, (byte) 0);
+        }
+
     }
 
     private String generateUniqueSlug(String name) {

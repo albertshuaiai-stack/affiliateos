@@ -1,5 +1,7 @@
 package com.affiliateos.backend.identity.web;
 
+import com.affiliateos.backend.identity.application.EmailVerificationService;
+import com.affiliateos.backend.identity.application.EmailVerificationResendService;
 import com.affiliateos.backend.identity.application.RefreshTokenLogoutService;
 import com.affiliateos.backend.identity.application.RefreshTokenService;
 import com.affiliateos.backend.identity.application.UserLoginService;
@@ -7,7 +9,8 @@ import com.affiliateos.backend.identity.application.UserRegistrationService;
 
 import jakarta.validation.Valid;
 
-import org.springframework.http.HttpStatus;
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -19,29 +22,35 @@ public class AuthController {
     private final UserLoginService loginService;
     private final RefreshTokenService refreshTokenService;
     private final RefreshTokenLogoutService logoutService;
+    private final EmailVerificationService emailVerificationService;
+    private final EmailVerificationResendService emailVerificationResendService;
 
     public AuthController(
             UserRegistrationService registrationService,
             UserLoginService loginService,
             RefreshTokenService refreshTokenService,
-            RefreshTokenLogoutService logoutService
+            RefreshTokenLogoutService logoutService,
+            EmailVerificationService emailVerificationService,
+            EmailVerificationResendService emailVerificationResendService
     ) {
         this.registrationService = registrationService;
         this.loginService = loginService;
         this.refreshTokenService = refreshTokenService;
         this.logoutService = logoutService;
+        this.emailVerificationService = emailVerificationService;
+        this.emailVerificationResendService = emailVerificationResendService;
     }
 
     @PostMapping("/register")
-    public ResponseEntity<UserRegistrationResponse> register(
+    public ResponseEntity<RegistrationAcceptedResponse> register(
             @Valid @RequestBody UserRegistrationRequest request
     ) {
-        UserRegistrationResponse response =
-                registrationService.register(request);
+        registrationService.register(request);
 
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(response);
+        return ResponseEntity.accepted()
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .body(RegistrationAcceptedResponse.generic());
     }
 
     @PostMapping("/login")
@@ -69,12 +78,43 @@ public class AuthController {
                 .body(response);
     }
 
+    @PostMapping("/verify-email")
+    public ResponseEntity<Void> verifyEmail(
+            @Valid @RequestBody EmailVerificationRequest request
+    ) {
+        emailVerificationService.verify(request.token());
+
+        return ResponseEntity.noContent()
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .build();
+    }
+
+    @PostMapping("/resend-verification")
+    public ResponseEntity<RegistrationAcceptedResponse> resendVerification(
+            @Valid @RequestBody EmailVerificationResendRequest request,
+            HttpServletRequest servletRequest
+    ) {
+        emailVerificationResendService.resendVerification(
+                request.email(),
+                servletRequest.getRemoteAddr()
+        );
+
+        return ResponseEntity.accepted()
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .body(RegistrationAcceptedResponse.generic());
+    }
+
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(
             @Valid @RequestBody RefreshTokenRequest request
     ) {
         logoutService.logout(request.refreshToken());
 
-        return ResponseEntity.noContent().build();
+        return ResponseEntity.noContent()
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .build();
     }
 }

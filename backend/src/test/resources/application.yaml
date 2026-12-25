@@ -1,0 +1,8 @@
+affiliateos:
+  identity:
+    email-outbox-encryption:
+      key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      key-version: test-v1
+    email-verification:
+      resend-rate-limit:
+        hmac-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
