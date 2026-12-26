@@ -6,3 +6,7 @@ affiliateos:
     email-verification:
       resend-rate-limit:
         hmac-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+
+spring:
+  flyway:
+    enabled: true
