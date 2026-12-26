@@ -37,6 +37,25 @@ The sender address must be authorized and verified in the Resend account.
 
 ## 3. Environment Variables
 
+The environment-variable tables below describe local and development
+configuration. Production deployments deliver sensitive values through
+Spring Config Tree under `/run/secrets/app-config/` (or the configured
+secret directory).
+
+Production secret filenames:
+
+| Secret | Config Tree filename |
+|---|---|
+| Resend API key | `affiliateos.identity.email-provider.resend.api-key` |
+| Rate-limit HMAC key | `affiliateos.identity.email-verification.resend-rate-limit.hmac-key` |
+| Outbox AES-256 key | `affiliateos.identity.email-outbox-encryption.key` |
+| Outbox key version | `affiliateos.identity.email-outbox-encryption.key-version` |
+
+Non-secret settings such as provider type, enablement, sender address,
+verification URL, timeouts, and scheduler settings may still use environment
+variables. Do not deliver production credentials or cryptographic keys
+through environment variables.
+
 ### 3.1 Provider and Resend
 
 | Environment variable | Description | Default |
@@ -146,7 +165,7 @@ Do not enable automatic production delivery until the provider credentials, send
 
 The example domain and credentials above are placeholders. Replace them only with deployment-specific values.
 
-All environment variables must be configured before the Spring Boot application starts.
+All non-secret environment variables must be configured before the Spring Boot application starts. In production, sensitive values must be delivered through the Config Tree files documented above.
 
 Do not put real credentials or cryptographic keys in source code, YAML files, documentation, committed shell scripts, or test fixtures containing production credentials.
 

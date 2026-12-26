@@ -74,15 +74,6 @@ Database username
 
 
 
-SPRING_DATASOURCE_PASSWORD
-
-	
-
-Database password
-
-
-
-
 SPRING_DATA_REDIS_HOST
 
 	
@@ -97,15 +88,6 @@ SPRING_DATA_REDIS_PORT
 	
 
 Redis port
-
-
-
-
-SPRING_DATA_REDIS_PASSWORD
-
-	
-
-Redis password
 
 
 
@@ -277,12 +259,15 @@ Tree files, not through legacy environment-variable configuration.
 
 Create these files inside the configured application secret directory:
 
-纯文本
+```text
 /run/secrets/app-config/
+├── affiliateos.secrets.database-password
+├── affiliateos.secrets.redis-password
 ├── affiliateos.identity.email-outbox-encryption.key
 ├── affiliateos.identity.email-outbox-encryption.key-version
 ├── affiliateos.identity.email-verification.resend-rate-limit.hmac-key
 └── affiliateos.identity.email-provider.resend.api-key
+```
 
 The filenames map directly to Spring property names.
 
@@ -410,7 +395,7 @@ SPRING_DATASOURCE_URL
 
 SPRING_DATASOURCE_USERNAME
 
-SPRING_DATASOURCE_PASSWORD
+affiliateos.secrets.database-password
 
 Use a dedicated application database identity with only the privileges
 required at runtime. Keep migration privileges separate from normal runtime
@@ -437,7 +422,7 @@ SPRING_DATA_REDIS_HOST
 
 SPRING_DATA_REDIS_PORT
 
-SPRING_DATA_REDIS_PASSWORD
+affiliateos.secrets.redis-password
 
 Use an authenticated production Redis deployment and protect network access
 between the application and Redis. Do not expose Redis publicly.

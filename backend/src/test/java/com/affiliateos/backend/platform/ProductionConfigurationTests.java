@@ -74,7 +74,7 @@ class ProductionConfigurationTests {
 
             assertThat(environment.getProperty(
                     "spring.datasource.password"
-            )).isEqualTo("production-db-password");
+            )).isEqualTo("config-tree-db-password");
 
             assertThat(environment.getProperty(
                     "spring.data.redis.host"
@@ -86,7 +86,7 @@ class ProductionConfigurationTests {
 
             assertThat(environment.getProperty(
                     "spring.data.redis.password"
-            )).isEqualTo("production-redis-password");
+            )).isEqualTo("config-tree-redis-password");
 
             assertThat(environment.getProperty(
                     "affiliateos.security.jwt.private-key-path"
@@ -139,6 +139,40 @@ class ProductionConfigurationTests {
                     "spring.jpa.open-in-view",
                     Boolean.class
             )).isFalse();
+        }
+    }
+
+    @Test
+    void shouldFailWhenDatabasePasswordSecretIsMissing() throws Exception {
+        Path configTree = createConfigTree();
+        Files.delete(configTree.resolve("affiliateos.secrets.database-password"));
+
+        try (ConfigurableApplicationContext context =
+                     startProductionApplication(configTree)) {
+
+            ConfigurableEnvironment environment =
+                    (ConfigurableEnvironment) context.getEnvironment();
+
+            assertThatThrownBy(
+                    () -> environment.getProperty("spring.datasource.password")
+            ).hasMessageContaining("affiliateos.secrets.database-password");
+        }
+    }
+
+    @Test
+    void shouldFailWhenRedisPasswordSecretIsMissing() throws Exception {
+        Path configTree = createConfigTree();
+        Files.delete(configTree.resolve("affiliateos.secrets.redis-password"));
+
+        try (ConfigurableApplicationContext context =
+                     startProductionApplication(configTree)) {
+
+            ConfigurableEnvironment environment =
+                    (ConfigurableEnvironment) context.getEnvironment();
+
+            assertThatThrownBy(
+                    () -> environment.getProperty("spring.data.redis.password")
+            ).hasMessageContaining("affiliateos.secrets.redis-password");
         }
     }
 
@@ -237,6 +271,17 @@ class ProductionConfigurationTests {
 
         Files.createDirectories(configTree);
 
+        writeSecret(
+                configTree,
+                "affiliateos.secrets.database-password",
+                "config-tree-db-password"
+        );
+        writeSecret(
+                configTree,
+                "affiliateos.secrets.redis-password",
+                "config-tree-redis-password"
+        );
+
         return configTree;
     }
 
@@ -302,11 +347,11 @@ class ProductionConfigurationTests {
                 "jdbc:postgresql://production-db:5432/affiliateos"
         );
         variables.put("SPRING_DATASOURCE_USERNAME", "production-user");
-        variables.put("SPRING_DATASOURCE_PASSWORD", "production-db-password");
+        variables.put("SPRING_DATASOURCE_PASSWORD", "legacy-wrong-db-password");
 
         variables.put("SPRING_DATA_REDIS_HOST", "production-redis");
         variables.put("SPRING_DATA_REDIS_PORT", "6380");
-        variables.put("SPRING_DATA_REDIS_PASSWORD", "production-redis-password");
+        variables.put("SPRING_DATA_REDIS_PASSWORD", "legacy-wrong-redis-password");
 
         variables.put(
                 "AFFILIATEOS_JWT_PRIVATE_KEY_PATH",
