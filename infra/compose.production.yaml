@@ -115,6 +115,42 @@ services:
       retries: 3
       start_period: 60s
 
+
+  migration:
+    image: affiliateos-backend:production
+    profiles:
+      - migration
+    restart: "no"
+    user: "10001:10001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint:
+      - java
+      - -cp
+      - /app/BOOT-INF/classes:/app/BOOT-INF/lib/*
+      - com.affiliateos.backend.platform.migration.MigrationMain
+    environment:
+      AFFILIATEOS_MIGRATION_DB_URL: jdbc:postgresql://postgres:5432/${PRODUCTION_POSTGRES_DB:?Set PRODUCTION_POSTGRES_DB}
+      AFFILIATEOS_MIGRATION_DB_USERNAME: affiliateos_migrator
+      AFFILIATEOS_MIGRATION_DB_PASSWORD_FILE: /run/secrets/migration/migrator-password
+    volumes:
+      - type: bind
+        source: ${PRODUCTION_MIGRATOR_PASSWORD_FILE:?Set PRODUCTION_MIGRATOR_PASSWORD_FILE}
+        target: /run/secrets/migration/migrator-password
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m,uid=10001,gid=10001,mode=1770
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - production
+
 networks:
   production:
     name: affiliateos_production_network

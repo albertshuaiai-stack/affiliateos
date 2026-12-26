@@ -482,6 +482,76 @@ Do not enable Flyway in the normal application runtime as a shortcut.
 
 Do not run production migration procedures against development databases.
 
+Dedicated Migration Job
+
+The production Compose file defines a migration-only service under the
+migration profile. It reuses the Backend image but starts the standalone
+MigrationMain entry point. It does not start the normal Backend service or
+depend on Redis.
+
+The migration service connects as affiliateos_migrator. MigrationMain reads
+the password from a mounted file and explicitly executes
+SET ROLE affiliateos_owner before applying Flyway migrations.
+
+Provisioning requirements:
+
+- Provision affiliateos_owner, affiliateos_migrator, and affiliateos_app
+  using infra/postgres/production-roles.sql as a database administrator.
+- Run the role script before the first migration and again after migrations,
+  as documented in that script.
+- Provision a dedicated migrator password. It must not be the PostgreSQL
+  bootstrap password or the affiliateos_app password.
+- Store the password in a host-side file outside the Git repository.
+  Restrict host permissions so only the deployment identity and required
+  container process can read it.
+- Set PRODUCTION_MIGRATOR_PASSWORD_FILE to the absolute host path of that
+  file in the production deployment environment file.
+- The password file must contain the exact database password. MigrationMain
+  removes at most one trailing LF or CRLF; it does not trim other whitespace.
+- Keep the password file mounted read-only. Never put the password itself
+  in Compose environment variables, command arguments, the image, or Git.
+
+Use a dedicated production environment file outside the repository. Do not
+reuse the development infra/.env file. It must define all PRODUCTION_*
+variables required by the production Compose configuration, including
+PRODUCTION_MIGRATOR_PASSWORD_FILE.
+
+Build and validate the release image before running migrations:
+
+    docker compose --env-file "$PRODUCTION_ENV_FILE" -f infra/compose.production.yaml build backend
+
+    docker compose --env-file "$PRODUCTION_ENV_FILE" -f infra/compose.production.yaml config --quiet
+
+Run the migration only as an explicit release operation, from the repository
+root:
+
+    docker compose --env-file "$PRODUCTION_ENV_FILE" -f infra/compose.production.yaml --profile migration run --rm migration
+
+The migration service waits for PostgreSQL health but does not start Redis
+or the normal Backend service. A successful process exit and the
+"AffiliateOS database migration completed successfully." message indicate
+that MigrationMain completed its Flyway migrate call.
+
+After migration, verify the Flyway schema history and confirm the expected
+version and successful migration state using an authorized database
+inspection connection. Then run the role SQL again as a database
+administrator so the application grants reflect the migrated schema.
+
+Do not deploy the new Backend until its schema compatibility range includes
+the migrated schema version. Verify Backend health and critical workflows
+after deployment.
+
+Failure handling:
+
+- A non-zero migration exit is a failed release. Do not proceed with Backend
+  deployment.
+- Inspect the migration failure and database state before retrying.
+- Do not delete Flyway history, manually mark migrations successful, or
+  reset/recreate the production database as a recovery shortcut.
+- For migrations that changed data or are not safely reversible, use the
+  verified database backup and an explicitly reviewed recovery plan.
+- Do not assume that rerunning a partially completed migration is safe.
+
 Schema Compatibility Guard
 
 The Backend validates database schema compatibility during startup. It does
