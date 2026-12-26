@@ -81,6 +81,10 @@ class ProductionConfigurationTests {
             )).isEqualTo("production-redis");
 
             assertThat(environment.getProperty(
+                    "spring.data.redis.username"
+            )).isEqualTo("affiliateos");
+
+            assertThat(environment.getProperty(
                     "spring.data.redis.port"
             )).isEqualTo("6380");
 
@@ -211,6 +215,7 @@ class ProductionConfigurationTests {
 
         variables.remove("SPRING_DATASOURCE_URL");
         variables.remove("SPRING_DATA_REDIS_HOST");
+        variables.remove("SPRING_DATA_REDIS_USERNAME");
         variables.remove("AFFILIATEOS_JWT_PRIVATE_KEY_PATH");
 
         try (ConfigurableApplicationContext context =
@@ -226,6 +231,10 @@ class ProductionConfigurationTests {
             assertThatThrownBy(
                     () -> environment.getProperty("spring.data.redis.host")
             ).hasMessageContaining("SPRING_DATA_REDIS_HOST");
+
+            assertThatThrownBy(
+                    () -> environment.getProperty("spring.data.redis.username")
+            ).hasMessageContaining("SPRING_DATA_REDIS_USERNAME");
 
             assertThatThrownBy(
                     () -> environment.getProperty(
@@ -350,6 +359,7 @@ class ProductionConfigurationTests {
         variables.put("SPRING_DATASOURCE_PASSWORD", "legacy-wrong-db-password");
 
         variables.put("SPRING_DATA_REDIS_HOST", "production-redis");
+        variables.put("SPRING_DATA_REDIS_USERNAME", "affiliateos");
         variables.put("SPRING_DATA_REDIS_PORT", "6380");
         variables.put("SPRING_DATA_REDIS_PASSWORD", "legacy-wrong-redis-password");
 

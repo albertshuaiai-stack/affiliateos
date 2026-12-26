@@ -1,0 +1,127 @@
+name: affiliateos-production
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PRODUCTION_POSTGRES_DB:?Set PRODUCTION_POSTGRES_DB}
+      POSTGRES_USER: ${PRODUCTION_POSTGRES_BOOTSTRAP_USER:?Set PRODUCTION_POSTGRES_BOOTSTRAP_USER}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres/bootstrap-password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - type: bind
+        source: ${PRODUCTION_POSTGRES_PASSWORD_FILE:?Set PRODUCTION_POSTGRES_PASSWORD_FILE}
+        target: /run/secrets/postgres/bootstrap-password
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - production
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"'
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  redis:
+    image: redis:7.4-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --aclfile
+      - /run/secrets/redis/users.acl
+    volumes:
+      - redis_data:/data
+      - type: bind
+        source: ${PRODUCTION_REDIS_ACL_FILE:?Set PRODUCTION_REDIS_ACL_FILE}
+        target: /run/secrets/redis/users.acl
+        read_only: true
+        bind:
+          create_host_path: false
+    networks:
+      - production
+    healthcheck:
+      test:
+        - CMD
+        - redis-cli
+        - --user
+        - healthcheck
+        - --pass
+        - healthcheck
+        - --no-auth-warning
+        - ping
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  backend:
+    image: affiliateos-backend:production
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: production
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${PRODUCTION_POSTGRES_DB:?Set PRODUCTION_POSTGRES_DB}
+      SPRING_DATASOURCE_USERNAME: affiliateos_app
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: "6379"
+      SPRING_DATA_REDIS_USERNAME: affiliateos
+      SERVER_PORT: "8080"
+      AFFILIATEOS_JWT_PRIVATE_KEY_PATH: /run/secrets/jwt/jwt-private.pem
+      AFFILIATEOS_JWT_PUBLIC_KEY_PATH: /run/secrets/jwt/jwt-public.pem
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - type: bind
+        source: ${PRODUCTION_CONFIGTREE_DIR:?Set PRODUCTION_CONFIGTREE_DIR}
+        target: /run/secrets/app-config
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${PRODUCTION_JWT_DIR:?Set PRODUCTION_JWT_DIR}
+        target: /run/secrets/jwt
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m,uid=10001,gid=10001,mode=1770
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      - production
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'curl --fail --silent --show-error "http"://127.0.0.1:8080/actuator/health >/dev/null'
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+
+networks:
+  production:
+    name: affiliateos_production_network
+    driver: bridge
+
+volumes:
+  postgres_data:
+    name: affiliateos_production_postgres_data
+  redis_data:
+    name: affiliateos_production_redis_data

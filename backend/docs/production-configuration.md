@@ -92,6 +92,12 @@ Redis port
 
 
 
+SPRING_DATA_REDIS_USERNAME
+
+
+Redis ACL username
+
+
 AFFILIATEOS_JWT_PRIVATE_KEY_PATH
 
 	
@@ -422,7 +428,34 @@ SPRING_DATA_REDIS_HOST
 
 SPRING_DATA_REDIS_PORT
 
+SPRING_DATA_REDIS_USERNAME
+
 affiliateos.secrets.redis-password
+
+The Redis username must match the ACL user configured on the Redis server.
+The production Compose configuration uses the username affiliateos.
+
+The Redis server ACL is supplied separately through the Compose deployment
+variable PRODUCTION_REDIS_ACL_FILE. This is not a Spring application property
+and is not part of the application Config Tree directory.
+
+Start from infra/redis/production-users.acl.example, replace its password
+placeholder with a strong randomly generated secret, and place the resulting
+ACL file outside the Git repository in the deployment secret directory.
+Do not mount the example file directly in production.
+
+The password configured for the affiliateos ACL user must exactly match the
+Config Tree value in affiliateos.secrets.redis-password. Keep both copies
+synchronized when provisioning or rotating this credential.
+
+The affiliateos ACL user is restricted to the email-verification resend
+rate-limit key prefix and the Redis commands required by the application:
+PING, EVAL, EVALSHA, GET, INCR, and EXPIRE. The healthcheck ACL user has no
+password and is restricted to PING. The default Redis user is disabled.
+
+Mount the production ACL file read-only at /run/secrets/redis/users.acl.
+The host file permissions must allow the Redis container process to read it.
+Do not assume the Backend container UID/GID applies to the Redis container.
 
 Use an authenticated production Redis deployment and protect network access
 between the application and Redis. Do not expose Redis publicly.
@@ -634,6 +667,7 @@ Maintain recoverable backups of:
 Production PostgreSQL data.
 
 Required encryption and signing secrets.
+Redis ACL configuration and its associated credentials.
 
 Secret-manager configuration and access policies.
 
@@ -675,6 +709,8 @@ re-encryption process for safe rotation.
 13. Production Readiness Checklist
 Production profile explicitly activated.
 Required database and Redis environment variables injected.
+Redis ACL file provisioned outside Git and mounted read-only.
+Redis ACL application password matches the Config Tree Redis password.
 Config Tree directory exists and is mounted read-only.
 AES-256 Base64 key provisioned and backed up securely.
 Encryption key version provisioned.
