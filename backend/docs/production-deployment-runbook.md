@@ -791,93 +791,14 @@ health endpoints return success.
 
 ## 12. Recovery Decision Guide
 
-Incident
-
-
-
-Preferred action
-
-
-
-Avoid
-
-
-
-
-Backend regression, schema compatible
-
-
-
-Roll back to verified image
-
-
-
-Database downgrade
-
-
-
-
-Migration failure
-
-
-
-Stop release, inspect state, reviewed forward-fix or recovery
-
-
-
-Blind migration retry
-
-
-
-
-Database corruption
-
-
-
-Isolated restore validation, approved cutover
-
-
-
-Overwriting active data immediately
-
-
-
-
-Redis data loss
-
-
-
-Recover AOF or rebuild rate-limit state with controls
-
-
-
-Treating Redis as PostgreSQL backup
-
-
-
-
-Secret exposure
-
-
-
-Restrict access and rotate affected secrets
-
-
-
-Restoring a potentially compromised secret
-
-
-
-
-Configuration error
-
-
-
-Correct and validate configuration
-
-
-
-Disabling security controls
+| Incident | Preferred action | Avoid |
+|---|---|---|
+| Backend regression, schema compatible | Roll back to verified image | Database downgrade |
+| Migration failure | Stop release, inspect state, reviewed forward-fix or recovery | Blind migration retry |
+| Database corruption | Isolated restore validation, approved cutover | Overwriting active data immediately |
+| Redis data loss | Recover AOF or rebuild rate-limit state with controls | Treating Redis as PostgreSQL backup |
+| Secret exposure | Restrict access and rotate affected secrets | Restoring a potentially compromised secret |
+| Configuration error | Correct and validate configuration | Disabling security controls |
 
 ## 13. Operational Records and Release Completion
 
