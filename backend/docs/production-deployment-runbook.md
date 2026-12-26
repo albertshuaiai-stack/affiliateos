@@ -41,18 +41,18 @@ Set the path to the approved production environment file:
 
 ```bash
 export PRODUCTION_ENV_FILE=/absolute/path/to/production.env
+```
 
 The file must be provisioned through the approved production secret process.
 Do not copy development values into it.
 
 Use this Compose file for all production operations:
 
-Bash
--f infra/compose.production.yaml
+`-f infra/compose.production.yaml`
 
 Before any operation, verify the selected configuration:
 
-Bash
+```bash
 test -r "$PRODUCTION_ENV_FILE"
 
 docker compose \
@@ -64,6 +64,7 @@ docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
   config --services
+```
 
 Review the resolved configuration through an approved secure process.
 Do not publish rendered configuration because it may contain sensitive values.
@@ -71,8 +72,8 @@ Do not publish rendered configuration because it may contain sensitive values.
 Expected normal services are PostgreSQL, Redis, and Backend.
 The migration service is available only when the migration profile is enabled.
 
-3. First Production Deployment
-3.1 Provision Production Dependencies
+## 3. First Production Deployment
+### 3.1 Provision Production Dependencies
 
 Before deploying the application:
 
@@ -102,29 +103,31 @@ environment variables. Do not substitute guessed paths.
 The Redis ACL file must be readable by the Redis container process.
 Do not assume the Backend UID/GID applies to Redis.
 
-3.2 Start PostgreSQL and Redis
+### 3.2 Start PostgreSQL and Redis
 
 Validate the production Compose configuration first.
 
 Start only the infrastructure services:
 
-Bash
+```bash
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
   up -d postgres redis
+```
 
 Verify service status and health:
 
-Bash
+```bash
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
   ps
+```
 
 Do not continue until PostgreSQL and Redis report healthy.
 
-3.3 Provision PostgreSQL Roles
+### 3.3 Provision PostgreSQL Roles
 
 Execute infra/postgres/production-roles.sql as an approved database
 administrator connected to the intended production database.
@@ -148,7 +151,7 @@ process.
 
 Do not use affiliateos_app as a database administrator or migration user.
 
-3.4 Establish a Recoverable Backup
+### 3.4 Establish a Recoverable Backup
 
 Before the first migration, create a PostgreSQL backup using the procedure
 in Section 6.
@@ -157,15 +160,16 @@ Verify the archive and preserve it outside the PostgreSQL data volume.
 Do not proceed if the backup cannot be read or its integrity cannot be
 verified.
 
-3.5 Build and Validate the Release Image
+### 3.5 Build and Validate the Release Image
 
 Build the intended Backend release image:
 
-Bash
+```bash
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
   build backend
+```
 
 Record the exact image ID and digest before deployment.
 Preserve the previous known-good image for rollback.
@@ -174,19 +178,20 @@ The current production Compose configuration uses the image tag
 affiliateos-backend:production. This tag is mutable. Do not treat the tag
 alone as an immutable release identifier.
 
-3.6 Execute the Migration Job
+### 3.6 Execute the Migration Job
 
 Review every migration and its compatibility with the current and intended
 Backend versions.
 
 Run the dedicated migration service:
 
-Bash
+```bash
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
   --profile migration \
   run --rm migration
+```
 
 The migration service:
 
@@ -218,29 +223,32 @@ Verify application grants for newly created objects.
 
 Confirm the intended Backend version supports the resulting schema.
 
-3.7 Start Backend
+### 3.7 Start Backend
 
 Only after successful migration and compatibility verification:
 
-Bash
+```bash
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
   up -d backend
+```
 
 Verify service health:
 
-Bash
+```bash
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
   ps
+```
 
 Verify the application endpoints through the approved local access path:
 
-纯文本
+```http
 GET /actuator/health
 GET /api/v1/system/status
+```
 
 Also inspect startup logs for configuration, database, Redis, and JWT
 initialization errors.
@@ -248,7 +256,7 @@ initialization errors.
 Health endpoints alone do not prove that critical business workflows work.
 Run the approved smoke tests before declaring the release successful.
 
-4. Routine Release and Upgrade
+## 4. Routine Release and Upgrade
 
 Every release must have an identified application version and a reviewed
 database compatibility range.
@@ -287,7 +295,7 @@ Verify health endpoints and critical workflows.
 
 Record the release image digest, schema version, and deployment result.
 
-4.1 Expand-and-Contract Changes
+### 4.1 Expand-and-Contract Changes
 
 Prefer backward-compatible expand-and-contract migrations.
 
@@ -306,14 +314,14 @@ If a migration requires downtime or cannot support coexistence, explicitly
 schedule a maintenance window and stop application writes as required by
 the reviewed migration plan.
 
-5. Application Rollback
+## 5. Application Rollback
 
 Application rollback and database rollback are separate operations.
 
 An application rollback is permitted only when the target Backend version
 supports the schema currently present in the database.
 
-5.1 Decision Checks
+### 5.1 Decision Checks
 
 Before rolling back:
 
@@ -333,7 +341,7 @@ Obtain release operator approval.
 If schema compatibility cannot be established, do not roll back the
 application. Prefer a reviewed forward-fix release.
 
-5.2 Restore the Previous Image
+### 5.2 Restore the Previous Image
 
 The current Compose file references the mutable tag
 affiliateos-backend:production.
@@ -341,19 +349,24 @@ affiliateos-backend:production.
 Use the recorded previous image ID to restore that tag only after verifying
 the exact image locally and obtaining approval.
 
+Set PREVIOUS_IMAGE_ID to the previously recorded image ID after approval.
+
 Example:
 
-Bash
-docker image inspect <PREVIOUS_IMAGE_ID>
-docker image tag <PREVIOUS_IMAGE_ID> affiliateos-backend:production
+```bash
+test -n "${PREVIOUS_IMAGE_ID:-}"
+docker image inspect "$PREVIOUS_IMAGE_ID"
+docker image tag "$PREVIOUS_IMAGE_ID" affiliateos-backend:production
+```
 
 Then deploy the Backend service:
 
-Bash
+```bash
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
   up -d --no-build backend
+```
 
 Verify the running image ID, service health, and critical workflows.
 
@@ -363,37 +376,39 @@ a separately reviewed release plan explicitly requires it.
 Do not remove the current or previous release image until the rollback
 window has expired and retention requirements have been satisfied.
 
-6. PostgreSQL Backup
+## 6. PostgreSQL Backup
 
 PostgreSQL is the authoritative store for persistent application data.
 
 Use PostgreSQL's custom archive format so the backup can be inspected and
 restored with PostgreSQL utilities.
 
-6.1 Create a Backup
+### 6.1 Create a Backup
 
 Choose a protected backup directory outside the repository and outside the
 PostgreSQL data volume.
 
 Example:
 
-Bash
+```bash
 export BACKUP_DIR=/absolute/path/to/protected-backups
 export BACKUP_FILE="$BACKUP_DIR/affiliateos-$(date -u +%Y%m%dT%H%M%SZ).dump"
 
 install -d -m 0700 "$BACKUP_DIR"
 umask 077
+```
 
 Run pg_dump inside the PostgreSQL container and write the archive to the
 host-side backup file:
 
-Bash
+```bash
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
   exec -T postgres \
   sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
   > "$BACKUP_FILE"
+```
 
 The command uses the PostgreSQL container's configured bootstrap database
 user and database. Protect the resulting archive as sensitive production
@@ -401,18 +416,35 @@ data.
 
 Check the command exit status and ensure the output file is non-empty.
 
-6.2 Validate and Record the Backup
+### 6.2 Validate and Record the Backup
 
-Inspect the archive:
+Inspect the archive using the PostgreSQL container's client.
+Require PostgreSQL 16 client utilities and stream the archive through stdin:
 
-Bash
-pg_restore --list "$BACKUP_FILE" > "$BACKUP_FILE.list"
+```bash
+set -euo pipefail
+
+PG_RESTORE_VERSION="$(docker compose \
+  --env-file "$PRODUCTION_ENV_FILE" \
+  -f infra/compose.production.yaml \
+  exec -T postgres pg_restore --version)"
+
+printf '%s\n' "$PG_RESTORE_VERSION" | grep -Eq '\(PostgreSQL\) 16\.'
+
+docker compose \
+  --env-file "$PRODUCTION_ENV_FILE" \
+  -f infra/compose.production.yaml \
+  exec -T postgres pg_restore --list - \
+  < "$BACKUP_FILE" > "$BACKUP_FILE.list"
+
 test -s "$BACKUP_FILE.list"
+```
 
 Calculate a checksum:
 
-Bash
+```bash
 sha256sum "$BACKUP_FILE" > "$BACKUP_FILE.sha256"
+```
 
 Store the archive, checksum, and backup metadata in the approved protected
 backup location.
@@ -437,7 +469,7 @@ A successful pg_dump and archive listing do not replace a restore test.
 Perform restore drills into a separate target database or isolated
 environment according to the recovery schedule.
 
-6.3 Backup Retention
+### 6.3 Backup Retention
 
 Apply the organization's approved retention, encryption, access control,
 off-host replication, and deletion policies.
@@ -445,7 +477,7 @@ off-host replication, and deletion policies.
 Do not store production database backups in the Git repository or ordinary
 application directories.
 
-7. PostgreSQL Restore and Recovery
+## 7. PostgreSQL Restore and Recovery
 
 A database restore is a high-impact recovery operation.
 
@@ -453,7 +485,7 @@ It may discard production writes made after the backup. Obtain explicit
 approval, establish a maintenance window, and document the recovery point
 before proceeding.
 
-7.1 Select and Verify the Recovery Point
+### 7.1 Select and Verify the Recovery Point
 
 Identify the incident and required recovery point.
 
@@ -471,7 +503,7 @@ Determine how writes after the backup will be handled.
 
 Never assume that the newest backup is the correct recovery point.
 
-7.2 Restore Into a Separate Target First
+### 7.2 Restore Into a Separate Target First
 
 Do not overwrite the active production database as the first restore test.
 
@@ -482,14 +514,50 @@ Provision the required roles and credentials through the approved process.
 Review ownership, ACL, extension, and role restoration requirements before
 running pg_restore.
 
-Example restore shape for an approved target database:
+Use PostgreSQL 16 client utilities on the restore host.
+The target connection must use a libpq-compatible PostgreSQL URI,
+not a JDBC URL, and must not contain a password.
+libpq reads the password from the protected PGPASSFILE.
 
-Bash
+Provision the password file through the approved secret-delivery process.
+It must contain only the required recovery-target credential.
+The delivery process must set its permissions to 0600 before use.
+
+Set the target connection to the separately provisioned recovery database.
+Never point this variable at the active production database.
+
+```bash
+set -euo pipefail
+
+export PGPASSFILE=/absolute/path/to/production.pgpass
+
+test -f "$PGPASSFILE"
+test -r "$PGPASSFILE"
+test "$(stat -c '%a' "$PGPASSFILE")" = 600
+
+pg_restore --version | grep -Eq '\(PostgreSQL\) 16\.'
+
+test -n "${APPROVED_TARGET_DATABASE_URL:-}"
+case "$APPROVED_TARGET_DATABASE_URL" in
+  postgresql://*|postgres://*) ;;
+  *)
+    echo "Recovery target must be a PostgreSQL URI." >&2
+    exit 1
+    ;;
+esac
+
+test -s "$VERIFIED_BACKUP_FILE"
+```
+
+Example restore into the approved separate recovery database:
+
+```bash
 pg_restore \
   --exit-on-error \
   --verbose \
-  --dbname=<APPROVED_TARGET_DATABASE_URL> \
-  <VERIFIED_BACKUP_FILE>
+  --dbname="$APPROVED_TARGET_DATABASE_URL" \
+  "$VERIFIED_BACKUP_FILE"
+```
 
 The target connection must identify the separate recovery database, not
 the active production database.
@@ -498,7 +566,7 @@ The restore operator must explicitly review object ownership and privilege
 handling. Do not blindly restore production role definitions or passwords
 from an archive.
 
-7.3 Validate the Restored Database
+### 7.3 Validate the Restored Database
 
 Before any production cutover:
 
@@ -524,7 +592,7 @@ cutover plan.
 Keep the original production database and its data volume intact until
 recovery has been validated and the retention decision has been approved.
 
-7.4 Point-in-Time Recovery
+### 7.4 Point-in-Time Recovery
 
 A point-in-time recovery requires a separately configured and verified
 PostgreSQL base-backup and WAL archiving strategy.
@@ -536,7 +604,7 @@ Do not claim a specific recovery point objective or recovery time objective
 until backup frequency, WAL retention, off-host storage, restore procedures,
 and recovery drills have been established and measured.
 
-8. Redis Backup and Recovery
+## 8. Redis Backup and Recovery
 
 Redis currently uses append-only persistence:
 
@@ -557,7 +625,7 @@ commands required by the limiter.
 Redis rate-limit state is operational security state, not a substitute for
 PostgreSQL business data.
 
-8.1 Redis Recovery
+### 8.1 Redis Recovery
 
 Preserve the Redis AOF and its associated data files using an approved
 consistent backup or storage snapshot procedure.
@@ -585,7 +653,7 @@ controls as appropriate.
 Do not expose Redis publicly or disable ACL authentication to bypass a
 recovery problem.
 
-8.2 Redis ACL and HMAC Secrets
+### 8.2 Redis ACL and HMAC Secrets
 
 Back up the Redis ACL file and credentials separately from Redis data.
 
@@ -596,7 +664,7 @@ Changing or losing the HMAC key changes the derived Redis key names and can
 make previously stored counters unreachable. Treat key rotation as a
 security-relevant change and assess its impact on rate limiting.
 
-9. Secrets and Configuration Recovery
+## 9. Secrets and Configuration Recovery
 
 Back up required secrets independently from database and Redis backups.
 
@@ -628,7 +696,7 @@ secret-management process.
 Do not place decrypted secrets in ordinary database backups, Git, Docker
 images, or deployment logs.
 
-9.1 Key Rotation
+### 9.1 Key Rotation
 
 Follow the documented rotation procedure for each key.
 
@@ -642,7 +710,7 @@ key identity, and dependent service initialization.
 If a secret may have been exposed, follow the incident response procedure
 rather than merely restoring the old secret.
 
-10. Migration Failure and Database Incidents
+## 10. Migration Failure and Database Incidents
 
 If a Migration Job exits unsuccessfully:
 
@@ -677,7 +745,7 @@ repaired without restoring an earlier backup.
 
 If restore is required, follow Section 7.
 
-11. Incident Response and Service Verification
+## 11. Incident Response and Service Verification
 
 For suspected compromise, data corruption, or prolonged service failure:
 
@@ -721,7 +789,7 @@ Application logs and service restart behavior.
 Do not declare recovery complete solely because containers are running or
 health endpoints return success.
 
-12. Recovery Decision Guide
+## 12. Recovery Decision Guide
 
 Incident
 
@@ -811,7 +879,7 @@ Correct and validate configuration
 
 Disabling security controls
 
-13. Operational Records and Release Completion
+## 13. Operational Records and Release Completion
 
 For each production release or recovery, record:
 
