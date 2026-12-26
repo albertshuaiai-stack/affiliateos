@@ -793,11 +793,11 @@ health endpoints return success.
 
 Incident
 
-	
+
 
 Preferred action
 
-	
+
 
 Avoid
 
@@ -806,11 +806,11 @@ Avoid
 
 Backend regression, schema compatible
 
-	
+
 
 Roll back to verified image
 
-	
+
 
 Database downgrade
 
@@ -819,11 +819,11 @@ Database downgrade
 
 Migration failure
 
-	
+
 
 Stop release, inspect state, reviewed forward-fix or recovery
 
-	
+
 
 Blind migration retry
 
@@ -832,11 +832,11 @@ Blind migration retry
 
 Database corruption
 
-	
+
 
 Isolated restore validation, approved cutover
 
-	
+
 
 Overwriting active data immediately
 
@@ -845,11 +845,11 @@ Overwriting active data immediately
 
 Redis data loss
 
-	
+
 
 Recover AOF or rebuild rate-limit state with controls
 
-	
+
 
 Treating Redis as PostgreSQL backup
 
@@ -858,11 +858,11 @@ Treating Redis as PostgreSQL backup
 
 Secret exposure
 
-	
+
 
 Restrict access and rotate affected secrets
 
-	
+
 
 Restoring a potentially compromised secret
 
@@ -871,11 +871,11 @@ Restoring a potentially compromised secret
 
 Configuration error
 
-	
+
 
 Correct and validate configuration
 
-	
+
 
 Disabling security controls
 
