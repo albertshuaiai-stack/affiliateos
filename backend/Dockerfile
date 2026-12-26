@@ -31,6 +31,7 @@ RUN ./mvnw -B -ntp -DskipTests package \
 FROM eclipse-temurin:21-jre-jammy AS runtime
 
 WORKDIR /app
+RUN find /etc/apt -type f \( -name '*.list' -o -name '*.sources' \) -exec sed -i 's|http://|https://|g' {} + && apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
 
 RUN groupadd --system --gid 10001 affiliateos \
     && useradd --system \
