@@ -43,7 +43,8 @@ class EmailOutboxClaimPostgresIntegrationTests {
             new PostgreSQLContainer("postgres:16-alpine")
                     .withDatabaseName("affiliateos_outbox_claim_test")
                     .withUsername("affiliateos_test")
-                    .withPassword("affiliateos_test");
+                    .withPassword("affiliateos_test")
+                    .withInitScript("db/init/create-affiliateos-app-role.sql");
 
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry) {

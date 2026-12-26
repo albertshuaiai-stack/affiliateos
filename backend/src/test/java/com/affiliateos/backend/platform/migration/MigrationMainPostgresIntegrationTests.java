@@ -85,6 +85,10 @@ class MigrationMainPostgresIntegrationTests {
             );
 
             statement.execute(
+                    "CREATE ROLE affiliateos_app NOLOGIN"
+            );
+
+            statement.execute(
                     "GRANT " + OWNER_ROLE + " TO " + MIGRATOR_ROLE
                             + " WITH SET TRUE, INHERIT FALSE"
             );
@@ -113,7 +117,7 @@ class MigrationMainPostgresIntegrationTests {
 
     private void assertMigrationVersions() throws SQLException {
         List<String> versions = List.of(
-                "1", "2", "3", "4", "5", "6", "7", "8"
+                "1", "2", "3", "4", "5", "6", "7", "8", "9"
         );
 
         try (Connection connection = openAdminConnection();
@@ -144,7 +148,7 @@ class MigrationMainPostgresIntegrationTests {
             assertEquals(
                     versions.size(),
                     index,
-                    "All migrations V1 through V8 must succeed"
+                    "All migrations V1 through V9 must succeed"
             );
         }
     }

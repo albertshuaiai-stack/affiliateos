@@ -282,6 +282,24 @@ class DatabaseRolesPostgresIntegrationTests {
                     statement,
                     "flyway_schema_history",
                     "SELECT",
+                    true
+            );
+            assertPrivilege(
+                    statement,
+                    "flyway_schema_history",
+                    "INSERT",
+                    false
+            );
+            assertPrivilege(
+                    statement,
+                    "flyway_schema_history",
+                    "UPDATE",
+                    false
+            );
+            assertPrivilege(
+                    statement,
+                    "flyway_schema_history",
+                    "DELETE",
                     false
             );
         }

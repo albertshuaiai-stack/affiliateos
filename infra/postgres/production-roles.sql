@@ -123,12 +123,19 @@ BEGIN
             );
         END IF;
     END LOOP;
+
+    -- Flyway schema history: SELECT only.
+    IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
+        EXECUTE
+            'GRANT SELECT ON TABLE public.flyway_schema_history '
+            'TO affiliateos_app';
+    END IF;
 END
 $$;
 
 -- Intentionally no application grants on:
 --   audit_logs
---   flyway_schema_history
+-- flyway_schema_history is SELECT-only for affiliateos_app.
 --
 -- Intentionally no DELETE, TRUNCATE, REFERENCES, TRIGGER, or sequence grants.
 -- New tables require an explicit review and an explicit grant update here.

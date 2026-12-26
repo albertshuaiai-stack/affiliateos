@@ -449,6 +449,50 @@ Do not enable Flyway in the normal application runtime as a shortcut.
 
 Do not run production migration procedures against development databases.
 
+Schema Compatibility Guard
+
+The Backend validates database schema compatibility during startup. It does
+not execute or repair migrations.
+
+The guard reads Flyway schema history using the application database identity.
+The runtime identity requires SELECT access to
+public.flyway_schema_history, but must not receive migration or schema-owner
+privileges.
+
+Startup is rejected when:
+
+- Flyway schema history is missing or contains no successful versioned migration.
+- Failed migrations are recorded.
+- The current schema version is outside the configured compatibility range.
+- Schema history cannot be read or verified.
+
+Configure the supported range through:
+
+affiliateos.schema-compatibility.minimum-version
+affiliateos.schema-compatibility.maximum-version
+
+Both values must be reviewed and deliberately updated as part of a release.
+The current 9–9 range is the V9 baseline, not a permanent version policy.
+
+Expand → Migrate → Contract
+
+Use an expand-and-contract release strategy for schema changes:
+
+1. Expand: introduce backward-compatible schema changes first. Existing
+   Backend versions must continue to work with the expanded schema.
+2. Migrate: execute the dedicated Migration Runner and verify Flyway history.
+3. Deploy: configure the Backend compatibility range to include the new
+   schema version and deploy the compatible Backend release.
+4. Contract: remove obsolete schema elements only after all Backend versions
+   that depend on them have been retired.
+
+Before a contract migration, verify that no active or rollback-eligible
+application version still depends on the schema elements being removed.
+
+The compatibility range is an explicit deployment contract. Do not widen it
+merely to bypass a startup failure; verify application and schema compatibility
+first.
+
 8. Email Delivery Activation
 
 Email delivery is deliberately safe by default:
@@ -600,6 +644,17 @@ Back up secrets securely and separately from ordinary database backups.
 A rollback must consider both application compatibility and database schema
 compatibility. Do not assume that rolling back the container also reverses
 a database migration.
+
+Application rollback is permitted only when the target Backend version
+supports the schema currently present in the database. Verify its configured
+schema compatibility range before restoring an older application image.
+
+Do not treat a database downgrade as the normal application rollback path.
+Prefer a forward-fix migration when a schema change must be corrected.
+If a database restore is necessary, use a verified recoverable backup and
+follow a separately reviewed recovery procedure. Account for data written
+after the backup and coordinate the application version with the restored
+schema.
 
 For suspected secret exposure:
 

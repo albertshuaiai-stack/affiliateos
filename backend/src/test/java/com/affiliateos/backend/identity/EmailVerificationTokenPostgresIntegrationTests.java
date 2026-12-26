@@ -43,7 +43,8 @@ class EmailVerificationTokenPostgresIntegrationTests {
             new PostgreSQLContainer("postgres:16-alpine")
                     .withDatabaseName("affiliateos_email_test")
                     .withUsername("affiliateos_test")
-                    .withPassword("affiliateos_test");
+                    .withPassword("affiliateos_test")
+                    .withInitScript("db/init/create-affiliateos-app-role.sql");
 
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry) {

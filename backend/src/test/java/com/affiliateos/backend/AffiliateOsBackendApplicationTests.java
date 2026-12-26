@@ -32,7 +32,8 @@ class AffiliateOsBackendApplicationTests {
             new PostgreSQLContainer("postgres:16-alpine")
                     .withDatabaseName("affiliateos_test")
                     .withUsername("affiliateos_test")
-                    .withPassword("affiliateos_test");
+                    .withPassword("affiliateos_test")
+                    .withInitScript("db/init/create-affiliateos-app-role.sql");
 
     @DynamicPropertySource
     static void configureDatabase(DynamicPropertyRegistry registry) {
