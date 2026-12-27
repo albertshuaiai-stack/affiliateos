@@ -801,6 +801,56 @@ Application logs and service restart behavior.
 Do not declare recovery complete solely because containers are running or
 health endpoints return success.
 
+### 11.1 TLS Certificate Renewal and Deploy Hook
+
+The production VPS uses Certbot with Nginx as the host-level reverse proxy.
+
+Certbot renewal is scheduled through the systemd timer. After a certificate is successfully renewed, the global deploy hook performs the following operations:
+
+1. Append execution output to `/var/log/letsencrypt/deploy-hook.log`.
+2. Run `nginx -t` to validate the complete Nginx configuration.
+3. Reload Nginx only when the configuration test succeeds.
+4. Apply a 15-second timeout to each Nginx validation and reload operation.
+
+The deploy hook is installed at:
+
+`/etc/letsencrypt/renewal-hooks/deploy/10-nginx-reload`
+
+The hook and log file must retain restrictive permissions:
+
+- Hook: `root:root`, mode `700`.
+- Log: `root:root`, mode `600`.
+
+Do not store certificate private keys or other secrets in Git or application images.
+
+#### Renewal Monitoring
+
+Inspect the renewal timer:
+
+    systemctl status certbot.timer --no-pager
+    systemctl list-timers certbot.timer --no-pager
+
+After an actual successful certificate renewal, inspect the deploy hook log:
+
+    tail -80 /var/log/letsencrypt/deploy-hook.log
+
+A successful hook execution should contain:
+
+    SUCCESS: nginx configuration validated and reloaded
+
+Also verify Nginx service status and the externally accessible HTTPS application endpoint.
+
+If the hook reports an error:
+
+- Inspect the hook log and Nginx configuration.
+- Verify Nginx service health.
+- Do not bypass the configuration test or manually replace certificate files.
+- Resolve the failure and verify HTTPS before declaring certificate renewal operations healthy.
+
+Do not repeatedly invoke certificate renewal merely to test the hook. Use the scheduled renewal process for subsequent operational verification.
+
+A successful historical Certbot dry-run does not prove that a subsequently modified deploy hook has executed successfully. Record the actual hook execution result separately.
+
 ## 12. Recovery Decision Guide
 
 | Incident | Preferred action | Avoid |
