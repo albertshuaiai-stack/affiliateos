@@ -1,0 +1,27 @@
+# AffiliateOS host security audit rules.
+# Ubuntu 24.04 amd64.
+# No global execve argument auditing.
+# Do not clear existing rules or enable immutable mode.
+
+# Identity and account databases.
+-w /etc/passwd -p wa -k affiliateos_identity
+-w /etc/group -p wa -k affiliateos_identity
+-w /etc/shadow -p wa -k affiliateos_identity
+-w /etc/gshadow -p wa -k affiliateos_identity
+
+# Privilege configuration.
+-w /etc/sudoers -p wa -k affiliateos_privilege_config
+-a always,exit -F arch=b64 -F dir=/etc/sudoers.d -F perm=wa -k affiliateos_privilege_config
+
+# SSH configuration and authorized keys.
+-w /etc/ssh/sshd_config -p wa -k affiliateos_ssh_config
+-a always,exit -F arch=b64 -F dir=/etc/ssh/sshd_config.d -F perm=wa -k affiliateos_ssh_config
+-a always,exit -F arch=b64 -F dir=/root/.ssh -F perm=wa -k affiliateos_ssh_keys
+
+# System services and scheduled tasks.
+-a always,exit -F arch=b64 -F dir=/etc/systemd/system -F perm=wa -k affiliateos_service_config
+-a always,exit -F arch=b64 -F dir=/etc/cron.d -F perm=wa -k affiliateos_scheduler_config
+-w /etc/crontab -p wa -k affiliateos_scheduler_config
+
+# Audit configuration and rule changes.
+-a always,exit -F arch=b64 -F dir=/etc/audit -F perm=wa -k affiliateos_audit_config

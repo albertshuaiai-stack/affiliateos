@@ -641,6 +641,88 @@ values in logs.
 Define log retention and disk usage limits. Ensure that log rotation does
 not remove evidence required for incident investigation.
 
+### 8.2.1 AffiliateOS Audit Records
+
+AffiliateOS uses two separate local audit sources. They serve different
+purposes and must not be treated as interchangeable.
+
+**Host auditd records**
+
+The auditd rules monitor security-sensitive host configuration changes:
+
+- `affiliateos_identity`: `/etc/passwd`, `/etc/group`, `/etc/shadow`,
+  and `/etc/gshadow`.
+- `affiliateos_privilege_config`: `/etc/sudoers` and `/etc/sudoers.d`.
+- `affiliateos_ssh_config`: SSH server configuration files.
+- `affiliateos_ssh_keys`: `/root/.ssh`.
+- `affiliateos_service_config`: `/etc/systemd/system`.
+- `affiliateos_scheduler_config`: `/etc/cron.d` and `/etc/crontab`.
+- `affiliateos_audit_config`: `/etc/audit`.
+
+Check auditd service state, kernel audit status, and loaded rules:
+
+```bash
+systemctl is-active auditd
+auditctl -s
+auditctl -l
+```
+
+Search recent events by rule key, for example:
+
+```bash
+ausearch -k affiliateos_identity -ts recent
+ausearch -k affiliateos_privilege_config -ts recent
+ausearch -k affiliateos_ssh_config -ts recent
+```
+
+The audit log location is determined by `log_file` in
+`/etc/audit/auditd.conf`. Ubuntu commonly uses
+`/var/log/audit/audit.log`; verify the actual setting before reviewing
+or configuring log storage:
+
+```bash
+grep -E '^[[:space:]]*log_file[[:space:]]*=' /etc/audit/auditd.conf
+```
+
+Auditd log rotation and retention are governed by the host's auditd
+configuration and applicable system log-rotation policy. Review
+`/etc/audit/auditd.conf` and the active rotation configuration.
+Do not assume a fixed retention period without verifying those settings.
+
+**Deployment JSONL records**
+
+The deployment recorder records release-level operational milestones,
+including image validation, backup verification, migration outcomes,
+Backend startup, final verification, and rollback outcomes.
+
+Its log is:
+
+`/var/log/affiliateos/deployment/events.jsonl`
+
+The recorder is installed at:
+
+`/usr/local/sbin/affiliateos-record-event`
+
+Its repository source and installation procedure are maintained under
+`infra/deployment-audit/` and `infra/host-audit/`.
+
+The deployment JSONL log has a dedicated log-rotation policy at
+`/etc/logrotate.d/affiliateos-deployment`: daily rotation, an additional
+20 MB size threshold, up to 90 rotated files, compression with delayed
+compression, and replacement files owned by `root:affiliateos-audit`
+with mode `0640`. Ninety rotated files is a file-count limit, not a
+guaranteed 90-day retention period.
+
+**Evidence boundaries**
+
+Both sources are stored locally on the VPS. Privileged root access can
+alter or remove local evidence. Neither source is a tamper-proof remote
+archive or an approval mechanism.
+
+Protect evidence required for incident investigation through separately
+controlled backups and access restrictions. Never place passwords,
+private keys, access tokens, or secret environment values in logs.
+
 ### 8.3 Disk and Resource Monitoring
 
 Monitor:

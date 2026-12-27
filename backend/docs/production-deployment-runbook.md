@@ -802,6 +802,89 @@ health endpoints return success.
 
 ## 13. Operational Records and Release Completion
 
+### 13.1 JSONL Deployment Audit Events
+
+The VPS deployment event recorder provides structured operational
+records of release and recovery milestones. It supplements, and does not
+replace, this runbook's validation steps, approval requirements, or
+operator records.
+
+The recorder is installed on the VPS at:
+
+```bash
+/usr/local/sbin/affiliateos-record-event
+```
+
+Its repository source is `infra/deployment-audit/record-event.sh`.
+Do not execute the VPS installation path on a development workstation
+unless that host has been explicitly provisioned with the recorder.
+
+Use one `AFFILIATEOS_DEPLOYMENT_ID` for the entire release or recovery.
+It must contain 1–80 characters from letters, digits, underscore,
+period, and hyphen. Each event receives its own recorder-generated UUID
+in `event_id`.
+
+Set optional metadata only when verified:
+
+- `AFFILIATEOS_RELEASE_VERSION`
+- `AFFILIATEOS_IMAGE_ID`
+- `AFFILIATEOS_IMAGE_DIGEST`
+- `AFFILIATEOS_SCHEMA_BEFORE`
+- `AFFILIATEOS_SCHEMA_AFTER`
+- `AFFILIATEOS_BACKUP_ID`
+- `AFFILIATEOS_APPROVAL_REF`
+
+The recorder accepts exactly two positional arguments:
+`EVENT_TYPE RESULT`. Optional metadata is read from the environment.
+
+Example (replace illustrative values with verified values):
+
+```bash
+export AFFILIATEOS_DEPLOYMENT_ID="release-2026-12-27-001"
+export AFFILIATEOS_RELEASE_VERSION="1.2.3"
+
+/usr/local/sbin/affiliateos-record-event deployment_started started
+/usr/local/sbin/affiliateos-record-event image_validated success
+```
+
+Record events only for steps that actually occur:
+
+- Release or recovery begins: `deployment_started started`.
+- Target image validation: `image_validated success` or `failure`.
+- Applicable backup verification: `backup_verified success` or `failure`.
+- Migration job begins: `migration_started started`.
+- Migration succeeds: `migration_completed success`.
+- Migration fails: `migration_failed failure`.
+- Backend start is initiated: `backend_started started`.
+- Backend start outcome: `backend_started success` or `failure`.
+- Final release verification: `deployment_verified success` or `failure`.
+- Release is deliberately abandoned: `deployment_aborted aborted`.
+- Rollback begins: `rollback_started started`.
+- Rollback succeeds: `rollback_completed success`.
+- Rollback fails: `rollback_failed failure`.
+
+Do not emit events for steps that do not apply. Use `skipped` only
+when an applicable optional step was deliberately not performed.
+A failed migration remains a release-stopping condition under Section
+3.6; audit recording does not change that requirement.
+
+When known, include verified metadata through its matching environment
+variable. Record schema versions using `AFFILIATEOS_SCHEMA_BEFORE` and
+`AFFILIATEOS_SCHEMA_AFTER`. `AFFILIATEOS_APPROVAL_REF` is only an
+opaque reference to approval obtained through the established process;
+it does not request, grant, or enforce approval.
+
+If recording an event fails, note the failure in the operator's
+operational record and follow the applicable runbook decision gate.
+A recorder failure does not itself trigger or authorize a migration,
+deployment, restart, or rollback, and is not an approval mechanism.
+It does not override an existing safety gate: a failed migration still
+prevents deployment of the Backend.
+
+Never place passwords, private keys, access tokens, API keys, database
+credentials, connection strings, or secret environment values in
+event fields or command-line arguments.
+
 For each production release or recovery, record:
 
 Operator and approval reference.
