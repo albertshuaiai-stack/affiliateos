@@ -518,14 +518,14 @@ PRODUCTION_MIGRATOR_PASSWORD_FILE.
 
 Build and validate the release image before running migrations:
 
-    docker compose --env-file "$PRODUCTION_ENV_FILE" -f infra/compose.production.yaml build backend
+    docker compose --env-file "$PRODUCTION_ENV_FILE" -f infra/compose.production.yaml -f infra/compose.vps.yaml build backend
 
-    docker compose --env-file "$PRODUCTION_ENV_FILE" -f infra/compose.production.yaml config --quiet
+    docker compose --env-file "$PRODUCTION_ENV_FILE" -f infra/compose.production.yaml -f infra/compose.vps.yaml config --quiet
 
 Run the migration only as an explicit release operation, from the repository
 root:
 
-    docker compose --env-file "$PRODUCTION_ENV_FILE" -f infra/compose.production.yaml --profile migration run --rm migration
+    docker compose --env-file "$PRODUCTION_ENV_FILE" -f infra/compose.production.yaml -f infra/compose.vps.yaml --profile migration run --rm migration
 
 The migration service waits for PostgreSQL health but does not start Redis
 or the normal Backend service. A successful process exit and the

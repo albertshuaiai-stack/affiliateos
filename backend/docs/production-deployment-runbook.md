@@ -48,7 +48,7 @@ Do not copy development values into it.
 
 Use this Compose file for all production operations:
 
-`-f infra/compose.production.yaml`
+`-f infra/compose.production.yaml` followed by `-f infra/compose.vps.yaml`
 
 Before any operation, verify the selected configuration:
 
@@ -58,11 +58,13 @@ test -r "$PRODUCTION_ENV_FILE"
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
+  -f infra/compose.vps.yaml \
   config --quiet
 
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
+  -f infra/compose.vps.yaml \
   config --services
 ```
 
@@ -113,6 +115,7 @@ Start only the infrastructure services:
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
+  -f infra/compose.vps.yaml \
   up -d postgres redis
 ```
 
@@ -122,6 +125,7 @@ Verify service status and health:
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
+  -f infra/compose.vps.yaml \
   ps
 ```
 
@@ -168,6 +172,7 @@ Build the intended Backend release image:
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
+  -f infra/compose.vps.yaml \
   build backend
 ```
 
@@ -189,6 +194,7 @@ Run the dedicated migration service:
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
+  -f infra/compose.vps.yaml \
   --profile migration \
   run --rm migration
 ```
@@ -231,6 +237,7 @@ Only after successful migration and compatibility verification:
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
+  -f infra/compose.vps.yaml \
   up -d backend
 ```
 
@@ -240,6 +247,7 @@ Verify service health:
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
+  -f infra/compose.vps.yaml \
   ps
 ```
 
@@ -365,6 +373,7 @@ Then deploy the Backend service:
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
+  -f infra/compose.vps.yaml \
   up -d --no-build backend
 ```
 
@@ -405,6 +414,7 @@ host-side backup file:
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
+  -f infra/compose.vps.yaml \
   exec -T postgres \
   sh -ec 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Fc' \
   > "$BACKUP_FILE"
@@ -427,6 +437,7 @@ set -euo pipefail
 PG_RESTORE_VERSION="$(docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
+  -f infra/compose.vps.yaml \
   exec -T postgres pg_restore --version)"
 
 printf '%s\n' "$PG_RESTORE_VERSION" | grep -Eq '\(PostgreSQL\) 16\.'
@@ -434,6 +445,7 @@ printf '%s\n' "$PG_RESTORE_VERSION" | grep -Eq '\(PostgreSQL\) 16\.'
 docker compose \
   --env-file "$PRODUCTION_ENV_FILE" \
   -f infra/compose.production.yaml \
+  -f infra/compose.vps.yaml \
   exec -T postgres pg_restore --list - \
   < "$BACKUP_FILE" > "$BACKUP_FILE.list"
 
