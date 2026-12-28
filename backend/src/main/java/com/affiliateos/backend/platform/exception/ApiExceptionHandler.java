@@ -2,11 +2,16 @@ package com.affiliateos.backend.platform.exception;
 
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException;
+import com.affiliateos.backend.membership.application.InvalidWorkspaceMembershipOperationException;
+import com.affiliateos.backend.membership.application.InvalidWorkspaceRoleException;
+import com.affiliateos.backend.membership.application.LastWorkspaceOwnerProtectionException;
+import com.affiliateos.backend.membership.application.MemberRolesRequiredException;
 import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAlreadyPendingException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotAvailableException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotFoundException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotPendingException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberNotFoundException;
 import com.affiliateos.backend.membership.web.InvalidMemberPaginationException;
 
 import com.affiliateos.backend.identity.application.EmailAlreadyRegisteredException;
@@ -284,6 +289,81 @@ public class ApiExceptionHandler {
         problem.setProperty("code", "INVITATION_NOT_PENDING");
 
         return errorResponse(HttpStatus.CONFLICT, problem);
+    }
+
+    @ExceptionHandler(WorkspaceMemberNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleMemberNotFound(
+            WorkspaceMemberNotFoundException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                "The workspace member was not found."
+        );
+
+        problem.setTitle("Member not found");
+        problem.setProperty("code", "MEMBER_NOT_FOUND");
+
+        return errorResponse(HttpStatus.NOT_FOUND, problem);
+    }
+
+    @ExceptionHandler(InvalidWorkspaceMembershipOperationException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidMembershipOperation(
+            InvalidWorkspaceMembershipOperationException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                "The workspace membership cannot be changed in its current state."
+        );
+
+        problem.setTitle("Invalid membership state");
+        problem.setProperty("code", "INVALID_MEMBERSHIP_STATE");
+
+        return errorResponse(HttpStatus.CONFLICT, problem);
+    }
+
+    @ExceptionHandler(LastWorkspaceOwnerProtectionException.class)
+    public ResponseEntity<ProblemDetail> handleLastOwnerProtection(
+            LastWorkspaceOwnerProtectionException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                "The workspace must keep at least one active owner."
+        );
+
+        problem.setTitle("Last owner protection");
+        problem.setProperty("code", "LAST_OWNER_PROTECTION");
+
+        return errorResponse(HttpStatus.CONFLICT, problem);
+    }
+
+    @ExceptionHandler(MemberRolesRequiredException.class)
+    public ResponseEntity<ProblemDetail> handleMemberRolesRequired(
+            MemberRolesRequiredException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                "A workspace member must have at least one role."
+        );
+
+        problem.setTitle("Member roles required");
+        problem.setProperty("code", "MEMBER_ROLES_REQUIRED");
+
+        return errorResponse(HttpStatus.CONFLICT, problem);
+    }
+
+    @ExceptionHandler(InvalidWorkspaceRoleException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidWorkspaceRole(
+            InvalidWorkspaceRoleException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                "One or more request fields are invalid."
+        );
+
+        problem.setTitle("Validation failed");
+        problem.setProperty("code", "VALIDATION_FAILED");
+
+        return errorResponse(HttpStatus.BAD_REQUEST, problem);
     }
 
     @ExceptionHandler(WorkspaceInvitationInvariantException.class)
