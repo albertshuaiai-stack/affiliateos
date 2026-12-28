@@ -6,6 +6,7 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
+import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
@@ -14,9 +15,11 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -115,10 +118,8 @@ class MigrationMainPostgresIntegrationTests {
         }
     }
 
-    private void assertMigrationVersions() throws SQLException {
-        List<String> versions = List.of(
-                "1", "2", "3", "4", "5", "6", "7", "8", "9"
-        );
+    private void assertMigrationVersions() throws Exception {
+        List<String> versions = expectedMigrationVersions();
 
         try (Connection connection = openAdminConnection();
              PreparedStatement statement = connection.prepareStatement("""
@@ -148,8 +149,36 @@ class MigrationMainPostgresIntegrationTests {
             assertEquals(
                     versions.size(),
                     index,
-                    "All migrations V1 through V9 must succeed"
+                    "All migrations V1 through V"
+                            + versions.getLast()
+                            + " must succeed"
             );
+        }
+    }
+
+    /*
+     * Derive the expected migration versions from the same classpath
+     * migration directory that Flyway applies, so the assertion does not
+     * have to be edited every time a new migration is added.
+     */
+    private List<String> expectedMigrationVersions() throws Exception {
+        URL migrationDirectory = MigrationMainPostgresIntegrationTests.class
+                .getClassLoader()
+                .getResource("db/migration");
+
+        if (migrationDirectory == null) {
+            throw new IllegalStateException(
+                    "Migration directory is missing from the classpath."
+            );
+        }
+
+        try (Stream<Path> files = Files.list(Path.of(migrationDirectory.toURI()))) {
+            return files
+                    .map(path -> path.getFileName().toString())
+                    .filter(name -> name.matches("V\\d+__.*\\.sql"))
+                    .map(name -> name.substring(1, name.indexOf("__")))
+                    .sorted(Comparator.comparingInt(Integer::parseInt))
+                    .toList();
         }
     }
 
