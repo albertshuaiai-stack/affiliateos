@@ -2,6 +2,7 @@ package com.affiliateos.backend.membership.web;
 
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAcceptanceService;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationRevocationService;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationService;
 
 import jakarta.validation.Valid;
@@ -24,13 +25,16 @@ public class WorkspaceMemberInvitationController {
 
     private final WorkspaceMemberInvitationService invitationService;
     private final WorkspaceMemberInvitationAcceptanceService acceptanceService;
+    private final WorkspaceMemberInvitationRevocationService revocationService;
 
     public WorkspaceMemberInvitationController(
             WorkspaceMemberInvitationService invitationService,
-            WorkspaceMemberInvitationAcceptanceService acceptanceService
+            WorkspaceMemberInvitationAcceptanceService acceptanceService,
+            WorkspaceMemberInvitationRevocationService revocationService
     ) {
         this.invitationService = invitationService;
         this.acceptanceService = acceptanceService;
+        this.revocationService = revocationService;
     }
 
     @PostMapping
@@ -73,6 +77,26 @@ public class WorkspaceMemberInvitationController {
                 .header("Cache-Control", "no-store")
                 .header("Pragma", "no-cache")
                 .body(response);
+    }
+
+    @PostMapping("/{invitationId}/revoke")
+    public ResponseEntity<Void> revokeInvitation(
+            @PathVariable UUID workspaceId,
+            @PathVariable UUID invitationId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        UUID requesterId = resolveUserId(jwt);
+
+        revocationService.revokeInvitation(
+                workspaceId,
+                requesterId,
+                invitationId
+        );
+
+        return ResponseEntity.noContent()
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .build();
     }
 
     private UUID resolveUserId(Jwt jwt) {

@@ -58,4 +58,21 @@ public interface WorkspaceMemberInvitationRepository
             @Param("userId") UUID userId,
             @Param("status") WorkspaceMemberInvitationStatus status
     );
+
+    /*
+     * Caller must already hold the Workspace lock.
+     * The workspace id is part of the lookup so an invitation from another
+     * workspace is never exposed or revocable through this workspace.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT i
+            FROM WorkspaceMemberInvitation i
+            WHERE i.id = :invitationId
+              AND i.workspace.id = :workspaceId
+            """)
+    Optional<WorkspaceMemberInvitation> findByIdForUpdate(
+            @Param("invitationId") UUID invitationId,
+            @Param("workspaceId") UUID workspaceId
+    );
 }

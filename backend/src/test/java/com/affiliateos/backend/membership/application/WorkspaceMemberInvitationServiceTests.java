@@ -141,6 +141,8 @@ class WorkspaceMemberInvitationServiceTests {
         verify(authorizationService).requirePermissionForUpdate(
                 INVITER_ID, WORKSPACE_ID, MEMBERS_INVITE);
         assertEquals(RAW_TOKEN, response.token());
+        assertEquals(INVITATION_ID, response.invitationId());
+        assertEquals("PENDING", response.status());
         assertEquals(FIXED_NOW.plus(Duration.ofDays(7)), response.expiresAt());
 
         ArgumentCaptor<WorkspaceMembership> membershipCaptor =

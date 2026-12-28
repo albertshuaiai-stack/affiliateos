@@ -185,8 +185,10 @@ public class WorkspaceMemberInvitationService {
         );
 
         return new WorkspaceMemberInvitationCreatedResponse(
+                invitationId,
                 rawToken,
-                expiresAt
+                expiresAt,
+                invitation.getStatus().name()
         );
     }
 

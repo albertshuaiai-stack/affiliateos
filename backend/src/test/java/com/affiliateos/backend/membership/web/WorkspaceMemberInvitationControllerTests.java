@@ -8,6 +8,9 @@ import com.affiliateos.backend.membership.application.WorkspaceInvitationInvaria
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAcceptanceService;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAlreadyPendingException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotAvailableException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotFoundException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotPendingException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationRevocationService;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationService;
 import com.affiliateos.backend.platform.exception.ApiExceptionHandler;
 import com.affiliateos.backend.platform.security.ApiSecurityErrorHandler;
@@ -53,6 +56,8 @@ class WorkspaceMemberInvitationControllerTests {
             UUID.fromString("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
     private static final UUID MEMBERSHIP_ID =
             UUID.fromString("cccccccc-cccc-cccc-cccc-cccccccccccc");
+    private static final UUID INVITATION_ID =
+            UUID.fromString("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
     private static final String INVITED_EMAIL = "invitee@example.test";
     private static final String RAW_TOKEN = "raw-invitation-token";
 
@@ -71,6 +76,9 @@ class WorkspaceMemberInvitationControllerTests {
     private WorkspaceMemberInvitationAcceptanceService acceptanceService;
 
     @MockitoBean
+    private WorkspaceMemberInvitationRevocationService revocationService;
+
+    @MockitoBean
     private JwtDecoder jwtDecoder;
 
     @BeforeEach
@@ -80,8 +88,10 @@ class WorkspaceMemberInvitationControllerTests {
                 INVITED_EMAIL,
                 USER_ID
         )).thenReturn(new WorkspaceMemberInvitationCreatedResponse(
+                INVITATION_ID,
                 RAW_TOKEN,
-                Instant.parse("2027-01-05T00:00:00Z")
+                Instant.parse("2027-01-05T00:00:00Z"),
+                "PENDING"
         ));
 
         Instant joinedAt = Instant.parse("2026-12-29T00:00:00Z");
@@ -113,8 +123,10 @@ class WorkspaceMemberInvitationControllerTests {
                 .andExpect(status().isCreated())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(header().string("Pragma", "no-cache"))
+                .andExpect(jsonPath("$.invitationId").value(INVITATION_ID.toString()))
                 .andExpect(jsonPath("$.token").value(RAW_TOKEN))
-                .andExpect(jsonPath("$.expiresAt").exists());
+                .andExpect(jsonPath("$.expiresAt").exists())
+                .andExpect(jsonPath("$.status").value("PENDING"));
 
         verify(invitationService).createInvitation(
                 WORKSPACE_ID,
@@ -530,6 +542,112 @@ class WorkspaceMemberInvitationControllerTests {
                 .andExpect(jsonPath("$.title").value("Method Not Allowed"))
                 .andExpect(jsonPath("$.detail")
                         .value("The request could not be processed."));
+    }
+
+    @Test
+    void revokeInvitationShouldReturnNoContentWithNoStore() throws Exception {
+        mockMvc.perform(post(
+                        "/api/v1/workspaces/{workspaceId}/members/invitations/{invitationId}/revoke",
+                        WORKSPACE_ID,
+                        INVITATION_ID
+                )
+                        .with(userJwt()))
+                .andExpect(status().isNoContent())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Pragma", "no-cache"));
+
+        verify(revocationService).revokeInvitation(
+                WORKSPACE_ID, USER_ID, INVITATION_ID);
+        verifyNoInteractions(invitationService, acceptanceService);
+    }
+
+    @Test
+    void revokeInvitationShouldRejectUnauthenticatedRequest() throws Exception {
+        mockMvc.perform(post(
+                        "/api/v1/workspaces/{workspaceId}/members/invitations/{invitationId}/revoke",
+                        WORKSPACE_ID,
+                        INVITATION_ID
+                ))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+        verifyNoInteractions(
+                revocationService,
+                invitationService,
+                acceptanceService
+        );
+    }
+
+    @Test
+    void revokeInvitationShouldRejectInvalidJwtSubject() throws Exception {
+        mockMvc.perform(post(
+                        "/api/v1/workspaces/{workspaceId}/members/invitations/{invitationId}/revoke",
+                        WORKSPACE_ID,
+                        INVITATION_ID
+                )
+                        .with(jwt().jwt(token -> token.subject("not-a-uuid"))))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+
+        verifyNoInteractions(revocationService);
+    }
+
+    @Test
+    void revokeInvitationShouldReturnForbiddenWhenServiceDeniesAccess()
+            throws Exception {
+        doThrow(new WorkspaceAccessDeniedException())
+                .when(revocationService)
+                .revokeInvitation(WORKSPACE_ID, USER_ID, INVITATION_ID);
+
+        mockMvc.perform(post(
+                        "/api/v1/workspaces/{workspaceId}/members/invitations/{invitationId}/revoke",
+                        WORKSPACE_ID,
+                        INVITATION_ID
+                )
+                        .with(userJwt()))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+    }
+
+    @Test
+    void revokeInvitationShouldReturnNotFound() throws Exception {
+        doThrow(new WorkspaceMemberInvitationNotFoundException())
+                .when(revocationService)
+                .revokeInvitation(WORKSPACE_ID, USER_ID, INVITATION_ID);
+
+        mockMvc.perform(post(
+                        "/api/v1/workspaces/{workspaceId}/members/invitations/{invitationId}/revoke",
+                        WORKSPACE_ID,
+                        INVITATION_ID
+                )
+                        .with(userJwt()))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("INVITATION_NOT_FOUND"))
+                .andExpect(jsonPath("$.title").value("Invitation not found"))
+                .andExpect(jsonPath("$.detail")
+                        .value("The invitation was not found."));
+    }
+
+    @Test
+    void revokeInvitationShouldReturnConflictWhenInvitationIsNotPending()
+            throws Exception {
+        doThrow(new WorkspaceMemberInvitationNotPendingException())
+                .when(revocationService)
+                .revokeInvitation(WORKSPACE_ID, USER_ID, INVITATION_ID);
+
+        mockMvc.perform(post(
+                        "/api/v1/workspaces/{workspaceId}/members/invitations/{invitationId}/revoke",
+                        WORKSPACE_ID,
+                        INVITATION_ID
+                )
+                        .with(userJwt()))
+                .andExpect(status().isConflict())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("INVITATION_NOT_PENDING"))
+                .andExpect(jsonPath("$.title").value("Invitation not pending"))
+                .andExpect(jsonPath("$.detail")
+                        .value("The invitation is no longer pending."));
     }
 
     private RequestPostProcessor userJwt() {

@@ -5,6 +5,8 @@ import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvi
 import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAlreadyPendingException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotAvailableException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotFoundException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotPendingException;
 import com.affiliateos.backend.membership.web.InvalidMemberPaginationException;
 
 import com.affiliateos.backend.identity.application.EmailAlreadyRegisteredException;
@@ -252,6 +254,36 @@ public class ApiExceptionHandler {
         problem.setProperty("code", "INVITATION_NOT_AVAILABLE");
 
         return errorResponse(HttpStatus.BAD_REQUEST, problem);
+    }
+
+    @ExceptionHandler(WorkspaceMemberInvitationNotFoundException.class)
+    public ResponseEntity<ProblemDetail> handleInvitationNotFound(
+            WorkspaceMemberInvitationNotFoundException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.NOT_FOUND,
+                "The invitation was not found."
+        );
+
+        problem.setTitle("Invitation not found");
+        problem.setProperty("code", "INVITATION_NOT_FOUND");
+
+        return errorResponse(HttpStatus.NOT_FOUND, problem);
+    }
+
+    @ExceptionHandler(WorkspaceMemberInvitationNotPendingException.class)
+    public ResponseEntity<ProblemDetail> handleInvitationNotPending(
+            WorkspaceMemberInvitationNotPendingException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                "The invitation is no longer pending."
+        );
+
+        problem.setTitle("Invitation not pending");
+        problem.setProperty("code", "INVITATION_NOT_PENDING");
+
+        return errorResponse(HttpStatus.CONFLICT, problem);
     }
 
     @ExceptionHandler(WorkspaceInvitationInvariantException.class)
