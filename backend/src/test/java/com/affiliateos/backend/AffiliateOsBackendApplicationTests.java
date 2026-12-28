@@ -8,6 +8,7 @@ import com.affiliateos.backend.membership.infrastructure.WorkspaceMembershipRepo
 import com.affiliateos.backend.platform.security.JwtTokenConstants;
 import com.affiliateos.backend.workspace.infrastructure.WorkspaceRepository;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -342,6 +343,11 @@ class AffiliateOsBackendApplicationTests {
         ).getTokenValue();
     }
 
+    @AfterAll
+    static void deleteTemporaryJwtKeys() throws IOException {
+        TestJwtKeysHolder.INSTANCE.delete();
+    }
+
     private record TestJwtKeys(
             Path privateKeyPath,
             Path publicKeyPath
@@ -393,6 +399,16 @@ class AffiliateOsBackendApplicationTests {
                     + "\n-----END " + type + "-----\n";
 
             Files.writeString(path, pem);
+        }
+
+        private void delete() throws IOException {
+            Files.deleteIfExists(privateKeyPath);
+            Files.deleteIfExists(publicKeyPath);
+
+            Path directory = privateKeyPath.getParent();
+            if (directory != null) {
+                Files.deleteIfExists(directory);
+            }
         }
     }
 

@@ -14,6 +14,7 @@ import com.affiliateos.backend.workspace.domain.Workspace;
 import com.affiliateos.backend.workspace.infrastructure.WorkspaceRepository;
 import com.jayway.jsonpath.JsonPath;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -527,6 +528,20 @@ class WorkspaceMemberInvitationControllerPostgresIntegrationTests {
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
 
+    @Test
+    void shouldDeleteTemporaryJwtKeyFiles() throws IOException {
+        TestJwtKeys keys = TestJwtKeys.create();
+
+        assertTrue(Files.exists(keys.privateKeyPath()));
+        assertTrue(Files.exists(keys.publicKeyPath()));
+
+        keys.delete();
+
+        assertFalse(Files.exists(keys.privateKeyPath()));
+        assertFalse(Files.exists(keys.publicKeyPath()));
+        assertFalse(Files.exists(keys.privateKeyPath().getParent()));
+    }
+
     private ResultActions performAccept(
             UUID workspaceId,
             UserAccount user,
@@ -613,6 +628,11 @@ class WorkspaceMemberInvitationControllerPostgresIntegrationTests {
         return result == null ? 0 : result;
     }
 
+    @AfterAll
+    static void deleteTemporaryJwtKeys() throws IOException {
+        TestJwtKeysHolder.INSTANCE.delete();
+    }
+
     private record TestJwtKeys(
             Path privateKeyPath,
             Path publicKeyPath
@@ -664,6 +684,16 @@ class WorkspaceMemberInvitationControllerPostgresIntegrationTests {
                     + "\n-----END " + type + "-----\n";
 
             Files.writeString(path, pem);
+        }
+
+        private void delete() throws IOException {
+            Files.deleteIfExists(privateKeyPath);
+            Files.deleteIfExists(publicKeyPath);
+
+            Path directory = privateKeyPath.getParent();
+            if (directory != null) {
+                Files.deleteIfExists(directory);
+            }
         }
     }
 

@@ -10,6 +10,7 @@ import com.affiliateos.backend.platform.security.JwtTokenConstants;
 import com.affiliateos.backend.workspace.domain.Workspace;
 import com.affiliateos.backend.workspace.infrastructure.WorkspaceRepository;
 
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -331,6 +332,11 @@ class WorkspaceMembershipControllerPostgresIntegrationTests {
         return membershipRepository.saveAndFlush(membership);
     }
 
+    @AfterAll
+    static void deleteTemporaryJwtKeys() throws IOException {
+        TestJwtKeysHolder.INSTANCE.delete();
+    }
+
     private record TestJwtKeys(
             Path privateKeyPath,
             Path publicKeyPath
@@ -382,6 +388,16 @@ class WorkspaceMembershipControllerPostgresIntegrationTests {
                     + "\n-----END " + type + "-----\n";
 
             Files.writeString(path, pem);
+        }
+
+        private void delete() throws IOException {
+            Files.deleteIfExists(privateKeyPath);
+            Files.deleteIfExists(publicKeyPath);
+
+            Path directory = privateKeyPath.getParent();
+            if (directory != null) {
+                Files.deleteIfExists(directory);
+            }
         }
     }
 
