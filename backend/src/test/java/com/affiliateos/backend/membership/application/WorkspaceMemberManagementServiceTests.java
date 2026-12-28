@@ -22,6 +22,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -668,6 +669,194 @@ class WorkspaceMemberManagementServiceTests {
 
         assertEquals(Set.of(memberRole), target.getRoles());
         verifyNoInteractions(auditLogService);
+    }
+
+    @Test
+    void shouldRejectNonOwnerGrantingAdminRole() {
+        WorkspaceMembership target =
+                activeMembership(targetUser, Set.of(memberRole));
+        stubLockedTarget(target);
+        doNothing().when(authorizationService)
+                .requirePermissionForUpdate(
+                        ACTOR_ID, WORKSPACE_ID, ROLES_MANAGE);
+        doThrow(new WorkspaceAccessDeniedException())
+                .when(authorizationService)
+                .requirePermissionForUpdate(
+                        ACTOR_ID, WORKSPACE_ID, TRANSFER_OWNERSHIP);
+
+        assertThrows(WorkspaceAccessDeniedException.class, () ->
+                service.updateRoles(
+                        WORKSPACE_ID,
+                        ACTOR_ID,
+                        TARGET_ID,
+                        List.of("ADMIN", "MEMBER")
+                ));
+
+        assertEquals(Set.of(memberRole), target.getRoles());
+        verifyNoInteractions(auditLogService, roleRepository);
+    }
+
+    @Test
+    void shouldAllowOwnerGrantingAdminRole() {
+        WorkspaceMembership target =
+                activeMembership(targetUser, Set.of(memberRole));
+        stubLockedTarget(target);
+        stubCounts(1L, 1L);
+        when(roleRepository.findByCode("ADMIN"))
+                .thenReturn(Optional.of(adminRole));
+        when(roleRepository.findByCode("MEMBER"))
+                .thenReturn(Optional.of(memberRole));
+
+        WorkspaceMembershipResponse response = service.updateRoles(
+                WORKSPACE_ID,
+                ACTOR_ID,
+                TARGET_ID,
+                List.of("ADMIN", "MEMBER")
+        );
+
+        assertEquals(Set.of(adminRole, memberRole), target.getRoles());
+        assertEquals(2, response.roles().size());
+        verify(authorizationService).requirePermissionForUpdate(
+                ACTOR_ID, WORKSPACE_ID, TRANSFER_OWNERSHIP);
+        verify(auditLogService).recordSuccess(
+                ACTOR_ID,
+                WORKSPACE_ID,
+                "WORKSPACE_MEMBER_ROLES_UPDATED",
+                MEMBERSHIP_RESOURCE,
+                MEMBERSHIP_ID.toString(),
+                Map.of(
+                        "targetUserId", TARGET_ID.toString(),
+                        "rolesBefore", List.of("MEMBER"),
+                        "rolesAfter", List.of("ADMIN", "MEMBER")
+                )
+        );
+    }
+
+    @Test
+    void shouldRejectNonOwnerRemovingAdminOrOwnerTarget() {
+        for (Role privilegedRole : List.of(adminRole, ownerRole)) {
+            WorkspaceMembership target =
+                    activeMembership(targetUser, Set.of(privilegedRole));
+            when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID))
+                    .thenReturn(Optional.of(workspace));
+            when(membershipRepository
+                    .findByWorkspaceAndUserForUpdate(WORKSPACE_ID, TARGET_ID))
+                    .thenReturn(Optional.of(target));
+            doNothing().when(authorizationService)
+                    .requirePermissionForUpdate(
+                            ACTOR_ID, WORKSPACE_ID, MEMBERS_MANAGE);
+            doThrow(new WorkspaceAccessDeniedException())
+                    .when(authorizationService)
+                    .requirePermissionForUpdate(
+                            ACTOR_ID, WORKSPACE_ID, TRANSFER_OWNERSHIP);
+
+            assertThrows(WorkspaceAccessDeniedException.class, () ->
+                    service.removeMember(WORKSPACE_ID, ACTOR_ID, TARGET_ID));
+
+            assertEquals(MembershipStatus.ACTIVE, target.getStatus());
+            assertEquals(Set.of(privilegedRole), target.getRoles());
+        }
+
+        verifyNoInteractions(auditLogService);
+    }
+
+    @Test
+    void shouldRejectNonOwnerUpdatingRolesOfAdminOrOwnerTarget() {
+        for (Role privilegedRole : List.of(adminRole, ownerRole)) {
+            WorkspaceMembership target =
+                    activeMembership(targetUser, Set.of(privilegedRole));
+            when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID))
+                    .thenReturn(Optional.of(workspace));
+            when(membershipRepository
+                    .findByWorkspaceAndUserForUpdate(WORKSPACE_ID, TARGET_ID))
+                    .thenReturn(Optional.of(target));
+            doNothing().when(authorizationService)
+                    .requirePermissionForUpdate(
+                            ACTOR_ID, WORKSPACE_ID, ROLES_MANAGE);
+            doThrow(new WorkspaceAccessDeniedException())
+                    .when(authorizationService)
+                    .requirePermissionForUpdate(
+                            ACTOR_ID, WORKSPACE_ID, TRANSFER_OWNERSHIP);
+
+            assertThrows(WorkspaceAccessDeniedException.class, () ->
+                    service.updateRoles(
+                            WORKSPACE_ID,
+                            ACTOR_ID,
+                            TARGET_ID,
+                            List.of("MEMBER")
+                    ));
+
+            assertEquals(Set.of(privilegedRole), target.getRoles());
+        }
+
+        verifyNoInteractions(auditLogService, roleRepository);
+    }
+
+    @Test
+    void shouldDeduplicateRequestedRoleCodes() {
+        WorkspaceMembership target =
+                activeMembership(targetUser, Set.of(memberRole));
+        stubLockedTarget(target);
+        stubCounts(1L, 1L);
+        when(roleRepository.findByCode("ADMIN"))
+                .thenReturn(Optional.of(adminRole));
+
+        WorkspaceMembershipResponse response = service.updateRoles(
+                WORKSPACE_ID,
+                ACTOR_ID,
+                TARGET_ID,
+                List.of("ADMIN", "ADMIN")
+        );
+
+        assertEquals(Set.of(adminRole), target.getRoles());
+        assertEquals(1, response.roles().size());
+        verify(roleRepository, times(1)).findByCode("ADMIN");
+        verify(auditLogService).recordSuccess(
+                ACTOR_ID,
+                WORKSPACE_ID,
+                "WORKSPACE_MEMBER_ROLES_UPDATED",
+                MEMBERSHIP_RESOURCE,
+                MEMBERSHIP_ID.toString(),
+                Map.of(
+                        "targetUserId", TARGET_ID.toString(),
+                        "rolesBefore", List.of("MEMBER"),
+                        "rolesAfter", List.of("ADMIN")
+                )
+        );
+    }
+
+    @Test
+    void shouldRejectNullRoleCodeElement() {
+        List<String> roleCodes = Arrays.asList("MEMBER", null);
+
+        assertThrows(InvalidWorkspaceRoleException.class, () ->
+                service.updateRoles(
+                        WORKSPACE_ID, ACTOR_ID, TARGET_ID, roleCodes));
+
+        verifyNoInteractions(
+                workspaceRepository,
+                membershipRepository,
+                authorizationService,
+                auditLogService,
+                roleRepository
+        );
+    }
+
+    @Test
+    void shouldTreatNoOpRoleSetAsNoOpBeforeTransferGate() {
+        WorkspaceMembership target =
+                activeMembership(targetUser, Set.of(adminRole));
+        stubLockedTarget(target);
+
+        WorkspaceMembershipResponse response = service.updateRoles(
+                WORKSPACE_ID, ACTOR_ID, TARGET_ID, List.of("ADMIN"));
+
+        assertEquals("ACTIVE", response.status());
+        assertEquals(Set.of(adminRole), target.getRoles());
+        verify(authorizationService, never()).requirePermissionForUpdate(
+                ACTOR_ID, WORKSPACE_ID, TRANSFER_OWNERSHIP);
+        verifyNoInteractions(auditLogService, roleRepository);
+        verify(membershipRepository, never()).flush();
     }
 
     private UserAccount newUser(UUID id) {

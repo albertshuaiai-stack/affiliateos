@@ -177,6 +177,7 @@ class WorkspaceMemberManagementControllerTests {
     void updateRolesShouldRejectInvalidRoleRequests() throws Exception {
         String[] invalidBodies = {
                 "{}",
+                "{\"roleCodes\":null}",
                 "{\"roleCodes\":[]}",
                 "{\"roleCodes\":[\"\"]}",
                 "{\"roleCodes\":[\"   \"]}",
@@ -194,6 +195,29 @@ class WorkspaceMemberManagementControllerTests {
         }
 
         verifyNoInteractions(managementService);
+    }
+
+    @Test
+    void updateRolesShouldForwardDuplicateRoleCodesToService() throws Exception {
+        when(managementService.updateRoles(
+                WORKSPACE_ID,
+                USER_ID,
+                TARGET_ID,
+                List.of("MEMBER", "MEMBER")
+        )).thenReturn(membershipResponse("ACTIVE"));
+
+        mockMvc.perform(put(BASE_PATH + "/roles", WORKSPACE_ID, TARGET_ID)
+                        .with(userJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleCodes\":[\"MEMBER\",\"MEMBER\"]}"))
+                .andExpect(status().isOk());
+
+        verify(managementService).updateRoles(
+                WORKSPACE_ID,
+                USER_ID,
+                TARGET_ID,
+                List.of("MEMBER", "MEMBER")
+        );
     }
 
     @Test

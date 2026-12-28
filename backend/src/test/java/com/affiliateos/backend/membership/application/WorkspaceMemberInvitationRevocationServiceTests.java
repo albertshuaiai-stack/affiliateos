@@ -220,6 +220,21 @@ class WorkspaceMemberInvitationRevocationServiceTests {
     }
 
     @Test
+    void shouldPropagateAuditFailure() {
+        when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID))
+                .thenReturn(Optional.of(workspace));
+        when(invitationRepository.findByIdForUpdate(INVITATION_ID, WORKSPACE_ID))
+                .thenReturn(Optional.of(invitation));
+        doThrow(new IllegalStateException("Simulated audit failure"))
+                .when(auditLogService)
+                .recordSuccess(
+                        any(), any(), anyString(), anyString(), anyString(), anyMap());
+
+        assertThrows(IllegalStateException.class, () ->
+                service.revokeInvitation(WORKSPACE_ID, ACTOR_ID, INVITATION_ID));
+    }
+
+    @Test
     void shouldRejectNullArgumentsBeforeTouchingDatabase() {
         assertThrows(NullPointerException.class, () ->
                 service.revokeInvitation(null, ACTOR_ID, INVITATION_ID));

@@ -120,7 +120,7 @@ public class WorkspaceMembership {
         Objects.requireNonNull(roles, "Roles cannot be null.");
 
         if (roles.isEmpty()) {
-            throw new IllegalArgumentException(
+            throw new IllegalStateException(
                     "At least one role is required."
             );
         }

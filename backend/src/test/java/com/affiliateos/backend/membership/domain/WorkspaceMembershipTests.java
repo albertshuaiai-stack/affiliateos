@@ -158,7 +158,7 @@ class WorkspaceMembershipTests {
         membership.assignRole(existing);
 
         assertThrows(
-                IllegalArgumentException.class,
+                IllegalStateException.class,
                 () -> membership.replaceRoles(Set.of())
         );
 

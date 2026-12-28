@@ -213,27 +213,32 @@ public class WorkspaceMemberManagementService {
 
         WorkspaceMembership target = lockTarget(workspaceId, targetUserId);
 
+        if (target.getStatus() != MembershipStatus.ACTIVE) {
+            throw new InvalidWorkspaceMembershipOperationException();
+        }
+
         List<String> rolesBefore = roleCodesOf(target);
         List<String> rolesAfter = requestedRoleCodes.stream().sorted().toList();
 
-        boolean rolesTouchOwner = rolesBefore.contains(OWNER_ROLE_CODE)
-                || rolesAfter.contains(OWNER_ROLE_CODE);
+        if (rolesBefore.equals(rolesAfter)) {
+            // No-op: return before the target-protection / transfer gate;
+            // no mutation, no flush, no audit.
+            return WorkspaceMembershipResponse.from(target);
+        }
+
+        // Any role change touching OWNER, and any result set containing
+        // ADMIN, requires workspace:transfer_ownership. An ADMIN can thus
+        // only adjust MEMBER-only targets within MEMBER-only roles.
+        boolean rolesRequireTransferOwnership = rolesBefore.contains(OWNER_ROLE_CODE)
+                || rolesAfter.contains(OWNER_ROLE_CODE)
+                || rolesAfter.contains(ADMIN_ROLE_CODE);
 
         assertActorMayManageTarget(
                 actorUserId,
                 workspaceId,
                 target,
-                rolesTouchOwner
+                rolesRequireTransferOwnership
         );
-
-        if (target.getStatus() != MembershipStatus.ACTIVE) {
-            throw new InvalidWorkspaceMembershipOperationException();
-        }
-
-        if (rolesBefore.equals(rolesAfter)) {
-            // No-op: no mutation, no flush, no audit.
-            return WorkspaceMembershipResponse.from(target);
-        }
 
         Set<Role> newRoles = new HashSet<>();
         for (String roleCode : requestedRoleCodes) {
@@ -306,15 +311,17 @@ public class WorkspaceMemberManagementService {
             UUID actorUserId,
             UUID workspaceId,
             WorkspaceMembership target,
-            boolean rolesTouchOwner
+            boolean rolesRequireTransferOwnership
     ) {
         boolean self = actorUserId.equals(target.getUser().getId());
         boolean privilegedTarget = hasRole(target, OWNER_ROLE_CODE)
                 || hasRole(target, ADMIN_ROLE_CODE);
 
-        // OWNER targets, ADMIN targets and any change touching the OWNER role
-        // require workspace:transfer_ownership (only OWNER holds it).
-        if (rolesTouchOwner || (!self && privilegedTarget)) {
+        // OWNER targets, ADMIN targets, any change touching the OWNER role and
+        // any result set that would contain the ADMIN role require
+        // workspace:transfer_ownership (only OWNER holds it). An ADMIN can
+        // only manage MEMBER-only targets within MEMBER-only roles.
+        if (rolesRequireTransferOwnership || (!self && privilegedTarget)) {
             authorizationService.requirePermissionForUpdate(
                     actorUserId,
                     workspaceId,
