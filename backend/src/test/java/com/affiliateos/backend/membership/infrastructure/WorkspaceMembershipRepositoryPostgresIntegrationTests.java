@@ -26,6 +26,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
@@ -79,6 +80,30 @@ class WorkspaceMembershipRepositoryPostgresIntegrationTests {
                 .orElseThrow();
 
         assertEquals(workspace.getId(), lockedWorkspace.getId());
+    }
+
+    @Test
+    void shouldFindWorkspaceMembershipWithPessimisticWriteQuery() {
+        WorkspaceMembership membership =
+                createMembership("locked-member", "MEMBER", workspace);
+
+        WorkspaceMembership lockedMembership = membershipRepository
+                .findByWorkspaceAndUserForUpdate(
+                        workspace.getId(),
+                        membership.getUser().getId()
+                )
+                .orElseThrow();
+
+        assertEquals(membership.getId(), lockedMembership.getId());
+        assertEquals(workspace.getId(), lockedMembership.getWorkspace().getId());
+    }
+
+    @Test
+    void shouldReturnEmptyWhenWorkspaceMembershipDoesNotExistForUpdate() {
+        assertFalse(membershipRepository.findByWorkspaceAndUserForUpdate(
+                workspace.getId(),
+                UUID.randomUUID()
+        ).isPresent());
     }
 
     @Test

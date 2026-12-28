@@ -1,6 +1,8 @@
 package com.affiliateos.backend.membership.infrastructure;
 
 import com.affiliateos.backend.membership.domain.WorkspaceMembership;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -34,6 +36,22 @@ public interface WorkspaceMembershipRepository
     Optional<WorkspaceMembership> findByWorkspace_IdAndUser_Id(
             UUID workspaceId,
             UUID userId
+    );
+
+    /*
+     * Caller must already hold Workspace and User locks.
+     * This method acquires the Membership lock in the agreed lock order.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("""
+            SELECT m
+            FROM WorkspaceMembership m
+            WHERE m.workspace.id = :workspaceId
+              AND m.user.id = :userId
+            """)
+    Optional<WorkspaceMembership> findByWorkspaceAndUserForUpdate(
+            @Param("workspaceId") UUID workspaceId,
+            @Param("userId") UUID userId
     );
 
     boolean existsByWorkspace_IdAndUser_Id(

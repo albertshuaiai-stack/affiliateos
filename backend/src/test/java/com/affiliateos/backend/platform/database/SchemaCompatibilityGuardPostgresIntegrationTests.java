@@ -117,7 +117,7 @@ class SchemaCompatibilityGuardPostgresIntegrationTests {
 
         SchemaCompatibilityGuard appGuard = new SchemaCompatibilityGuard(
                 appJdbcTemplate,
-                properties("9", "9")
+                properties("9", "10")
         );
 
         assertDoesNotThrow(appGuard::validateSchemaCompatibility);
@@ -125,7 +125,7 @@ class SchemaCompatibilityGuardPostgresIntegrationTests {
 
     @Test
     void schemaBelowMinimumVersionShouldBeRejected() {
-        SchemaCompatibilityProperties properties = properties("10", "10");
+        SchemaCompatibilityProperties properties = properties("11", "11");
 
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
