@@ -30,8 +30,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -54,6 +56,8 @@ class WorkspaceMemberInvitationServiceTests {
     private static final String INVITED_ACTION = "WORKSPACE_MEMBER_INVITED";
     private static final String INVITATION_RESOURCE = "WORKSPACE_MEMBER_INVITATION";
     private static final String MEMBERS_INVITE = "members:invite";
+    private static final Instant FIXED_NOW =
+            Instant.parse("2026-12-29T00:00:00Z");
 
     @Mock
     private WorkspaceRepository workspaceRepository;
@@ -93,7 +97,8 @@ class WorkspaceMemberInvitationServiceTests {
                 invitationRepository,
                 tokenGenerator,
                 auditLogService,
-                authorizationService
+                authorizationService,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC)
         );
     }
 
@@ -136,9 +141,7 @@ class WorkspaceMemberInvitationServiceTests {
         verify(authorizationService).requirePermissionForUpdate(
                 INVITER_ID, WORKSPACE_ID, MEMBERS_INVITE);
         assertEquals(RAW_TOKEN, response.token());
-        Instant now = Instant.now();
-        assertTrue(response.expiresAt().isAfter(now.plus(Duration.ofDays(6))));
-        assertTrue(response.expiresAt().isBefore(now.plus(Duration.ofDays(8))));
+        assertEquals(FIXED_NOW.plus(Duration.ofDays(7)), response.expiresAt());
 
         ArgumentCaptor<WorkspaceMembership> membershipCaptor =
                 ArgumentCaptor.forClass(WorkspaceMembership.class);
@@ -253,7 +256,7 @@ class WorkspaceMemberInvitationServiceTests {
 
     @Test
     void shouldRejectUsablePendingInvitation() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation existing = new WorkspaceMemberInvitation(
                 activeWorkspace, activeInvitedUser, inviter, TOKEN_HASH,
                 now.minus(Duration.ofHours(1)), now.plus(Duration.ofDays(6)));
@@ -281,7 +284,7 @@ class WorkspaceMemberInvitationServiceTests {
 
     @Test
     void shouldRevokeExpiredPendingInvitationAndCreateNewOne() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation expired = new WorkspaceMemberInvitation(
                 activeWorkspace, activeInvitedUser, inviter, TOKEN_HASH,
                 now.minus(Duration.ofDays(8)), now.minus(Duration.ofDays(1)));
@@ -315,6 +318,34 @@ class WorkspaceMemberInvitationServiceTests {
                 eq(INVITER_ID), eq(WORKSPACE_ID), eq(INVITED_ACTION),
                 eq(INVITATION_RESOURCE), eq(INVITATION_ID.toString()),
                 eq(Map.of("invitedUserId", INVITED_USER_ID.toString())));
+    }
+
+    @Test
+    void shouldReplacePendingInvitationThatExpiresExactlyNow() {
+        WorkspaceMemberInvitation expiringNow = new WorkspaceMemberInvitation(
+                activeWorkspace, activeInvitedUser, inviter, TOKEN_HASH,
+                FIXED_NOW.minus(Duration.ofDays(7)), FIXED_NOW);
+
+        when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID))
+                .thenReturn(Optional.of(activeWorkspace));
+        when(userAccountRepository.findByEmailForUpdate(INVITED_EMAIL))
+                .thenReturn(Optional.of(activeInvitedUser));
+        when(tokenGenerator.generateToken()).thenReturn(RAW_TOKEN);
+        when(tokenGenerator.hashToken(RAW_TOKEN)).thenReturn(TOKEN_HASH);
+        when(userAccountRepository.getReferenceById(INVITER_ID)).thenReturn(inviter);
+        stubInvitationSaveAssignsId();
+        when(membershipRepository.findByWorkspaceAndUserForUpdate(eq(WORKSPACE_ID), any()))
+                .thenReturn(Optional.of(WorkspaceMembership.invited(activeWorkspace, activeInvitedUser)));
+        when(invitationRepository.findByWorkspaceAndUserAndStatusForUpdate(
+                eq(WORKSPACE_ID), eq(INVITED_USER_ID), eq(WorkspaceMemberInvitationStatus.PENDING)))
+                .thenReturn(Optional.of(expiringNow));
+
+        WorkspaceMemberInvitationCreatedResponse response =
+                service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID);
+
+        assertEquals(WorkspaceMemberInvitationStatus.REVOKED, expiringNow.getStatus());
+        assertEquals(RAW_TOKEN, response.token());
+        assertEquals(FIXED_NOW.plus(Duration.ofDays(7)), response.expiresAt());
     }
 
     @Test

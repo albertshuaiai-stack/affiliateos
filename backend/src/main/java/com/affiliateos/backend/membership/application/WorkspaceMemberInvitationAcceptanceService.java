@@ -21,6 +21,7 @@ import com.affiliateos.backend.workspace.infrastructure.WorkspaceRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -42,6 +43,7 @@ public class WorkspaceMemberInvitationAcceptanceService {
     private final RoleRepository roleRepository;
     private final InvitationTokenGenerator tokenGenerator;
     private final AuditLogService auditLogService;
+    private final Clock clock;
 
     public WorkspaceMemberInvitationAcceptanceService(
             WorkspaceRepository workspaceRepository,
@@ -50,7 +52,8 @@ public class WorkspaceMemberInvitationAcceptanceService {
             WorkspaceMemberInvitationRepository invitationRepository,
             RoleRepository roleRepository,
             InvitationTokenGenerator tokenGenerator,
-            AuditLogService auditLogService
+            AuditLogService auditLogService,
+            Clock clock
     ) {
         this.workspaceRepository = workspaceRepository;
         this.userAccountRepository = userAccountRepository;
@@ -59,6 +62,7 @@ public class WorkspaceMemberInvitationAcceptanceService {
         this.roleRepository = roleRepository;
         this.tokenGenerator = tokenGenerator;
         this.auditLogService = auditLogService;
+        this.clock = clock;
     }
 
     @Transactional
@@ -137,7 +141,7 @@ public class WorkspaceMemberInvitationAcceptanceService {
                         Reason.TOKEN_NOT_FOUND
                 ));
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
 
         if (invitation.getStatus() == WorkspaceMemberInvitationStatus.REVOKED) {
             throw new InvalidWorkspaceMemberInvitationException(

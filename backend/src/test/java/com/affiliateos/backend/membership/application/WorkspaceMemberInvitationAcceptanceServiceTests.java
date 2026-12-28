@@ -28,8 +28,10 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -55,6 +57,8 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
             "WORKSPACE_MEMBER_INVITATION_ACCEPTED";
     private static final String INVITATION_RESOURCE =
             "WORKSPACE_MEMBER_INVITATION";
+    private static final Instant FIXED_NOW =
+            Instant.parse("2026-12-29T00:00:00Z");
 
     @Mock
     private WorkspaceRepository workspaceRepository;
@@ -90,13 +94,14 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
                 invitationRepository,
                 roleRepository,
                 new InvitationTokenGenerator(),
-                auditLogService
+                auditLogService,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC)
         );
     }
 
     @Test
     void shouldAcceptInvitationAndActivateMembershipWithDefaultMemberRole() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -143,7 +148,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
 
     @Test
     void shouldLockWorkspaceUserMembershipAndInvitationInOrder() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -235,7 +240,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
     @Test
     void shouldRejectTokenInvitedToAnotherUserBeforeLocking() {
         UserAccount otherUser = newUser(OTHER_USER_ID, true);
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 otherUser,
@@ -262,7 +267,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
     void shouldRejectTokenForAnotherWorkspaceBeforeLocking() {
         Workspace otherWorkspace =
                 newWorkspace(OTHER_WORKSPACE_ID, WorkspaceStatus.ACTIVE);
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 otherWorkspace,
                 invitedUser,
@@ -287,7 +292,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
 
     @Test
     void shouldRejectWhenWorkspaceIsMissing() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -314,7 +319,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
     @Test
     void shouldRejectInactiveWorkspace() {
         workspace = newWorkspace(WORKSPACE_ID, WorkspaceStatus.SUSPENDED);
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -340,7 +345,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
 
     @Test
     void shouldRejectWhenInvitedUserIsMissing() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -368,7 +373,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
     @Test
     void shouldRejectInactiveInvitedUser() {
         invitedUser = newUser(USER_ID, false);
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -395,7 +400,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
 
     @Test
     void shouldRejectWhenMembershipIsMissing() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -415,7 +420,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
 
     @Test
     void shouldRejectWhenMembershipIsNotInvited() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -437,7 +442,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
 
     @Test
     void shouldRejectWhenInvitedMembershipAlreadyHasRoles() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -474,7 +479,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
 
     @Test
     void shouldRejectAlreadyAcceptedInvitation() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -498,7 +503,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
 
     @Test
     void shouldRejectRevokedInvitation() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -522,7 +527,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
 
     @Test
     void shouldRejectExpiredInvitation() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -545,7 +550,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
 
     @Test
     void shouldRejectWhenDefaultMemberRoleIsMissing() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,
@@ -573,8 +578,29 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
     }
 
     @Test
+    void shouldRejectInvitationExpiringExactlyNow() {
+        WorkspaceMemberInvitation invitation = newInvitation(
+                workspace,
+                invitedUser,
+                FIXED_NOW.minus(Duration.ofHours(1)),
+                FIXED_NOW
+        );
+        WorkspaceMembership membership = newInvitedMembership();
+        stubHappyPath(invitation, membership);
+
+        assertRejected(Reason.EXPIRED, () ->
+                service.acceptInvitation(WORKSPACE_ID, USER_ID, RAW_TOKEN));
+
+        verifyNoInteractions(roleRepository, auditLogService);
+        assertEquals(WorkspaceMemberInvitationStatus.PENDING, invitation.getStatus());
+        assertNull(invitation.getAcceptedAt());
+        assertEquals(MembershipStatus.INVITED, membership.getStatus());
+        assertNull(membership.getJoinedAt());
+    }
+
+    @Test
     void shouldPropagateAuditFailure() {
-        Instant now = Instant.now();
+        Instant now = FIXED_NOW;
         WorkspaceMemberInvitation invitation = newInvitation(
                 workspace,
                 invitedUser,

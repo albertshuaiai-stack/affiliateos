@@ -19,6 +19,7 @@ import com.affiliateos.backend.workspace.infrastructure.WorkspaceRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
@@ -39,6 +40,7 @@ public class WorkspaceMemberInvitationService {
     private final InvitationTokenGenerator tokenGenerator;
     private final AuditLogService auditLogService;
     private final WorkspaceAuthorizationService authorizationService;
+    private final Clock clock;
 
     public WorkspaceMemberInvitationService(
             WorkspaceRepository workspaceRepository,
@@ -47,7 +49,8 @@ public class WorkspaceMemberInvitationService {
             WorkspaceMemberInvitationRepository invitationRepository,
             InvitationTokenGenerator tokenGenerator,
             AuditLogService auditLogService,
-            WorkspaceAuthorizationService authorizationService
+            WorkspaceAuthorizationService authorizationService,
+            Clock clock
     ) {
         this.workspaceRepository = workspaceRepository;
         this.userAccountRepository = userAccountRepository;
@@ -56,6 +59,7 @@ public class WorkspaceMemberInvitationService {
         this.tokenGenerator = tokenGenerator;
         this.auditLogService = auditLogService;
         this.authorizationService = authorizationService;
+        this.clock = clock;
     }
 
     @Transactional
@@ -126,7 +130,7 @@ public class WorkspaceMemberInvitationService {
             );
         }
 
-        Instant now = Instant.now();
+        Instant now = clock.instant();
 
         WorkspaceMemberInvitation existingPending = invitationRepository
                 .findByWorkspaceAndUserAndStatusForUpdate(
