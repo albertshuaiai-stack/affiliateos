@@ -13,6 +13,7 @@ public class InvalidWorkspaceMemberInvitationException
         REVOKED,
         ALREADY_ACCEPTED,
         MEMBERSHIP_NOT_INVITED,
+        MEMBERSHIP_HAS_ROLES,
         WORKSPACE_UNAVAILABLE,
         USER_UNAVAILABLE
     }

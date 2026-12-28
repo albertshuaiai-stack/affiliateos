@@ -154,6 +154,13 @@ public class WorkspaceMembership {
     public void acceptInvitation(Instant now) {
         Objects.requireNonNull(now, "Acceptance time cannot be null");
         requireStatus(MembershipStatus.INVITED, "accept invitation");
+
+        if (!this.roles.isEmpty()) {
+            throw new IllegalStateException(
+                    "Cannot accept invitation for membership with existing roles."
+            );
+        }
+
         this.status = MembershipStatus.ACTIVE;
         this.joinedAt = now;
     }

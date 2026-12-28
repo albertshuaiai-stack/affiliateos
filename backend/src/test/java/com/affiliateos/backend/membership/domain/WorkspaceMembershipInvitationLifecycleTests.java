@@ -4,8 +4,10 @@ import com.affiliateos.backend.authorization.domain.Role;
 import com.affiliateos.backend.identity.domain.UserAccount;
 import com.affiliateos.backend.workspace.domain.Workspace;
 import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -102,5 +104,27 @@ class WorkspaceMembershipInvitationLifecycleTests {
                 IllegalStateException.class,
                 membership::markInvitedAfterRejoin
         );
+    }
+
+    @Test
+    void shouldRejectAcceptingInvitationWhenMembershipAlreadyHasRoles() {
+        WorkspaceMembership membership =
+                WorkspaceMembership.invited(workspace(), user());
+        Role strayRole = mock(Role.class);
+        rolesOf(membership).add(strayRole);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> membership.acceptInvitation(Instant.now())
+        );
+
+        assertEquals(MembershipStatus.INVITED, membership.getStatus());
+        assertNull(membership.getJoinedAt());
+        assertEquals(Set.of(strayRole), membership.getRoles());
+    }
+
+    @SuppressWarnings("unchecked")
+    private Set<Role> rolesOf(WorkspaceMembership membership) {
+        return (Set<Role>) ReflectionTestUtils.getField(membership, "roles");
     }
 }

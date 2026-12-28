@@ -181,6 +181,15 @@ public class WorkspaceMemberInvitationAcceptanceService {
             );
         }
 
+        // Accepting must grant only the default MEMBER role. An INVITED
+        // membership with pre-existing roles is an inconsistent state that
+        // must not be carried over into ACTIVE.
+        if (!membership.getRoles().isEmpty()) {
+            throw new InvalidWorkspaceMemberInvitationException(
+                    Reason.MEMBERSHIP_HAS_ROLES
+            );
+        }
+
         Role memberRole = roleRepository.findByCode(MEMBER_ROLE_CODE)
                 .orElseThrow(() -> new IllegalStateException(
                         "Default MEMBER role is missing."

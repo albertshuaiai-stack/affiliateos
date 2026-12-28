@@ -434,6 +434,36 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
     }
 
     @Test
+    void shouldRejectWhenInvitedMembershipAlreadyHasRoles() {
+        Instant now = Instant.now();
+        WorkspaceMemberInvitation invitation = newInvitation(
+                workspace,
+                invitedUser,
+                now.minus(Duration.ofDays(1)),
+                now.plus(Duration.ofDays(6))
+        );
+        WorkspaceMembership membership = newInvitedMembership();
+        Role strayRole = mock(Role.class);
+        rolesOf(membership).add(strayRole);
+        stubHappyPath(invitation, membership);
+
+        assertRejected(Reason.MEMBERSHIP_HAS_ROLES, () ->
+                service.acceptInvitation(WORKSPACE_ID, USER_ID, RAW_TOKEN));
+
+        verifyNoInteractions(roleRepository, auditLogService);
+        verify(membershipRepository, never()).save(any());
+        assertEquals(WorkspaceMemberInvitationStatus.PENDING, invitation.getStatus());
+        assertEquals(MembershipStatus.INVITED, membership.getStatus());
+        assertNull(membership.getJoinedAt());
+        assertEquals(Set.of(strayRole), membership.getRoles());
+    }
+
+    @SuppressWarnings("unchecked")
+    private Set<Role> rolesOf(WorkspaceMembership membership) {
+        return (Set<Role>) ReflectionTestUtils.getField(membership, "roles");
+    }
+
+    @Test
     void shouldRejectAlreadyAcceptedInvitation() {
         Instant now = Instant.now();
         WorkspaceMemberInvitation invitation = newInvitation(
