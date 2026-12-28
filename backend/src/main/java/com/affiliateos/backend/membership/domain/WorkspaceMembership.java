@@ -1,16 +1,16 @@
 package com.affiliateos.backend.membership.domain;
 
 import com.affiliateos.backend.authorization.domain.Role;
-
 import com.affiliateos.backend.identity.domain.UserAccount;
 import com.affiliateos.backend.workspace.domain.Workspace;
 import jakarta.persistence.*;
 
 import java.time.Instant;
-import java.util.Objects;
-import java.util.UUID;
-import java.util.Set;
+import java.util.Collections;
 import java.util.HashSet;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
 
 @Entity
 @Table(name = "workspace_memberships")
@@ -84,18 +84,21 @@ public class WorkspaceMembership {
     }
 
     public void assignRole(Role role) {
+        requireStatus(MembershipStatus.ACTIVE, "assign roles");
         this.roles.add(Objects.requireNonNull(role));
     }
 
     public Set<Role> getRoles() {
-        return roles;
+        return Collections.unmodifiableSet(roles);
     }
 
     public void suspend() {
+        requireStatus(MembershipStatus.ACTIVE, "suspend");
         this.status = MembershipStatus.SUSPENDED;
     }
 
     public void reactivate() {
+        requireStatus(MembershipStatus.SUSPENDED, "reactivate");
         this.status = MembershipStatus.ACTIVE;
 
         if (this.joinedAt == null) {
@@ -104,7 +107,30 @@ public class WorkspaceMembership {
     }
 
     public void remove() {
+        if (status != MembershipStatus.ACTIVE
+                && status != MembershipStatus.SUSPENDED) {
+            throw new IllegalStateException(
+                    "Only active or suspended memberships can be removed."
+            );
+        }
+
         this.status = MembershipStatus.REMOVED;
+    }
+
+    public void rejoin() {
+        requireStatus(MembershipStatus.REMOVED, "rejoin");
+        this.roles.clear();
+        this.status = MembershipStatus.ACTIVE;
+        this.joinedAt = Instant.now();
+    }
+
+    private void requireStatus(MembershipStatus expected, String operation) {
+        if (status != expected) {
+            throw new IllegalStateException(
+                    "Cannot " + operation + " membership with status " + status
+                            + "; expected " + expected + "."
+            );
+        }
     }
 
     public UUID getId() {
