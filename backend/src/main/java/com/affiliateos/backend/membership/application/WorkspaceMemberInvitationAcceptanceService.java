@@ -128,9 +128,9 @@ public class WorkspaceMemberInvitationAcceptanceService {
                 .findByWorkspaceAndUserForUpdate(workspaceId, invitedUser.getId())
                 .orElse(null);
 
-        // Step 5: reload and lock the invitation, then re-validate it. The
-        // discovery result above must not be trusted for status, expiry, or
-        // ownership.
+        // Step 5: reload and lock the invitation, then re-validate the only
+        // mutable fields: status and expiry. Token hash, workspace, and
+        // invited user are immutable and were checked during discovery.
         WorkspaceMemberInvitation invitation = invitationRepository
                 .findByTokenHashForUpdate(tokenHash)
                 .orElseThrow(() -> new InvalidWorkspaceMemberInvitationException(
@@ -138,24 +138,6 @@ public class WorkspaceMemberInvitationAcceptanceService {
                 ));
 
         Instant now = Instant.now();
-
-        if (!tokenHash.equals(invitation.getTokenHash())) {
-            throw new InvalidWorkspaceMemberInvitationException(
-                    Reason.TOKEN_NOT_FOUND
-            );
-        }
-
-        if (!workspaceId.equals(invitation.getWorkspace().getId())) {
-            throw new InvalidWorkspaceMemberInvitationException(
-                    Reason.WRONG_WORKSPACE
-            );
-        }
-
-        if (!invitedUser.getId().equals(invitation.getInvitedUser().getId())) {
-            throw new InvalidWorkspaceMemberInvitationException(
-                    Reason.WRONG_USER
-            );
-        }
 
         if (invitation.getStatus() == WorkspaceMemberInvitationStatus.REVOKED) {
             throw new InvalidWorkspaceMemberInvitationException(

@@ -544,113 +544,6 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
     }
 
     @Test
-    void shouldRejectWhenLockedInvitationHashDoesNotMatch() {
-        Instant now = Instant.now();
-        WorkspaceMemberInvitation discovered = newInvitation(
-                workspace,
-                invitedUser,
-                now.minus(Duration.ofDays(1)),
-                now.plus(Duration.ofDays(6))
-        );
-        String otherHash = new InvitationTokenGenerator().hashToken("another-token");
-        WorkspaceMemberInvitation locked = newInvitationWithHash(otherHash);
-        WorkspaceMembership membership = newInvitedMembership();
-
-        when(invitationRepository.findByTokenHash(TOKEN_HASH))
-                .thenReturn(Optional.of(discovered));
-        when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID))
-                .thenReturn(Optional.of(workspace));
-        when(userAccountRepository.findByIdForUpdate(USER_ID))
-                .thenReturn(Optional.of(invitedUser));
-        when(membershipRepository.findByWorkspaceAndUserForUpdate(WORKSPACE_ID, USER_ID))
-                .thenReturn(Optional.of(membership));
-        when(invitationRepository.findByTokenHashForUpdate(TOKEN_HASH))
-                .thenReturn(Optional.of(locked));
-
-        assertRejected(Reason.TOKEN_NOT_FOUND, () ->
-                service.acceptInvitation(WORKSPACE_ID, USER_ID, RAW_TOKEN));
-
-        verifyNoInteractions(roleRepository, auditLogService);
-        assertEquals(WorkspaceMemberInvitationStatus.PENDING, locked.getStatus());
-        assertEquals(MembershipStatus.INVITED, membership.getStatus());
-    }
-
-    @Test
-    void shouldRejectWhenLockedInvitationBelongsToAnotherWorkspace() {
-        Instant now = Instant.now();
-        WorkspaceMemberInvitation discovered = newInvitation(
-                workspace,
-                invitedUser,
-                now.minus(Duration.ofDays(1)),
-                now.plus(Duration.ofDays(6))
-        );
-        Workspace otherWorkspace =
-                newWorkspace(OTHER_WORKSPACE_ID, WorkspaceStatus.ACTIVE);
-        WorkspaceMemberInvitation locked = newInvitation(
-                otherWorkspace,
-                invitedUser,
-                now.minus(Duration.ofDays(1)),
-                now.plus(Duration.ofDays(6))
-        );
-        WorkspaceMembership membership = newInvitedMembership();
-
-        when(invitationRepository.findByTokenHash(TOKEN_HASH))
-                .thenReturn(Optional.of(discovered));
-        when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID))
-                .thenReturn(Optional.of(workspace));
-        when(userAccountRepository.findByIdForUpdate(USER_ID))
-                .thenReturn(Optional.of(invitedUser));
-        when(membershipRepository.findByWorkspaceAndUserForUpdate(WORKSPACE_ID, USER_ID))
-                .thenReturn(Optional.of(membership));
-        when(invitationRepository.findByTokenHashForUpdate(TOKEN_HASH))
-                .thenReturn(Optional.of(locked));
-
-        assertRejected(Reason.WRONG_WORKSPACE, () ->
-                service.acceptInvitation(WORKSPACE_ID, USER_ID, RAW_TOKEN));
-
-        verifyNoInteractions(roleRepository, auditLogService);
-        assertEquals(WorkspaceMemberInvitationStatus.PENDING, locked.getStatus());
-        assertEquals(MembershipStatus.INVITED, membership.getStatus());
-    }
-
-    @Test
-    void shouldRejectWhenLockedInvitationBelongsToAnotherUser() {
-        Instant now = Instant.now();
-        WorkspaceMemberInvitation discovered = newInvitation(
-                workspace,
-                invitedUser,
-                now.minus(Duration.ofDays(1)),
-                now.plus(Duration.ofDays(6))
-        );
-        UserAccount otherUser = newUser(OTHER_USER_ID, true);
-        WorkspaceMemberInvitation locked = newInvitation(
-                workspace,
-                otherUser,
-                now.minus(Duration.ofDays(1)),
-                now.plus(Duration.ofDays(6))
-        );
-        WorkspaceMembership membership = newInvitedMembership();
-
-        when(invitationRepository.findByTokenHash(TOKEN_HASH))
-                .thenReturn(Optional.of(discovered));
-        when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID))
-                .thenReturn(Optional.of(workspace));
-        when(userAccountRepository.findByIdForUpdate(USER_ID))
-                .thenReturn(Optional.of(invitedUser));
-        when(membershipRepository.findByWorkspaceAndUserForUpdate(WORKSPACE_ID, USER_ID))
-                .thenReturn(Optional.of(membership));
-        when(invitationRepository.findByTokenHashForUpdate(TOKEN_HASH))
-                .thenReturn(Optional.of(locked));
-
-        assertRejected(Reason.WRONG_USER, () ->
-                service.acceptInvitation(WORKSPACE_ID, USER_ID, RAW_TOKEN));
-
-        verifyNoInteractions(roleRepository, auditLogService);
-        assertEquals(WorkspaceMemberInvitationStatus.PENDING, locked.getStatus());
-        assertEquals(MembershipStatus.INVITED, membership.getStatus());
-    }
-
-    @Test
     void shouldRejectWhenDefaultMemberRoleIsMissing() {
         Instant now = Instant.now();
         WorkspaceMemberInvitation invitation = newInvitation(
@@ -778,21 +671,6 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
                         TOKEN_HASH,
                         createdAt,
                         expiresAt
-                );
-        ReflectionTestUtils.setField(invitation, "id", INVITATION_ID);
-        return invitation;
-    }
-
-    private WorkspaceMemberInvitation newInvitationWithHash(String tokenHash) {
-        Instant now = Instant.now();
-        WorkspaceMemberInvitation invitation =
-                new WorkspaceMemberInvitation(
-                        workspace,
-                        invitedUser,
-                        mock(UserAccount.class),
-                        tokenHash,
-                        now.minus(Duration.ofDays(1)),
-                        now.plus(Duration.ofDays(6))
                 );
         ReflectionTestUtils.setField(invitation, "id", INVITATION_ID);
         return invitation;
