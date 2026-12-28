@@ -24,6 +24,43 @@ class WorkspaceMemberInvitationTests {
     }
 
     @Test
+    void shouldUseExplicitCreationTime() {
+        Instant createdAt = Instant.parse("2026-01-01T00:00:00Z");
+        Instant expiresAt = createdAt.plusSeconds(7 * 24 * 60 * 60);
+
+        WorkspaceMemberInvitation invitation =
+                new WorkspaceMemberInvitation(
+                        mock(Workspace.class),
+                        mock(UserAccount.class),
+                        mock(UserAccount.class),
+                        VALID_HASH,
+                        createdAt,
+                        expiresAt
+                );
+
+        assertEquals(createdAt, invitation.getCreatedAt());
+        assertEquals(expiresAt, invitation.getExpiresAt());
+        assertTrue(invitation.isUsableAt(createdAt));
+    }
+
+    @Test
+    void shouldRejectExpiryNotAfterCreationTime() {
+        Instant createdAt = Instant.parse("2026-01-01T00:00:00Z");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new WorkspaceMemberInvitation(
+                        mock(Workspace.class),
+                        mock(UserAccount.class),
+                        mock(UserAccount.class),
+                        VALID_HASH,
+                        createdAt,
+                        createdAt
+                )
+        );
+    }
+
+    @Test
     void shouldStartAsPending() {
         WorkspaceMemberInvitation invitation =
                 newInvitation(Instant.now().plusSeconds(3600));

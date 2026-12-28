@@ -72,11 +72,29 @@ public class WorkspaceMemberInvitation {
             String tokenHash,
             Instant expiresAt
     ) {
+        this(
+                workspace,
+                invitedUser,
+                invitedBy,
+                tokenHash,
+                Instant.now(),
+                expiresAt
+        );
+    }
+
+    public WorkspaceMemberInvitation(
+            Workspace workspace,
+            UserAccount invitedUser,
+            UserAccount invitedBy,
+            String tokenHash,
+            Instant createdAt,
+            Instant expiresAt
+    ) {
         this.workspace = Objects.requireNonNull(workspace);
         this.invitedUser = Objects.requireNonNull(invitedUser);
         this.invitedBy = invitedBy;
         this.tokenHash = requireValidHash(tokenHash);
-        this.createdAt = Instant.now();
+        this.createdAt = Objects.requireNonNull(createdAt);
         this.expiresAt = Objects.requireNonNull(expiresAt);
 
         if (!this.expiresAt.isAfter(this.createdAt)) {
