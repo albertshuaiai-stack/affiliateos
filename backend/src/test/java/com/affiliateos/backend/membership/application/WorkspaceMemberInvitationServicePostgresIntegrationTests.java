@@ -9,12 +9,17 @@ import com.affiliateos.backend.membership.domain.WorkspaceMembership;
 import com.affiliateos.backend.membership.infrastructure.WorkspaceMemberInvitationRepository;
 import com.affiliateos.backend.membership.infrastructure.WorkspaceMembershipRepository;
 import com.affiliateos.backend.membership.web.WorkspaceMemberInvitationCreatedResponse;
+import com.affiliateos.backend.platform.exception.ApiExceptionHandler;
 import com.affiliateos.backend.workspace.domain.Workspace;
 import com.affiliateos.backend.workspace.infrastructure.WorkspaceRepository;
 
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -25,7 +30,14 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -250,6 +262,139 @@ class WorkspaceMemberInvitationServicePostgresIntegrationTests {
                 """,
                 fixture.workspace().getId()
         ));
+    }
+
+    @Test
+    void shouldAllowOnlyOneConcurrentInitialInvitationCreation() throws Exception {
+        TestFixture fixture = createFixture();
+
+        int workerCount = 2;
+        CountDownLatch ready = new CountDownLatch(workerCount);
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(workerCount);
+
+        try {
+            List<Future<Boolean>> futures = new ArrayList<>();
+
+            for (int i = 0; i < workerCount; i++) {
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+
+                    if (!start.await(10, TimeUnit.SECONDS)) {
+                        throw new IllegalStateException(
+                                "Timed out waiting for concurrent start"
+                        );
+                    }
+
+                    try {
+                        invitationService.createInvitation(
+                                fixture.workspace().getId(),
+                                fixture.invitedUser().getEmail(),
+                                fixture.inviter().getId()
+                        );
+                        return true;
+                    } catch (WorkspaceMemberInvitationAlreadyPendingException exception) {
+                        return false;
+                    }
+                }));
+            }
+
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+
+            start.countDown();
+
+            int successCount = 0;
+            for (Future<Boolean> future : futures) {
+                if (future.get(30, TimeUnit.SECONDS)) {
+                    successCount++;
+                }
+            }
+
+            assertEquals(
+                    1,
+                    successCount,
+                    "Exactly one concurrent creation may succeed"
+            );
+        } finally {
+            start.countDown();
+            executor.shutdownNow();
+
+            assertTrue(
+                    executor.awaitTermination(10, TimeUnit.SECONDS),
+                    "Concurrent creation workers must terminate"
+            );
+        }
+
+        assertEquals(1, count(
+                """
+                SELECT COUNT(*)
+                FROM workspace_member_invitations
+                WHERE workspace_id = ?
+                  AND invited_user_id = ?
+                """,
+                fixture.workspace().getId(),
+                fixture.invitedUser().getId()
+        ));
+        assertEquals(1, count(
+                """
+                SELECT COUNT(*)
+                FROM workspace_member_invitations
+                WHERE workspace_id = ?
+                  AND invited_user_id = ?
+                  AND status = 'PENDING'
+                """,
+                fixture.workspace().getId(),
+                fixture.invitedUser().getId()
+        ));
+        assertEquals(1, count(
+                """
+                SELECT COUNT(*)
+                FROM audit_logs
+                WHERE workspace_id = ?
+                  AND action = 'WORKSPACE_MEMBER_INVITED'
+                """,
+                fixture.workspace().getId()
+        ));
+        assertEquals("INVITED", stringQuery(
+                """
+                SELECT status
+                FROM workspace_memberships
+                WHERE workspace_id = ? AND user_id = ?
+                """,
+                fixture.workspace().getId(),
+                fixture.invitedUser().getId()
+        ));
+    }
+
+    @Test
+    void shouldRecognizeRealPendingPartialUniqueIndexConflict() {
+        TestFixture fixture = createFixture();
+        insertExpiredPendingInvitation(fixture);
+
+        WorkspaceMemberInvitation duplicate = new WorkspaceMemberInvitation(
+                fixture.workspace(),
+                fixture.invitedUser(),
+                fixture.inviter(),
+                tokenGenerator.hashToken("duplicate-" + UUID.randomUUID()),
+                Instant.now().minus(Duration.ofHours(1)),
+                Instant.now().plus(Duration.ofDays(1))
+        );
+
+        DataIntegrityViolationException exception = assertThrows(
+                DataIntegrityViolationException.class,
+                () -> invitationRepository.saveAndFlush(duplicate)
+        );
+
+        ResponseEntity<?> response =
+                new ApiExceptionHandler().handleDataConflict(exception);
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        assertEquals(
+                "INVITATION_ALREADY_PENDING",
+                ((ProblemDetail) response.getBody())
+                        .getProperties()
+                        .get("code")
+        );
     }
 
     private TestFixture createFixture() {
