@@ -1,5 +1,7 @@
 package com.affiliateos.backend.platform.exception;
 
+import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
+
 import com.affiliateos.backend.identity.application.EmailAlreadyRegisteredException;
 import com.affiliateos.backend.identity.application.EmailVerificationResendRateLimitUnavailableException;
 import com.affiliateos.backend.identity.application.InvalidEmailVerificationTokenException;
@@ -153,6 +155,21 @@ public class ApiExceptionHandler {
         problem.setProperty("code", "DATA_CONFLICT");
 
         return errorResponse(HttpStatus.CONFLICT, problem);
+    }
+
+    @ExceptionHandler(WorkspaceAccessDeniedException.class)
+    public ResponseEntity<ProblemDetail> handleWorkspaceAccessDenied(
+            WorkspaceAccessDeniedException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.FORBIDDEN,
+                "You do not have access to perform this workspace operation."
+        );
+
+        problem.setTitle("Workspace access denied");
+        problem.setProperty("code", "WORKSPACE_ACCESS_DENIED");
+
+        return errorResponse(HttpStatus.FORBIDDEN, problem);
     }
 
     private boolean hasConstraintName(
