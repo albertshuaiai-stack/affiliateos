@@ -9,9 +9,16 @@ import com.affiliateos.backend.identity.application.InvalidRefreshTokenException
 import com.affiliateos.backend.identity.web.RegistrationAcceptedResponse;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException.Reason;
+import com.affiliateos.backend.membership.application.InvalidWorkspaceMembershipOperationException;
+import com.affiliateos.backend.membership.application.InvalidWorkspaceRoleException;
+import com.affiliateos.backend.membership.application.LastWorkspaceOwnerProtectionException;
+import com.affiliateos.backend.membership.application.MemberRolesRequiredException;
 import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAlreadyPendingException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotAvailableException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotFoundException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotPendingException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberNotFoundException;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
@@ -542,6 +549,69 @@ class ApiExceptionHandlerTests {
                 ),
                 () -> assertEquals(
                         "METHOD_NOT_ALLOWED",
+                        response.getBody().getProperties().get("code")
+                )
+        );
+    }
+
+    @Test
+    void handleInvitationNotFoundAndNotPendingShouldReturnMappedProblems() {
+        assertProblem(
+                handler.handleInvitationNotFound(
+                        new WorkspaceMemberInvitationNotFoundException()),
+                HttpStatus.NOT_FOUND,
+                "INVITATION_NOT_FOUND"
+        );
+        assertProblem(
+                handler.handleInvitationNotPending(
+                        new WorkspaceMemberInvitationNotPendingException()),
+                HttpStatus.CONFLICT,
+                "INVITATION_NOT_PENDING"
+        );
+    }
+
+    @Test
+    void handleMembershipOperationErrorsShouldReturnMappedProblems() {
+        assertProblem(
+                handler.handleMemberNotFound(new WorkspaceMemberNotFoundException()),
+                HttpStatus.NOT_FOUND,
+                "MEMBER_NOT_FOUND"
+        );
+        assertProblem(
+                handler.handleInvalidMembershipOperation(
+                        new InvalidWorkspaceMembershipOperationException()),
+                HttpStatus.CONFLICT,
+                "INVALID_MEMBERSHIP_STATE"
+        );
+        assertProblem(
+                handler.handleLastOwnerProtection(
+                        new LastWorkspaceOwnerProtectionException()),
+                HttpStatus.CONFLICT,
+                "LAST_OWNER_PROTECTION"
+        );
+        assertProblem(
+                handler.handleMemberRolesRequired(new MemberRolesRequiredException()),
+                HttpStatus.CONFLICT,
+                "MEMBER_ROLES_REQUIRED"
+        );
+        assertProblem(
+                handler.handleInvalidWorkspaceRole(new InvalidWorkspaceRoleException()),
+                HttpStatus.BAD_REQUEST,
+                "VALIDATION_FAILED"
+        );
+    }
+
+    private void assertProblem(
+            ResponseEntity<ProblemDetail> response,
+            HttpStatus expectedStatus,
+            String expectedCode
+    ) {
+        assertNoStore(response);
+        assertAll(
+                () -> assertEquals(expectedStatus, response.getStatusCode()),
+                () -> assertNotNull(response.getBody()),
+                () -> assertEquals(
+                        expectedCode,
                         response.getBody().getProperties().get("code")
                 )
         );

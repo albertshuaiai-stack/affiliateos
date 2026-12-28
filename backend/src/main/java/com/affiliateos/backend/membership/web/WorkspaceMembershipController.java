@@ -1,7 +1,10 @@
 package com.affiliateos.backend.membership.web;
 
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberManagementService;
 import com.affiliateos.backend.membership.application.WorkspaceMembershipQueryService;
+
+import jakarta.validation.Valid;
 
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -11,6 +14,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -31,11 +37,14 @@ public class WorkspaceMembershipController {
     );
 
     private final WorkspaceMembershipQueryService queryService;
+    private final WorkspaceMemberManagementService managementService;
 
     public WorkspaceMembershipController(
-            WorkspaceMembershipQueryService queryService
+            WorkspaceMembershipQueryService queryService,
+            WorkspaceMemberManagementService managementService
     ) {
         this.queryService = queryService;
+        this.managementService = managementService;
     }
 
     @GetMapping
@@ -80,6 +89,77 @@ public class WorkspaceMembershipController {
         );
 
         return ResponseEntity.ok(response);
+    }
+
+    @PostMapping("/{userId}/suspend")
+    public ResponseEntity<WorkspaceMembershipResponse> suspendMember(
+            @PathVariable UUID workspaceId,
+            @PathVariable UUID userId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        UUID requesterId = resolveUserId(jwt);
+
+        return membershipResponse(managementService.suspendMember(
+                workspaceId,
+                requesterId,
+                userId
+        ));
+    }
+
+    @PostMapping("/{userId}/reactivate")
+    public ResponseEntity<WorkspaceMembershipResponse> reactivateMember(
+            @PathVariable UUID workspaceId,
+            @PathVariable UUID userId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        UUID requesterId = resolveUserId(jwt);
+
+        return membershipResponse(managementService.reactivateMember(
+                workspaceId,
+                requesterId,
+                userId
+        ));
+    }
+
+    @PostMapping("/{userId}/remove")
+    public ResponseEntity<WorkspaceMembershipResponse> removeMember(
+            @PathVariable UUID workspaceId,
+            @PathVariable UUID userId,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        UUID requesterId = resolveUserId(jwt);
+
+        return membershipResponse(managementService.removeMember(
+                workspaceId,
+                requesterId,
+                userId
+        ));
+    }
+
+    @PutMapping("/{userId}/roles")
+    public ResponseEntity<WorkspaceMembershipResponse> updateRoles(
+            @PathVariable UUID workspaceId,
+            @PathVariable UUID userId,
+            @Valid @RequestBody UpdateWorkspaceMemberRolesRequest request,
+            @AuthenticationPrincipal Jwt jwt
+    ) {
+        UUID requesterId = resolveUserId(jwt);
+
+        return membershipResponse(managementService.updateRoles(
+                workspaceId,
+                requesterId,
+                userId,
+                request.roleCodes()
+        ));
+    }
+
+    private ResponseEntity<WorkspaceMembershipResponse> membershipResponse(
+            WorkspaceMembershipResponse response
+    ) {
+        return ResponseEntity.ok()
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .body(response);
     }
 
     private UUID resolveUserId(Jwt jwt) {
