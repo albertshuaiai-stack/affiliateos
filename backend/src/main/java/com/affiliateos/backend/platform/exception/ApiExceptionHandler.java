@@ -1,6 +1,7 @@
 package com.affiliateos.backend.platform.exception;
 
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
+import com.affiliateos.backend.membership.web.InvalidMemberPaginationException;
 
 import com.affiliateos.backend.identity.application.EmailAlreadyRegisteredException;
 import com.affiliateos.backend.identity.application.EmailVerificationResendRateLimitUnavailableException;
@@ -155,6 +156,21 @@ public class ApiExceptionHandler {
         problem.setProperty("code", "DATA_CONFLICT");
 
         return errorResponse(HttpStatus.CONFLICT, problem);
+    }
+
+    @ExceptionHandler(InvalidMemberPaginationException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidMemberPagination(
+            InvalidMemberPaginationException exception
+    ) {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                "Page must be non-negative and size must be between 1 and 100."
+        );
+
+        problem.setTitle("Invalid pagination parameters");
+        problem.setProperty("code", "INVALID_MEMBER_PAGINATION");
+
+        return errorResponse(HttpStatus.BAD_REQUEST, problem);
     }
 
     @ExceptionHandler(WorkspaceAccessDeniedException.class)
