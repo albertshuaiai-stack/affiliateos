@@ -51,6 +51,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = "management.health.redis.enabled=false")
@@ -139,6 +140,22 @@ class AffiliateOsBackendApplicationTests {
     }
 
     @Test
+    void anonymousWorkspaceListShouldRequireAuthentication() throws Exception {
+        mockMvc.perform(get("/api/v1/workspaces"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void anonymousWorkspaceDetailsShouldRequireAuthentication()
+            throws Exception {
+        mockMvc.perform(get(
+                        "/api/v1/workspaces/"
+                                + UUID.randomUUID()
+                ))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void activeUserShouldCreateWorkspaceAndDisabledUserShouldLoseAccess()
             throws Exception {
 
@@ -206,6 +223,59 @@ class AffiliateOsBackendApplicationTests {
                 "Created workspace must have an ACTIVE membership with OWNER role."
         );
 
+        UUID workspaceId = transactionTemplate.execute(status ->
+                membershipRepository.findAllByUser_Id(userId).stream()
+                        .findFirst()
+                        .map(membership -> membership.getWorkspace().getId())
+                        .orElse(null)
+        );
+
+        assertTrue(workspaceId != null, "Created workspace ID must exist.");
+
+        mockMvc.perform(get("/api/v1/workspaces")
+                        .header(
+                                HttpHeaders.AUTHORIZATION,
+                                "Bearer " + accessToken
+                        ))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(workspaceId.toString()))
+                .andExpect(jsonPath("$[0].name")
+                        .value("Real JWT Integration Workspace"))
+                .andExpect(jsonPath("$[0].slug").isNotEmpty())
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"));
+
+        mockMvc.perform(get("/api/v1/workspaces/" + workspaceId)
+                        .header(
+                                HttpHeaders.AUTHORIZATION,
+                                "Bearer " + accessToken
+                        ))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(workspaceId.toString()))
+                .andExpect(jsonPath("$.name")
+                        .value("Real JWT Integration Workspace"))
+                .andExpect(jsonPath("$.slug").isNotEmpty())
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
+
+        String otherEmail = "workspace-outsider-" + UUID.randomUUID()
+                + "@example.test";
+        UserAccount otherUser = new UserAccount(
+                otherEmail,
+                "Workspace Outsider",
+                passwordEncoder.encode("Test-Password-123!")
+        );
+        otherUser.markEmailVerified();
+        otherUser = userAccountRepository.saveAndFlush(otherUser);
+
+        String otherAccessToken =
+                createAccessToken(otherUser.getId(), otherEmail);
+
+        mockMvc.perform(get("/api/v1/workspaces/" + workspaceId)
+                        .header(
+                                HttpHeaders.AUTHORIZATION,
+                                "Bearer " + otherAccessToken
+                        ))
+                .andExpect(status().isForbidden());
+
         user.disable();
         userAccountRepository.saveAndFlush(user);
 
@@ -218,6 +288,20 @@ class AffiliateOsBackendApplicationTests {
                         .content("""
                                 {"name":"Must Be Rejected"}
                                 """))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v1/workspaces")
+                        .header(
+                                HttpHeaders.AUTHORIZATION,
+                                "Bearer " + accessToken
+                        ))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get("/api/v1/workspaces/" + workspaceId)
+                        .header(
+                                HttpHeaders.AUTHORIZATION,
+                                "Bearer " + accessToken
+                        ))
                 .andExpect(status().isUnauthorized());
 
         assertEquals(
