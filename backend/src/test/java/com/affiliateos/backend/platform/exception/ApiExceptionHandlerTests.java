@@ -7,6 +7,7 @@ import com.affiliateos.backend.identity.application.InvalidEmailVerificationToke
 import com.affiliateos.backend.identity.application.InvalidCredentialsException;
 import com.affiliateos.backend.identity.application.InvalidRefreshTokenException;
 import com.affiliateos.backend.identity.web.RegistrationAcceptedResponse;
+import com.affiliateos.backend.membership.application.InconsistentWorkspaceMembershipException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException.Reason;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAlreadyPendingException;
@@ -397,7 +398,8 @@ class ApiExceptionHandlerTests {
     void handleUnexpectedServerFailuresShouldReturnGenericServerError() {
         RuntimeException[] failures = {
                 new IllegalStateException("internal invariant detail"),
-                new NoSuchElementException("invitee-email@example.com not found")
+                new NoSuchElementException("invitee-email@example.com not found"),
+                new InconsistentWorkspaceMembershipException()
         };
 
         for (RuntimeException failure : failures) {
@@ -428,6 +430,9 @@ class ApiExceptionHandlerTests {
                     ),
                     () -> assertFalse(
                             response.getBody().getDetail().contains("invariant")
+                    ),
+                    () -> assertFalse(
+                            response.getBody().getDetail().contains("must not carry roles")
                     )
             );
         }

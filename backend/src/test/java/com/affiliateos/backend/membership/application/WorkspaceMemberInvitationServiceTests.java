@@ -3,6 +3,7 @@ package com.affiliateos.backend.membership.application;
 import com.affiliateos.backend.audit.application.AuditLogService;
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
 import com.affiliateos.backend.authorization.application.WorkspaceAuthorizationService;
+import com.affiliateos.backend.authorization.domain.Role;
 import com.affiliateos.backend.identity.domain.UserAccount;
 import com.affiliateos.backend.identity.infrastructure.UserAccountRepository;
 import com.affiliateos.backend.membership.domain.MembershipStatus;
@@ -30,6 +31,7 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -326,6 +328,39 @@ class WorkspaceMemberInvitationServiceTests {
         assertNull(removed.getJoinedAt());
         assertTrue(removed.getRoles().isEmpty());
         verify(membershipRepository, never()).save(any());
+    }
+
+    @Test
+    void shouldRejectInvitedMembershipThatAlreadyHasRoles() {
+        WorkspaceMembership invited =
+                WorkspaceMembership.invited(activeWorkspace, activeInvitedUser);
+        Role strayRole = mock(Role.class);
+        rolesOf(invited).add(strayRole);
+
+        when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID))
+                .thenReturn(Optional.of(activeWorkspace));
+        when(userAccountRepository.findByEmailForUpdate(INVITED_EMAIL))
+                .thenReturn(Optional.of(activeInvitedUser));
+        when(membershipRepository.findByWorkspaceAndUserForUpdate(eq(WORKSPACE_ID), any()))
+                .thenReturn(Optional.of(invited));
+
+        InconsistentWorkspaceMembershipException exception = assertThrows(
+                InconsistentWorkspaceMembershipException.class,
+                () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID)
+        );
+
+        assertEquals(
+                "An invited membership must not carry roles.",
+                exception.getMessage()
+        );
+        assertEquals(MembershipStatus.INVITED, invited.getStatus());
+        assertEquals(Set.of(strayRole), invited.getRoles());
+        verifyNoInteractions(invitationRepository, tokenGenerator, auditLogService);
+    }
+
+    @SuppressWarnings("unchecked")
+    private Set<Role> rolesOf(WorkspaceMembership membership) {
+        return (Set<Role>) ReflectionTestUtils.getField(membership, "roles");
     }
 
     @Test

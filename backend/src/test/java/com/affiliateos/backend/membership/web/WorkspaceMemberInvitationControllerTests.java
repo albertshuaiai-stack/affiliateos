@@ -1,6 +1,7 @@
 package com.affiliateos.backend.membership.web;
 
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
+import com.affiliateos.backend.membership.application.InconsistentWorkspaceMembershipException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException.Reason;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAcceptanceService;
@@ -230,7 +231,8 @@ class WorkspaceMemberInvitationControllerTests {
             throws Exception {
         RuntimeException[] failures = {
                 new NoSuchElementException("invitee@example.test not found"),
-                new IllegalStateException("Workspace is not active.")
+                new IllegalStateException("Workspace is not active."),
+                new InconsistentWorkspaceMembershipException()
         };
 
         for (RuntimeException failure : failures) {
@@ -254,6 +256,7 @@ class WorkspaceMemberInvitationControllerTests {
 
             assertFalse(body.contains("invitee@example.test"));
             assertFalse(body.contains("Workspace is not active."));
+            assertFalse(body.contains("must not carry roles"));
         }
     }
 

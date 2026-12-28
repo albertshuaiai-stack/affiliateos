@@ -1,6 +1,7 @@
 package com.affiliateos.backend.platform.exception;
 
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
+import com.affiliateos.backend.membership.application.InconsistentWorkspaceMembershipException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException.Reason;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAlreadyPendingException;
@@ -244,7 +245,8 @@ public class ApiExceptionHandler {
 
     @ExceptionHandler({
             IllegalStateException.class,
-            NoSuchElementException.class
+            NoSuchElementException.class,
+            InconsistentWorkspaceMembershipException.class
     })
     public ResponseEntity<ProblemDetail> handleUnexpectedServerFailure(
             RuntimeException exception

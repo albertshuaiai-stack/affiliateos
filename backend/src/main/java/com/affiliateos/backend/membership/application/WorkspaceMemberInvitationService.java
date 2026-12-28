@@ -109,6 +109,12 @@ public class WorkspaceMemberInvitationService {
             membershipRepository.save(membership);
         }
 
+        // An INVITED membership must not carry roles. Never clear roles
+        // silently here; surface the inconsistent state instead.
+        if (!membership.getRoles().isEmpty()) {
+            throw new InconsistentWorkspaceMembershipException();
+        }
+
         Instant now = Instant.now();
 
         WorkspaceMemberInvitation existingPending = invitationRepository
