@@ -20,12 +20,15 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -39,11 +42,13 @@ class WorkspaceMemberInvitationServiceTests {
     private static final UUID WORKSPACE_ID = UUID.randomUUID();
     private static final UUID INVITER_ID = UUID.randomUUID();
     private static final UUID INVITED_USER_ID = UUID.randomUUID();
+    private static final UUID INVITATION_ID = UUID.randomUUID();
     private static final String INVITED_EMAIL = "invitee@example.com";
     private static final String RAW_TOKEN = "raw-token-value";
     private static final String TOKEN_HASH = "a".repeat(64);
     private static final String INVITED_ACTION = "WORKSPACE_MEMBER_INVITED";
     private static final String INVITATION_RESOURCE = "WORKSPACE_MEMBER_INVITATION";
+    private static final String MEMBERS_INVITE = "members:invite";
 
     @Mock
     private WorkspaceRepository workspaceRepository;
@@ -98,8 +103,20 @@ class WorkspaceMemberInvitationServiceTests {
         when(tokenGenerator.generateToken()).thenReturn(RAW_TOKEN);
         when(tokenGenerator.hashToken(RAW_TOKEN)).thenReturn(TOKEN_HASH);
         when(userAccountRepository.getReferenceById(INVITER_ID)).thenReturn(inviter);
+        stubInvitationSaveAssignsId();
+    }
+
+    /*
+     * JPA assigns the UUID when the entity is persisted; simulate that in the
+     * mocked repository so the audit resource ID can be asserted.
+     */
+    private void stubInvitationSaveAssignsId() {
         when(invitationRepository.save(any(WorkspaceMemberInvitation.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+                .thenAnswer(invocation -> {
+                    WorkspaceMemberInvitation saved = invocation.getArgument(0);
+                    ReflectionTestUtils.setField(saved, "id", INVITATION_ID);
+                    return saved;
+                });
     }
 
     @Test
@@ -111,7 +128,8 @@ class WorkspaceMemberInvitationServiceTests {
         WorkspaceMemberInvitationCreatedResponse response = service.createInvitation(
                 WORKSPACE_ID, INVITED_EMAIL, INVITER_ID);
 
-        verify(authorizationService).requirePermission(INVITER_ID, WORKSPACE_ID, "members:invite");
+        verify(authorizationService).requirePermissionForUpdate(
+                INVITER_ID, WORKSPACE_ID, MEMBERS_INVITE);
         assertEquals(RAW_TOKEN, response.token());
         Instant now = Instant.now();
         assertTrue(response.expiresAt().isAfter(now.plus(Duration.ofDays(6))));
@@ -128,6 +146,7 @@ class WorkspaceMemberInvitationServiceTests {
                 ArgumentCaptor.forClass(WorkspaceMemberInvitation.class);
         verify(invitationRepository).save(invitationCaptor.capture());
         WorkspaceMemberInvitation invitation = invitationCaptor.getValue();
+        assertEquals(INVITATION_ID, invitation.getId());
         assertEquals(TOKEN_HASH, invitation.getTokenHash());
         assertEquals(WorkspaceMemberInvitationStatus.PENDING, invitation.getStatus());
         assertSame(activeWorkspace, invitation.getWorkspace());
@@ -140,9 +159,48 @@ class WorkspaceMemberInvitationServiceTests {
                 eq(WORKSPACE_ID),
                 eq(INVITED_ACTION),
                 eq(INVITATION_RESOURCE),
-                anyString(),
+                eq(INVITATION_ID.toString()),
                 eq(Map.of("invitedUserId", INVITED_USER_ID.toString()))
         );
+    }
+
+    @Test
+    void shouldLockWorkspaceThenActorMembershipBeforeTargetRows() {
+        stubHappyPath();
+        when(membershipRepository.findByWorkspaceAndUserForUpdate(eq(WORKSPACE_ID), any()))
+                .thenReturn(Optional.empty());
+
+        service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID);
+
+        InOrder order = inOrder(
+                workspaceRepository,
+                authorizationService,
+                userAccountRepository,
+                membershipRepository,
+                invitationRepository
+        );
+        order.verify(workspaceRepository).findByIdForUpdate(WORKSPACE_ID);
+        order.verify(authorizationService).requirePermissionForUpdate(
+                INVITER_ID, WORKSPACE_ID, MEMBERS_INVITE);
+        order.verify(userAccountRepository).findByEmailForUpdate(INVITED_EMAIL);
+        order.verify(membershipRepository)
+                .findByWorkspaceAndUserForUpdate(WORKSPACE_ID, INVITED_USER_ID);
+        order.verify(invitationRepository).save(any(WorkspaceMemberInvitation.class));
+
+        verify(authorizationService, never())
+                .requirePermission(any(), any(), anyString());
+    }
+
+    @Test
+    void shouldRejectMissingWorkspaceBeforeAuthorizingInviter() {
+        when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID))
+                .thenReturn(Optional.empty());
+
+        assertThrows(NoSuchElementException.class,
+                () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID));
+
+        verifyNoInteractions(authorizationService, userAccountRepository,
+                membershipRepository, invitationRepository, tokenGenerator, auditLogService);
     }
 
     @Test
@@ -161,21 +219,29 @@ class WorkspaceMemberInvitationServiceTests {
         assertThrows(IllegalArgumentException.class,
                 () -> service.createInvitation(WORKSPACE_ID, "   ", INVITER_ID));
 
-        verifyNoInteractions(workspaceRepository, userAccountRepository,
-                membershipRepository, invitationRepository, tokenGenerator, auditLogService);
+        verifyNoInteractions(workspaceRepository, authorizationService,
+                userAccountRepository, membershipRepository, invitationRepository,
+                tokenGenerator, auditLogService);
     }
 
     @Test
-    void shouldRejectWhenPermissionDenied() {
+    void shouldRejectWhenLockedAuthorizationDenied() {
+        when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID))
+                .thenReturn(Optional.of(activeWorkspace));
         doThrow(new WorkspaceAccessDeniedException())
                 .when(authorizationService)
-                .requirePermission(INVITER_ID, WORKSPACE_ID, "members:invite");
+                .requirePermissionForUpdate(INVITER_ID, WORKSPACE_ID, MEMBERS_INVITE);
 
         assertThrows(WorkspaceAccessDeniedException.class,
                 () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID));
 
-        verifyNoInteractions(workspaceRepository, userAccountRepository,
-                membershipRepository, invitationRepository, tokenGenerator, auditLogService);
+        verify(workspaceRepository).findByIdForUpdate(WORKSPACE_ID);
+        verify(authorizationService).requirePermissionForUpdate(
+                INVITER_ID, WORKSPACE_ID, MEMBERS_INVITE);
+        verify(authorizationService, never())
+                .requirePermission(any(), any(), anyString());
+        verifyNoInteractions(userAccountRepository, membershipRepository,
+                invitationRepository, tokenGenerator, auditLogService);
     }
 
     @Test
@@ -218,8 +284,7 @@ class WorkspaceMemberInvitationServiceTests {
         when(tokenGenerator.generateToken()).thenReturn(RAW_TOKEN);
         when(tokenGenerator.hashToken(RAW_TOKEN)).thenReturn(TOKEN_HASH);
         when(userAccountRepository.getReferenceById(INVITER_ID)).thenReturn(inviter);
-        when(invitationRepository.save(any(WorkspaceMemberInvitation.class)))
-                .thenAnswer(invocation -> invocation.getArgument(0));
+        stubInvitationSaveAssignsId();
         when(membershipRepository.findByWorkspaceAndUserForUpdate(eq(WORKSPACE_ID), any()))
                 .thenReturn(Optional.of(WorkspaceMembership.invited(activeWorkspace, activeInvitedUser)));
         when(invitationRepository.findByWorkspaceAndUserAndStatusForUpdate(
@@ -229,13 +294,15 @@ class WorkspaceMemberInvitationServiceTests {
         WorkspaceMemberInvitationCreatedResponse response =
                 service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID);
 
+        verify(authorizationService).requirePermissionForUpdate(
+                INVITER_ID, WORKSPACE_ID, MEMBERS_INVITE);
         assertEquals(WorkspaceMemberInvitationStatus.REVOKED, expired.getStatus());
         assertNotNull(expired.getRevokedAt());
         assertEquals(RAW_TOKEN, response.token());
         verify(invitationRepository).save(any(WorkspaceMemberInvitation.class));
         verify(auditLogService).recordSuccess(
                 eq(INVITER_ID), eq(WORKSPACE_ID), eq(INVITED_ACTION),
-                eq(INVITATION_RESOURCE), anyString(),
+                eq(INVITATION_RESOURCE), eq(INVITATION_ID.toString()),
                 eq(Map.of("invitedUserId", INVITED_USER_ID.toString())));
     }
 
@@ -302,6 +369,8 @@ class WorkspaceMemberInvitationServiceTests {
         assertThrows(IllegalStateException.class,
                 () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID));
 
+        verify(authorizationService).requirePermissionForUpdate(
+                INVITER_ID, WORKSPACE_ID, MEMBERS_INVITE);
         verifyNoInteractions(userAccountRepository, membershipRepository,
                 invitationRepository, tokenGenerator, auditLogService);
     }
@@ -319,6 +388,8 @@ class WorkspaceMemberInvitationServiceTests {
         assertThrows(IllegalStateException.class,
                 () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID));
 
+        verify(authorizationService).requirePermissionForUpdate(
+                INVITER_ID, WORKSPACE_ID, MEMBERS_INVITE);
         verifyNoInteractions(membershipRepository, invitationRepository,
                 tokenGenerator, auditLogService);
     }

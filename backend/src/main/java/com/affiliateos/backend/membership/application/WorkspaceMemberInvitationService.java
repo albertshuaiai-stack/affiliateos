@@ -66,17 +66,19 @@ public class WorkspaceMemberInvitationService {
         Objects.requireNonNull(workspaceId, "Workspace ID cannot be null.");
         Objects.requireNonNull(invitedByUserId, "Inviter user ID cannot be null.");
 
-        authorizationService.requirePermission(
+        String normalizedEmail = normalizeEmail(email);
+
+        // Lock order:
+        // Workspace -> Actor Membership -> Invited User -> Target Membership -> Invitation.
+        Workspace workspace = workspaceRepository.findByIdForUpdate(workspaceId)
+                .orElseThrow(() -> new NoSuchElementException("Workspace not found."));
+
+        // Locks the inviter's membership row and verifies members:invite on it.
+        authorizationService.requirePermissionForUpdate(
                 invitedByUserId,
                 workspaceId,
                 MEMBERS_INVITE
         );
-
-        String normalizedEmail = normalizeEmail(email);
-
-        // Lock order: Workspace -> User -> Membership -> Invitation.
-        Workspace workspace = workspaceRepository.findByIdForUpdate(workspaceId)
-                .orElseThrow(() -> new NoSuchElementException("Workspace not found."));
 
         if (workspace.getStatus() != WorkspaceStatus.ACTIVE) {
             throw new IllegalStateException("Workspace is not active.");
@@ -139,16 +141,19 @@ public class WorkspaceMemberInvitationService {
                 expiresAt
         );
 
-        invitationRepository.save(invitation);
+        invitation = invitationRepository.save(invitation);
+
+        UUID invitationId = invitation.getId();
+        if (invitationId == null) {
+            throw new IllegalStateException("Invitation ID was not generated.");
+        }
 
         auditLogService.recordSuccess(
                 invitedByUserId,
                 workspaceId,
                 "WORKSPACE_MEMBER_INVITED",
                 "WORKSPACE_MEMBER_INVITATION",
-                invitation.getId() == null
-                        ? invitedUser.getId().toString()
-                        : invitation.getId().toString(),
+                invitationId.toString(),
                 Map.of("invitedUserId", invitedUser.getId().toString())
         );
 
