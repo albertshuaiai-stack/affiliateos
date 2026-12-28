@@ -22,7 +22,9 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -320,6 +322,46 @@ class WorkspaceAuthorizationServiceTests {
                         USER_ID, WORKSPACE_ID, PERMISSION_CODE
                 )
         );
+    }
+
+    @Test
+    void shouldReportPermissionFromReadOnlyProbe() {
+        when(authorizationRepository.existsActiveMembershipWithPermission(
+                USER_ID, WORKSPACE_ID, PERMISSION_CODE
+        )).thenReturn(true);
+
+        assertTrue(service.hasPermission(USER_ID, WORKSPACE_ID, PERMISSION_CODE));
+
+        verify(authorizationRepository).existsActiveMembershipWithPermission(
+                USER_ID, WORKSPACE_ID, PERMISSION_CODE
+        );
+    }
+
+    @Test
+    void shouldReportMissingPermissionFromReadOnlyProbe() {
+        when(authorizationRepository.existsActiveMembershipWithPermission(
+                USER_ID, WORKSPACE_ID, PERMISSION_CODE
+        )).thenReturn(false);
+
+        assertFalse(service.hasPermission(USER_ID, WORKSPACE_ID, PERMISSION_CODE));
+    }
+
+    @Test
+    void shouldRejectInvalidArgumentsForReadOnlyProbe() {
+        assertThrows(
+                WorkspaceAccessDeniedException.class,
+                () -> service.hasPermission(null, WORKSPACE_ID, PERMISSION_CODE)
+        );
+        assertThrows(
+                WorkspaceAccessDeniedException.class,
+                () -> service.hasPermission(USER_ID, null, PERMISSION_CODE)
+        );
+        assertThrows(
+                WorkspaceAccessDeniedException.class,
+                () -> service.hasPermission(USER_ID, WORKSPACE_ID, "  ")
+        );
+
+        verifyNoInteractions(authorizationRepository);
     }
 
     private WorkspaceMembership lockedMembership(

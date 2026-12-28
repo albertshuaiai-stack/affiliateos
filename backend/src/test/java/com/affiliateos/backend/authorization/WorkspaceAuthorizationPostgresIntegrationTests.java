@@ -32,6 +32,7 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -504,6 +505,56 @@ class WorkspaceAuthorizationPostgresIntegrationTests {
                 .toList();
 
         assertEquals(expectedIds, actualIds);
+    }
+
+    @Test
+    void shouldReportPermissionWithReadOnlyProbeForActiveOwner() {
+        assertTrue(authorizationService.hasPermission(
+                owner.getId(), workspace.getId(), WORKSPACE_READ
+        ));
+    }
+
+    @Test
+    void shouldReportNoPermissionWithReadOnlyProbeForSuspendedMembership() {
+        ownerMembership.suspend();
+        membershipRepository.saveAndFlush(ownerMembership);
+
+        assertFalse(authorizationService.hasPermission(
+                owner.getId(), workspace.getId(), WORKSPACE_READ
+        ));
+    }
+
+    @Test
+    void shouldReportNoPermissionWithReadOnlyProbeForSuspendedWorkspace() {
+        workspace.suspend();
+        workspaceRepository.saveAndFlush(workspace);
+
+        assertFalse(authorizationService.hasPermission(
+                owner.getId(), workspace.getId(), WORKSPACE_READ
+        ));
+    }
+
+    @Test
+    void shouldReportNoPermissionWithReadOnlyProbeForDisabledUser() {
+        owner.disable();
+        userAccountRepository.saveAndFlush(owner);
+
+        assertFalse(authorizationService.hasPermission(
+                owner.getId(), workspace.getId(), WORKSPACE_READ
+        ));
+    }
+
+    @Test
+    void shouldReportNoPermissionWithReadOnlyProbeForMissingPermission() {
+        UserAccount member = createActiveUser("probe-member");
+        createMembership(member, workspace, "MEMBER");
+
+        assertTrue(authorizationService.hasPermission(
+                member.getId(), workspace.getId(), WORKSPACE_READ
+        ));
+        assertFalse(authorizationService.hasPermission(
+                member.getId(), workspace.getId(), WORKSPACE_DELETE
+        ));
     }
 
     private UserAccount createActiveUser(String prefix) {

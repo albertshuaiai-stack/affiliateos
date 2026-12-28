@@ -109,6 +109,31 @@ public class WorkspaceMembership {
         this.roles.add(Objects.requireNonNull(role));
     }
 
+    /*
+     * Replaces the entire role set of an ACTIVE membership. All validation
+     * happens before any mutation, so a rejected call leaves the roles
+     * untouched. Callers are responsible for ensuring that at least one
+     * effective OWNER remains in the workspace (assertOwnerRemains).
+     */
+    public void replaceRoles(Set<Role> roles) {
+        requireStatus(MembershipStatus.ACTIVE, "replace roles");
+        Objects.requireNonNull(roles, "Roles cannot be null.");
+
+        if (roles.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "At least one role is required."
+            );
+        }
+
+        Set<Role> newRoles = new HashSet<>();
+        for (Role role : roles) {
+            newRoles.add(Objects.requireNonNull(role, "Role cannot be null."));
+        }
+
+        this.roles.clear();
+        this.roles.addAll(newRoles);
+    }
+
     public Set<Role> getRoles() {
         return Collections.unmodifiableSet(roles);
     }

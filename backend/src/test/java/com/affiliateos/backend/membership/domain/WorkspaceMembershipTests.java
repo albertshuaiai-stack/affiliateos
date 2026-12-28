@@ -7,6 +7,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.mock;
@@ -136,6 +138,74 @@ class WorkspaceMembershipTests {
                 NullPointerException.class,
                 () -> membership.assignRole(null)
         );
+    }
+
+    @Test
+    void shouldReplaceRolesOnActiveMembership() {
+        Role oldRole = mock(Role.class);
+        Role adminRole = mock(Role.class);
+        Role memberRole = mock(Role.class);
+        membership.assignRole(oldRole);
+
+        membership.replaceRoles(Set.of(adminRole, memberRole));
+
+        assertEquals(Set.of(adminRole, memberRole), membership.getRoles());
+    }
+
+    @Test
+    void shouldRejectReplacingRolesWithEmptySetAndKeepExistingRoles() {
+        Role existing = mock(Role.class);
+        membership.assignRole(existing);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> membership.replaceRoles(Set.of())
+        );
+
+        assertEquals(Set.of(existing), membership.getRoles());
+    }
+
+    @Test
+    void shouldRejectReplacingRolesWithNullRoleAndKeepExistingRoles() {
+        Role existing = mock(Role.class);
+        membership.assignRole(existing);
+        Set<Role> roles = new HashSet<>();
+        roles.add(existing);
+        roles.add(null);
+
+        assertThrows(
+                NullPointerException.class,
+                () -> membership.replaceRoles(roles)
+        );
+
+        assertEquals(Set.of(existing), membership.getRoles());
+    }
+
+    @Test
+    void shouldRejectReplacingRolesWithNullSet() {
+        Role existing = mock(Role.class);
+        membership.assignRole(existing);
+
+        assertThrows(
+                NullPointerException.class,
+                () -> membership.replaceRoles(null)
+        );
+
+        assertEquals(Set.of(existing), membership.getRoles());
+    }
+
+    @Test
+    void shouldRejectReplacingRolesOnNonActiveMembership() {
+        Role existing = mock(Role.class);
+        membership.assignRole(existing);
+        membership.suspend();
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> membership.replaceRoles(Set.of(mock(Role.class)))
+        );
+
+        assertEquals(Set.of(existing), membership.getRoles());
     }
 
     @Test

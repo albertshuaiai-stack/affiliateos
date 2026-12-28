@@ -43,6 +43,27 @@ public class WorkspaceAuthorizationService {
     }
 
     /*
+     * Read-only, non-locking permission probe. Same semantics as
+     * requirePermission(): workspace, user and membership must be ACTIVE, and
+     * the user's roles must grant the permission. Only for presentation
+     * decisions (email masking, includeRemoved); never use as a write gate.
+     */
+    @Transactional(readOnly = true)
+    public boolean hasPermission(
+            UUID userId,
+            UUID workspaceId,
+            String permissionCode
+    ) {
+        validateArguments(userId, workspaceId, permissionCode);
+
+        return authorizationRepository.existsActiveMembershipWithPermission(
+                userId,
+                workspaceId,
+                permissionCode
+        );
+    }
+
+    /*
      * Write-flow authorization: lock the actor's membership row and evaluate
      * the permission from that locked membership, so a concurrent revocation
      * cannot slip in between the permission check and the write.

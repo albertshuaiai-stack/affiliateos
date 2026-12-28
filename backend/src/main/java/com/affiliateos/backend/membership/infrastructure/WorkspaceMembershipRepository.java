@@ -21,6 +21,11 @@ public interface WorkspaceMembershipRepository
             Pageable pageable
     );
 
+    /*
+     * Counts ACTIVE memberships holding the OWNER role regardless of the
+     * owning user's status. Do NOT use this for last-owner protection; use
+     * countEffectiveActiveOwnersByWorkspaceId instead.
+     */
     @Query("""
             SELECT COUNT(DISTINCT m.id)
             FROM WorkspaceMembership m
@@ -30,6 +35,27 @@ public interface WorkspaceMembershipRepository
               AND r.code = 'OWNER'
             """)
     long countActiveOwnersByWorkspaceId(
+            @Param("workspaceId") UUID workspaceId
+    );
+
+    /*
+     * Effective owners are owners that can actually act: membership ACTIVE,
+     * OWNER role, and user ACTIVE.
+     * Read-only (no row locks): last-owner protection relies on the caller
+     * holding the Workspace lock, which all owner-changing paths must take
+     * first. Do not use this query for authorization decisions.
+     */
+    @Query("""
+            SELECT COUNT(DISTINCT m.id)
+            FROM WorkspaceMembership m
+            JOIN m.roles r
+            JOIN m.user u
+            WHERE m.workspace.id = :workspaceId
+              AND m.status = com.affiliateos.backend.membership.domain.MembershipStatus.ACTIVE
+              AND r.code = 'OWNER'
+              AND u.status = com.affiliateos.backend.identity.domain.UserStatus.ACTIVE
+            """)
+    long countEffectiveActiveOwnersByWorkspaceId(
             @Param("workspaceId") UUID workspaceId
     );
 
