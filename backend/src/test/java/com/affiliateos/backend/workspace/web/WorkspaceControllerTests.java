@@ -5,6 +5,7 @@ import com.affiliateos.backend.platform.exception.ApiExceptionHandler;
 import com.affiliateos.backend.platform.security.ApiSecurityErrorHandler;
 import com.affiliateos.backend.platform.security.SecurityConfiguration;
 import com.affiliateos.backend.workspace.application.WorkspaceCreationService;
+import com.affiliateos.backend.workspace.application.WorkspaceQueryService;
 import com.affiliateos.backend.workspace.domain.Workspace;
 import com.affiliateos.backend.workspace.domain.WorkspaceStatus;
 
@@ -19,6 +20,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.eq;
@@ -27,6 +29,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -49,6 +52,9 @@ class WorkspaceControllerTests {
 
     @MockitoBean
     private WorkspaceCreationService workspaceCreationService;
+
+    @MockitoBean
+    private WorkspaceQueryService workspaceQueryService;
 
     @MockitoBean
     private JwtDecoder jwtDecoder;
@@ -212,4 +218,104 @@ class WorkspaceControllerTests {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(header().string("Pragma", "no-cache"));
     }
+
+    @Test
+    void listWorkspacesShouldReturnAccessibleWorkspaces() throws Exception {
+        when(workspaceQueryService.listAccessibleWorkspaces(USER_ID))
+                .thenReturn(List.of(workspace));
+
+        mockMvc.perform(get("/api/v1/workspaces")
+                        .with(jwt().jwt(token ->
+                                token.subject(USER_ID.toString())
+                        )))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(WORKSPACE_ID.toString()))
+                .andExpect(jsonPath("$[0].name").value("My Workspace"))
+                .andExpect(jsonPath("$[0].slug").value("my-workspace"))
+                .andExpect(jsonPath("$[0].status")
+                        .value(WorkspaceStatus.ACTIVE.name()));
+
+        verify(workspaceQueryService).listAccessibleWorkspaces(USER_ID);
+    }
+
+    @Test
+    void listWorkspacesShouldReturnEmptyArrayWhenNoWorkspaceIsAccessible()
+            throws Exception {
+        when(workspaceQueryService.listAccessibleWorkspaces(USER_ID))
+                .thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/workspaces")
+                        .with(jwt().jwt(token ->
+                                token.subject(USER_ID.toString())
+                        )))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$").isArray())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        verify(workspaceQueryService).listAccessibleWorkspaces(USER_ID);
+    }
+
+    @Test
+    void getWorkspaceShouldReturnAccessibleWorkspace() throws Exception {
+        when(workspaceQueryService.getAccessibleWorkspace(
+                USER_ID,
+                WORKSPACE_ID
+        )).thenReturn(workspace);
+
+        mockMvc.perform(get("/api/v1/workspaces/{workspaceId}", WORKSPACE_ID)
+                        .with(jwt().jwt(token ->
+                                token.subject(USER_ID.toString())
+                        )))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(WORKSPACE_ID.toString()))
+                .andExpect(jsonPath("$.name").value("My Workspace"))
+                .andExpect(jsonPath("$.slug").value("my-workspace"))
+                .andExpect(jsonPath("$.status")
+                        .value(WorkspaceStatus.ACTIVE.name()));
+
+        verify(workspaceQueryService).getAccessibleWorkspace(
+                USER_ID,
+                WORKSPACE_ID
+        );
+    }
+
+    @Test
+    void getWorkspaceShouldReturnForbiddenWhenAccessIsDenied()
+            throws Exception {
+        when(workspaceQueryService.getAccessibleWorkspace(
+                USER_ID,
+                WORKSPACE_ID
+        )).thenThrow(new WorkspaceAccessDeniedException());
+
+        mockMvc.perform(get("/api/v1/workspaces/{workspaceId}", WORKSPACE_ID)
+                        .with(jwt().jwt(token ->
+                                token.subject(USER_ID.toString())
+                        )))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void listWorkspacesShouldRejectInvalidJwtSubject() throws Exception {
+        mockMvc.perform(get("/api/v1/workspaces")
+                        .with(jwt().jwt(token ->
+                                token.subject("not-a-uuid")
+                        )))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void getWorkspaceEndpointsShouldRejectUnauthenticatedRequests()
+            throws Exception {
+        mockMvc.perform(get("/api/v1/workspaces"))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(get(
+                        "/api/v1/workspaces/{workspaceId}",
+                        WORKSPACE_ID
+                ))
+                .andExpect(status().isUnauthorized());
+    }
+
 }

@@ -2,6 +2,7 @@ package com.affiliateos.backend.authorization;
 
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
 import com.affiliateos.backend.authorization.application.WorkspaceAuthorizationService;
+import com.affiliateos.backend.workspace.application.WorkspaceQueryService;
 import com.affiliateos.backend.authorization.domain.Role;
 import com.affiliateos.backend.authorization.infrastructure.RoleRepository;
 import com.affiliateos.backend.identity.domain.UserAccount;
@@ -24,9 +25,14 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 @SpringBootTest
@@ -54,6 +60,9 @@ class WorkspaceAuthorizationPostgresIntegrationTests {
 
     @Autowired
     private WorkspaceAuthorizationService authorizationService;
+
+    @Autowired
+    private WorkspaceQueryService workspaceQueryService;
 
     @Autowired
     private UserAccountRepository userAccountRepository;
@@ -316,6 +325,185 @@ class WorkspaceAuthorizationPostgresIntegrationTests {
                         owner.getId(), workspace.getId(), "workspace:unknown"
                 )
         );
+    }
+
+
+    @Test
+    void shouldListWorkspacesForOwnerAdminAndMember() {
+        UserAccount admin = createActiveUser("list-admin");
+        UserAccount member = createActiveUser("list-member");
+
+        createMembership(admin, workspace, "ADMIN");
+        createMembership(member, workspace, "MEMBER");
+
+        assertEquals(
+                List.of(workspace.getId()),
+                workspaceQueryService.listAccessibleWorkspaces(owner.getId())
+                        .stream().map(Workspace::getId).toList()
+        );
+        assertEquals(
+                List.of(workspace.getId()),
+                workspaceQueryService.listAccessibleWorkspaces(admin.getId())
+                        .stream().map(Workspace::getId).toList()
+        );
+        assertEquals(
+                List.of(workspace.getId()),
+                workspaceQueryService.listAccessibleWorkspaces(member.getId())
+                        .stream().map(Workspace::getId).toList()
+        );
+    }
+
+    @Test
+    void shouldOnlyListWorkspacesAccessibleToRequestedUser() {
+        UserAccount anotherUser = createActiveUser("isolated-user");
+        Workspace anotherWorkspace = workspaceRepository.saveAndFlush(
+                new Workspace("Isolated Workspace", "isolated-" + UUID.randomUUID())
+        );
+        createMembership(anotherUser, anotherWorkspace, "MEMBER");
+
+        assertEquals(
+                List.of(workspace.getId()),
+                workspaceQueryService.listAccessibleWorkspaces(owner.getId())
+                        .stream().map(Workspace::getId).toList()
+        );
+        assertEquals(
+                List.of(anotherWorkspace.getId()),
+                workspaceQueryService.listAccessibleWorkspaces(anotherUser.getId())
+                        .stream().map(Workspace::getId).toList()
+        );
+    }
+
+    @Test
+    void shouldExcludeInactiveUsersMembershipsAndWorkspaces() {
+        UserAccount suspendedMembershipUser = createActiveUser("suspended-membership");
+        Workspace suspendedMembershipWorkspace = workspaceRepository.saveAndFlush(
+                new Workspace("Suspended Membership Workspace",
+                        "suspended-membership-" + UUID.randomUUID())
+        );
+        WorkspaceMembership suspendedMembership = createMembership(
+                suspendedMembershipUser, suspendedMembershipWorkspace, "MEMBER"
+        );
+        suspendedMembership.suspend();
+        membershipRepository.saveAndFlush(suspendedMembership);
+
+        assertTrue(workspaceQueryService
+                .listAccessibleWorkspaces(suspendedMembershipUser.getId()).isEmpty());
+
+        UserAccount suspendedWorkspaceUser = createActiveUser("suspended-workspace");
+        Workspace suspendedWorkspace = workspaceRepository.saveAndFlush(
+                new Workspace("Suspended Workspace", "suspended-workspace-" + UUID.randomUUID())
+        );
+        createMembership(suspendedWorkspaceUser, suspendedWorkspace, "MEMBER");
+        suspendedWorkspace.suspend();
+        workspaceRepository.saveAndFlush(suspendedWorkspace);
+
+        assertTrue(workspaceQueryService
+                .listAccessibleWorkspaces(suspendedWorkspaceUser.getId()).isEmpty());
+
+        UserAccount disabledUser = createActiveUser("disabled-list-user");
+        Workspace disabledUserWorkspace = workspaceRepository.saveAndFlush(
+                new Workspace("Disabled User Workspace",
+                        "disabled-user-" + UUID.randomUUID())
+        );
+        createMembership(disabledUser, disabledUserWorkspace, "MEMBER");
+        disabledUser.disable();
+        userAccountRepository.saveAndFlush(disabledUser);
+
+        assertTrue(workspaceQueryService
+                .listAccessibleWorkspaces(disabledUser.getId()).isEmpty());
+    }
+
+    @Test
+    void shouldReturnWorkspaceOnlyOnceWhenMembershipHasMultipleReadableRoles() {
+        Role adminRole = roleRepository.findByCode("ADMIN").orElseThrow();
+        ownerMembership.assignRole(adminRole);
+        membershipRepository.saveAndFlush(ownerMembership);
+
+        List<Workspace> result =
+                workspaceQueryService.listAccessibleWorkspaces(owner.getId());
+
+        assertEquals(1, result.size());
+        assertEquals(workspace.getId(), result.get(0).getId());
+    }
+
+    @Test
+    void shouldReturnEmptyListWhenUserHasNoAccessibleWorkspace() {
+        UserAccount userWithoutMembership = createActiveUser("no-workspace");
+
+        assertTrue(workspaceQueryService
+                .listAccessibleWorkspaces(userWithoutMembership.getId()).isEmpty());
+    }
+
+    @Test
+    void shouldSortWorkspacesByCreatedAtThenId() {
+        Workspace earlier = workspaceRepository.saveAndFlush(
+                new Workspace("Earlier Workspace", "earlier-" + UUID.randomUUID())
+        );
+        Workspace tiedOne = workspaceRepository.saveAndFlush(
+                new Workspace("Tied Workspace One", "tied-one-" + UUID.randomUUID())
+        );
+        Workspace tiedTwo = workspaceRepository.saveAndFlush(
+                new Workspace("Tied Workspace Two", "tied-two-" + UUID.randomUUID())
+        );
+        Workspace later = workspaceRepository.saveAndFlush(
+                new Workspace("Later Workspace", "later-" + UUID.randomUUID())
+        );
+
+        UserAccount sortingUser = createActiveUser("sorting");
+
+        createMembership(sortingUser, earlier, "OWNER");
+        createMembership(sortingUser, tiedOne, "OWNER");
+        createMembership(sortingUser, tiedTwo, "OWNER");
+        createMembership(sortingUser, later, "OWNER");
+
+        jdbcTemplate.update(
+                "UPDATE workspaces SET created_at = ? WHERE id = ?",
+                Timestamp.from(Instant.parse("2026-01-01T00:00:00Z")),
+                earlier.getId()
+        );
+        Timestamp tiedTimestamp =
+                Timestamp.from(Instant.parse("2026-01-02T00:00:00Z"));
+        jdbcTemplate.update(
+                "UPDATE workspaces SET created_at = ? WHERE id = ?",
+                tiedTimestamp, tiedOne.getId()
+        );
+        jdbcTemplate.update(
+                "UPDATE workspaces SET created_at = ? WHERE id = ?",
+                tiedTimestamp, tiedTwo.getId()
+        );
+        jdbcTemplate.update(
+                "UPDATE workspaces SET created_at = ? WHERE id = ?",
+                Timestamp.from(Instant.parse("2026-01-03T00:00:00Z")),
+                later.getId()
+        );
+
+        List<UUID> tiedIds = jdbcTemplate.query(
+                """
+                SELECT id
+                FROM workspaces
+                WHERE id IN (?, ?)
+                ORDER BY id ASC
+                """,
+                (resultSet, rowNumber) ->
+                        resultSet.getObject("id", UUID.class),
+                tiedOne.getId(),
+                tiedTwo.getId()
+        );
+
+        List<UUID> expectedIds = List.of(
+                earlier.getId(),
+                tiedIds.get(0),
+                tiedIds.get(1),
+                later.getId()
+        );
+
+        List<UUID> actualIds = workspaceQueryService
+                .listAccessibleWorkspaces(sortingUser.getId())
+                .stream()
+                .map(Workspace::getId)
+                .toList();
+
+        assertEquals(expectedIds, actualIds);
     }
 
     private UserAccount createActiveUser(String prefix) {
