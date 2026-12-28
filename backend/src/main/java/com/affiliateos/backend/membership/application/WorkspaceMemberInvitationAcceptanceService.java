@@ -18,6 +18,8 @@ import com.affiliateos.backend.workspace.domain.Workspace;
 import com.affiliateos.backend.workspace.domain.WorkspaceStatus;
 import com.affiliateos.backend.workspace.infrastructure.WorkspaceRepository;
 
+import jakarta.persistence.EntityManager;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -44,6 +46,7 @@ public class WorkspaceMemberInvitationAcceptanceService {
     private final InvitationTokenGenerator tokenGenerator;
     private final AuditLogService auditLogService;
     private final Clock clock;
+    private final EntityManager entityManager;
 
     public WorkspaceMemberInvitationAcceptanceService(
             WorkspaceRepository workspaceRepository,
@@ -53,7 +56,8 @@ public class WorkspaceMemberInvitationAcceptanceService {
             RoleRepository roleRepository,
             InvitationTokenGenerator tokenGenerator,
             AuditLogService auditLogService,
-            Clock clock
+            Clock clock,
+            EntityManager entityManager
     ) {
         this.workspaceRepository = workspaceRepository;
         this.userAccountRepository = userAccountRepository;
@@ -63,6 +67,7 @@ public class WorkspaceMemberInvitationAcceptanceService {
         this.tokenGenerator = tokenGenerator;
         this.auditLogService = auditLogService;
         this.clock = clock;
+        this.entityManager = entityManager;
     }
 
     @Transactional
@@ -140,6 +145,12 @@ public class WorkspaceMemberInvitationAcceptanceService {
                 .orElseThrow(() -> new InvalidWorkspaceMemberInvitationException(
                         Reason.TOKEN_NOT_FOUND
                 ));
+
+        // Discovery in this same transaction may have loaded the invitation
+        // before a concurrent revoke/accept committed. Hibernate keeps that
+        // cached instance for the locked query, so refresh it after the lock
+        // and validate the committed state (e.g. a just-committed revocation).
+        entityManager.refresh(invitation);
 
         Instant now = clock.instant();
 

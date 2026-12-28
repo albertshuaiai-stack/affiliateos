@@ -19,6 +19,8 @@ import com.affiliateos.backend.workspace.domain.Workspace;
 import com.affiliateos.backend.workspace.domain.WorkspaceStatus;
 import com.affiliateos.backend.workspace.infrastructure.WorkspaceRepository;
 
+import jakarta.persistence.EntityManager;
+
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -72,6 +74,8 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
     private RoleRepository roleRepository;
     @Mock
     private AuditLogService auditLogService;
+    @Mock
+    private EntityManager entityManager;
 
     private Workspace workspace;
     private UserAccount invitedUser;
@@ -95,7 +99,8 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
                 roleRepository,
                 new InvitationTokenGenerator(),
                 auditLogService,
-                Clock.fixed(FIXED_NOW, ZoneOffset.UTC)
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
+                entityManager
         );
     }
 
@@ -133,6 +138,7 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
 
         verify(invitationRepository).findByTokenHash(TOKEN_HASH);
         verify(invitationRepository).findByTokenHashForUpdate(TOKEN_HASH);
+        verify(entityManager).refresh(invitation);
         verify(roleRepository).findByCode("MEMBER");
         verify(membershipRepository, never()).save(any());
         verify(invitationRepository, never()).save(any());
