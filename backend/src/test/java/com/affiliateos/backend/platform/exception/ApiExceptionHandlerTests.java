@@ -25,6 +25,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -481,6 +482,67 @@ class ApiExceptionHandlerTests {
                         "INVITATION_ALREADY_PENDING",
                         ((ProblemDetail) response.getBody())
                                 .getProperties().get("code")
+                )
+        );
+    }
+
+    @Test
+    void handleUnexpectedExceptionShouldReturnGenericServerError() {
+        ResponseEntity<ProblemDetail> response =
+                handler.handleUnexpectedException(
+                        new RuntimeException("unexpected secret detail")
+                );
+
+        assertNoStore(response);
+        assertAll(
+                () -> assertEquals(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        response.getStatusCode()
+                ),
+                () -> assertNotNull(response.getBody()),
+                () -> assertEquals(
+                        "Internal server error",
+                        response.getBody().getTitle()
+                ),
+                () -> assertEquals(
+                        "An unexpected error occurred.",
+                        response.getBody().getDetail()
+                ),
+                () -> assertEquals(
+                        "INTERNAL_SERVER_ERROR",
+                        response.getBody().getProperties().get("code")
+                ),
+                () -> assertFalse(
+                        response.getBody().getDetail().contains("secret")
+                )
+        );
+    }
+
+    @Test
+    void handleUnexpectedExceptionShouldPreserveFrameworkClientErrorStatus() {
+        ResponseEntity<ProblemDetail> response =
+                handler.handleUnexpectedException(
+                        new HttpRequestMethodNotSupportedException("PATCH")
+                );
+
+        assertNoStore(response);
+        assertAll(
+                () -> assertEquals(
+                        HttpStatus.METHOD_NOT_ALLOWED,
+                        response.getStatusCode()
+                ),
+                () -> assertNotNull(response.getBody()),
+                () -> assertEquals(
+                        "Method Not Allowed",
+                        response.getBody().getTitle()
+                ),
+                () -> assertEquals(
+                        "The request could not be processed.",
+                        response.getBody().getDetail()
+                ),
+                () -> assertEquals(
+                        "METHOD_NOT_ALLOWED",
+                        response.getBody().getProperties().get("code")
                 )
         );
     }

@@ -35,6 +35,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
@@ -466,6 +467,69 @@ class WorkspaceMemberInvitationControllerTests {
                 .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
 
         verifyNoInteractions(invitationService, acceptanceService);
+    }
+
+    @Test
+    void createInvitationShouldReturnGenericServerErrorForUnexpectedException()
+            throws Exception {
+        doThrow(new RuntimeException("unexpected-internal-boom"))
+                .when(invitationService)
+                .createInvitation(WORKSPACE_ID, INVITED_EMAIL, USER_ID);
+
+        String body = mockMvc.perform(post(CREATE_PATH, WORKSPACE_ID)
+                        .with(userJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"invitee@example.test\"}"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Pragma", "no-cache"))
+                .andExpect(jsonPath("$.title").value("Internal server error"))
+                .andExpect(jsonPath("$.detail")
+                        .value("An unexpected error occurred."))
+                .andExpect(jsonPath("$.code").value("INTERNAL_SERVER_ERROR"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(body.contains("unexpected-internal-boom"));
+    }
+
+    @Test
+    void acceptInvitationShouldReturnGenericServerErrorForUnexpectedException()
+            throws Exception {
+        doThrow(new RuntimeException("unexpected-internal-boom"))
+                .when(acceptanceService)
+                .acceptInvitation(WORKSPACE_ID, USER_ID, RAW_TOKEN);
+
+        String body = mockMvc.perform(post(ACCEPT_PATH, WORKSPACE_ID)
+                        .with(userJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"raw-invitation-token\"}"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Pragma", "no-cache"))
+                .andExpect(jsonPath("$.title").value("Internal server error"))
+                .andExpect(jsonPath("$.detail")
+                        .value("An unexpected error occurred."))
+                .andExpect(jsonPath("$.code").value("INTERNAL_SERVER_ERROR"))
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertFalse(body.contains("unexpected-internal-boom"));
+    }
+
+    @Test
+    void invitationsShouldPreserveFrameworkMethodNotAllowedWithNoStore()
+            throws Exception {
+        mockMvc.perform(get(CREATE_PATH, WORKSPACE_ID).with(userJwt()))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Pragma", "no-cache"))
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.title").value("Method Not Allowed"))
+                .andExpect(jsonPath("$.detail")
+                        .value("The request could not be processed."));
     }
 
     private RequestPostProcessor userJwt() {

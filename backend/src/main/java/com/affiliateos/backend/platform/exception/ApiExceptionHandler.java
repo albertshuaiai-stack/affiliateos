@@ -22,9 +22,11 @@ import org.slf4j.LoggerFactory;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -262,6 +264,51 @@ public class ApiExceptionHandler {
         );
 
         return internalServerErrorResponse();
+    }
+
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ProblemDetail> handleUnexpectedException(
+            Exception exception
+    ) {
+        if (exception instanceof ErrorResponse errorResponse) {
+            return frameworkErrorResponse(errorResponse);
+        }
+
+        log.error("Unexpected server error", exception);
+
+        return internalServerErrorResponse();
+    }
+
+    private ResponseEntity<ProblemDetail> frameworkErrorResponse(
+            ErrorResponse errorResponse
+    ) {
+        HttpStatusCode status = errorResponse.getStatusCode();
+
+        String code;
+        String title;
+
+        if (status instanceof HttpStatus httpStatus) {
+            code = httpStatus.name();
+            title = httpStatus.getReasonPhrase();
+        } else {
+            code = "REQUEST_FAILED";
+            title = "Request error";
+        }
+
+        log.debug("Request rejected by framework: code={}", code);
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                status,
+                "The request could not be processed."
+        );
+
+        problem.setTitle(title);
+        problem.setProperty("code", code);
+
+        return ResponseEntity.status(status)
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .body(problem);
     }
 
     private ResponseEntity<ProblemDetail> invitationAlreadyPendingResponse() {
