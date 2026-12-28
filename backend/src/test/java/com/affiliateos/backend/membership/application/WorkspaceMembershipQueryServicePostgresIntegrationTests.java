@@ -84,7 +84,8 @@ class WorkspaceMembershipQueryServicePostgresIntegrationTests {
                         0,
                         10,
                         Sort.by("createdAt").ascending().and(Sort.by("id").ascending())
-                )
+                ),
+                false
         );
 
         assertEquals(2, result.getTotalElements());
@@ -115,7 +116,8 @@ class WorkspaceMembershipQueryServicePostgresIntegrationTests {
                 () -> queryService.listMembers(
                         requester.getId(),
                         workspace.getId(),
-                        PageRequest.of(0, 20)
+                        PageRequest.of(0, 20),
+                        false
                 )
         );
     }

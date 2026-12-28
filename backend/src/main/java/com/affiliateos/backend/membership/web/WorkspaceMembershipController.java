@@ -52,6 +52,7 @@ public class WorkspaceMembershipController {
             @PathVariable UUID workspaceId,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size,
+            @RequestParam(defaultValue = "false") boolean includeRemoved,
             @AuthenticationPrincipal Jwt jwt
     ) {
         UUID requesterId = resolveUserId(jwt);
@@ -67,7 +68,8 @@ public class WorkspaceMembershipController {
                         queryService.listMembers(
                                 requesterId,
                                 workspaceId,
-                                pageable
+                                pageable,
+                                includeRemoved
                         )
                 );
 

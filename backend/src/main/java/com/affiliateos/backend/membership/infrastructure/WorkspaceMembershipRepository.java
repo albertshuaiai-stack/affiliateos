@@ -1,5 +1,6 @@
 package com.affiliateos.backend.membership.infrastructure;
 
+import com.affiliateos.backend.membership.domain.MembershipStatus;
 import com.affiliateos.backend.membership.domain.WorkspaceMembership;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.Lock;
@@ -18,6 +19,12 @@ public interface WorkspaceMembershipRepository
 
     Page<WorkspaceMembership> findAllByWorkspace_Id(
             UUID workspaceId,
+            Pageable pageable
+    );
+
+    Page<WorkspaceMembership> findAllByWorkspace_IdAndStatusNot(
+            UUID workspaceId,
+            MembershipStatus status,
             Pageable pageable
     );
 
