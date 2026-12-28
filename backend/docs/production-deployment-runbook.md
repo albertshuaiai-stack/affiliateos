@@ -816,6 +816,15 @@ The deploy hook is installed at:
 
 `/etc/letsencrypt/renewal-hooks/deploy/10-nginx-reload`
 
+The version-controlled source is:
+
+`infra/certbot/10-nginx-reload`
+
+When updating the hook, review the repository source first, then deploy
+that exact file to the VPS using root ownership and mode `700`.
+Keep the log file owned by `root:root` with mode `600`.
+Validate the deployed script with `bash -n` after installation.
+
 The hook and log file must retain restrictive permissions:
 
 - Hook: `root:root`, mode `700`.

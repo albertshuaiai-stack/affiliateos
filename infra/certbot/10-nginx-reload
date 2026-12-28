@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+LOG=/var/log/letsencrypt/deploy-hook.log
+exec >>"$LOG" 2>&1
+
+echo "===== DEPLOY HOOK START $(date --iso-8601=seconds) ====="
+
+if ! /usr/bin/timeout --signal=TERM --kill-after=5s 15s /usr/sbin/nginx -t; then
+    echo "ERROR: nginx configuration test failed"
+    exit 1
+fi
+
+if ! /usr/bin/timeout --signal=TERM --kill-after=5s 15s /bin/systemctl reload nginx; then
+    echo "ERROR: nginx reload failed"
+    exit 1
+fi
+
+echo "SUCCESS: nginx configuration validated and reloaded"
+echo "===== DEPLOY HOOK END $(date --iso-8601=seconds) ====="
