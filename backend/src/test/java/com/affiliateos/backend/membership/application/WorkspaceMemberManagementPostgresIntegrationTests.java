@@ -310,6 +310,103 @@ class WorkspaceMemberManagementPostgresIntegrationTests {
         assertEquals(1, auditCount(workspace.getId(), "WORKSPACE_MEMBER_ROLES_UPDATED"));
     }
 
+    @Test
+    void shouldSerializeConcurrentOwnerRemovals() throws Exception {
+        Workspace workspace = createWorkspace("concurrent-remove-owners");
+        UserAccount ownerA = createActiveUser("owner-a");
+        UserAccount ownerB = createActiveUser("owner-b");
+        createMembership(workspace, ownerA, "OWNER");
+        createMembership(workspace, ownerB, "OWNER");
+
+        List<Throwable> results = runConcurrently(
+                () -> {
+                    managementService.removeMember(
+                            workspace.getId(), ownerA.getId(), ownerB.getId());
+                    return null;
+                },
+                () -> {
+                    managementService.removeMember(
+                            workspace.getId(), ownerB.getId(), ownerA.getId());
+                    return null;
+                }
+        );
+
+        long successes = results.stream().filter(result -> result == null).count();
+        assertEquals(1, successes);
+        assertEquals(1, results.stream().filter(result -> result != null).count());
+        assertEquals(1, membershipRepository
+                .countEffectiveActiveOwnersByWorkspaceId(workspace.getId()));
+
+        String statusA = membershipStatus(workspace.getId(), ownerA.getId());
+        String statusB = membershipStatus(workspace.getId(), ownerB.getId());
+        assertTrue(("REMOVED".equals(statusA) && "ACTIVE".equals(statusB))
+                || ("ACTIVE".equals(statusA) && "REMOVED".equals(statusB)));
+        assertEquals(1, auditCount(workspace.getId(), "WORKSPACE_MEMBER_REMOVED"));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_SUSPENDED"));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_LEFT"));
+    }
+
+    @Test
+    void shouldRejectAdminGrantingAdminRole() {
+        Workspace workspace = createWorkspace("admin-grant-admin");
+        UserAccount owner = createActiveUser("owner");
+        createMembership(workspace, owner, "OWNER");
+        UserAccount admin = createActiveUser("admin");
+        createMembership(workspace, admin, "ADMIN");
+        UserAccount member = createActiveUser("member");
+        createMembership(workspace, member, "MEMBER");
+
+        assertThrows(WorkspaceAccessDeniedException.class, () ->
+                managementService.updateRoles(
+                        workspace.getId(),
+                        admin.getId(),
+                        member.getId(),
+                        List.of("ADMIN", "MEMBER")
+                ));
+
+        assertEquals(Set.of("MEMBER"), roleCodesOf(workspace.getId(), member.getId()));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_ROLES_UPDATED"));
+    }
+
+    @Test
+    void shouldRejectAdminManagingPrivilegedTargets() {
+        Workspace workspace = createWorkspace("admin-privileged");
+        UserAccount owner = createActiveUser("owner");
+        createMembership(workspace, owner, "OWNER");
+        UserAccount admin = createActiveUser("admin");
+        createMembership(workspace, admin, "ADMIN");
+        UserAccount otherAdmin = createActiveUser("other-admin");
+        createMembership(workspace, otherAdmin, "ADMIN");
+
+        assertThrows(WorkspaceAccessDeniedException.class, () ->
+                managementService.removeMember(
+                        workspace.getId(), admin.getId(), owner.getId()));
+        assertThrows(WorkspaceAccessDeniedException.class, () ->
+                managementService.removeMember(
+                        workspace.getId(), admin.getId(), otherAdmin.getId()));
+        assertThrows(WorkspaceAccessDeniedException.class, () ->
+                managementService.updateRoles(
+                        workspace.getId(),
+                        admin.getId(),
+                        owner.getId(),
+                        List.of("MEMBER")
+                ));
+        assertThrows(WorkspaceAccessDeniedException.class, () ->
+                managementService.updateRoles(
+                        workspace.getId(),
+                        admin.getId(),
+                        otherAdmin.getId(),
+                        List.of("MEMBER")
+                ));
+
+        assertEquals("ACTIVE", membershipStatus(workspace.getId(), owner.getId()));
+        assertEquals("ACTIVE", membershipStatus(workspace.getId(), otherAdmin.getId()));
+        assertEquals(Set.of("OWNER"), roleCodesOf(workspace.getId(), owner.getId()));
+        assertEquals(Set.of("ADMIN"), roleCodesOf(workspace.getId(), otherAdmin.getId()));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_REMOVED"));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_ROLES_UPDATED"));
+    }
+
     private List<Throwable> runConcurrently(
             Callable<Void> first,
             Callable<Void> second

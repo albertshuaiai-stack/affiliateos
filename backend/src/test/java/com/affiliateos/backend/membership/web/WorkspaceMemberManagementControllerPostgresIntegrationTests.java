@@ -383,6 +383,11 @@ class WorkspaceMemberManagementControllerPostgresIntegrationTests {
         UUID invitationId = UUID.fromString(JsonPath.read(createBody, "$.invitationId"));
         String firstToken = JsonPath.read(createBody, "$.token");
 
+        assertEquals("PENDING", stringQuery(
+                "SELECT status FROM workspace_member_invitations WHERE id = ?", invitationId));
+        assertEquals("INVITED", membershipStatus(workspace.getId(), invited.getId()));
+        assertEquals(Set.of(), roleCodesOf(workspace.getId(), invited.getId()));
+
         mockMvc.perform(post(REVOKE_INVITATION_PATH, workspace.getId(), invitationId)
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(owner)))
                 .andExpect(status().isNoContent())
@@ -451,6 +456,233 @@ class WorkspaceMemberManagementControllerPostgresIntegrationTests {
 
         assertEquals("PENDING", stringQuery(
                 "SELECT status FROM workspace_member_invitations WHERE id = ?", invitationId));
+    }
+
+    @Test
+    void shouldRejectAdminGrantingAdminRole() throws Exception {
+        Workspace workspace = createWorkspace("admin-grant-admin-http");
+        UserAccount owner = createActiveUser("owner");
+        createMembership(owner, workspace, "OWNER");
+        UserAccount admin = createActiveUser("admin");
+        createMembership(admin, workspace, "ADMIN");
+        UserAccount member = createActiveUser("member");
+        createMembership(member, workspace, "MEMBER");
+
+        mockMvc.perform(put(BASE_PATH + "/roles", workspace.getId(), member.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleCodes\":[\"ADMIN\",\"MEMBER\"]}"))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+
+        assertEquals(Set.of("MEMBER"), roleCodesOf(workspace.getId(), member.getId()));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_ROLES_UPDATED"));
+    }
+
+    @Test
+    void shouldRejectAdminManagingPrivilegedTargets() throws Exception {
+        Workspace workspace = createWorkspace("admin-privileged-http");
+        UserAccount owner = createActiveUser("owner");
+        createMembership(owner, workspace, "OWNER");
+        UserAccount admin = createActiveUser("admin");
+        createMembership(admin, workspace, "ADMIN");
+        UserAccount otherAdmin = createActiveUser("other-admin");
+        createMembership(otherAdmin, workspace, "ADMIN");
+
+        mockMvc.perform(post(BASE_PATH + "/remove", workspace.getId(), owner.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(admin)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+        mockMvc.perform(post(BASE_PATH + "/remove", workspace.getId(), otherAdmin.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(admin)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+        mockMvc.perform(put(BASE_PATH + "/roles", workspace.getId(), owner.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleCodes\":[\"MEMBER\"]}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+        mockMvc.perform(put(BASE_PATH + "/roles", workspace.getId(), otherAdmin.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(admin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleCodes\":[\"MEMBER\"]}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+
+        assertEquals("ACTIVE", membershipStatus(workspace.getId(), owner.getId()));
+        assertEquals("ACTIVE", membershipStatus(workspace.getId(), otherAdmin.getId()));
+        assertEquals(Set.of("OWNER"), roleCodesOf(workspace.getId(), owner.getId()));
+        assertEquals(Set.of("ADMIN"), roleCodesOf(workspace.getId(), otherAdmin.getId()));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_REMOVED"));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_ROLES_UPDATED"));
+    }
+
+    @Test
+    void shouldKeepInvitedAndSuspendedMembersInDefaultList() throws Exception {
+        Workspace workspace = createWorkspace("list-policy-http");
+        UserAccount owner = createActiveUser("owner");
+        createMembership(owner, workspace, "OWNER");
+        UserAccount viewer = createActiveUser("viewer");
+        createMembership(viewer, workspace, "MEMBER");
+        UserAccount suspended = createActiveUser("suspended");
+        createMembership(suspended, workspace, "MEMBER");
+        UserAccount invited = createActiveUser("invited");
+        UserAccount removed = createActiveUser("removed");
+        createMembership(removed, workspace, "MEMBER");
+
+        mockMvc.perform(post(BASE_PATH + "/suspend", workspace.getId(), suspended.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner)))
+                .andExpect(status().isOk());
+        invitationService.createInvitation(
+                workspace.getId(), invited.getEmail(), owner.getId());
+        mockMvc.perform(post(BASE_PATH + "/remove", workspace.getId(), removed.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner)))
+                .andExpect(status().isOk());
+
+        String defaultBody = mockMvc.perform(get(LIST_PATH, workspace.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(viewer)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(4))
+                .andReturn().getResponse().getContentAsString();
+
+        assertEquals(List.of("SUSPENDED"), statusesOf(defaultBody, suspended.getId()));
+        assertEquals(List.of("INVITED"), statusesOf(defaultBody, invited.getId()));
+        assertTrue(statusesOf(defaultBody, removed.getId()).isEmpty());
+
+        mockMvc.perform(get(LIST_PATH, workspace.getId())
+                        .param("includeRemoved", "true")
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(5));
+    }
+
+    @Test
+    void shouldRejectRevocationWithoutMembersInvitePermission() throws Exception {
+        Workspace workspace = createWorkspace("revoke-permission-http");
+        UserAccount owner = createActiveUser("owner");
+        createMembership(owner, workspace, "OWNER");
+        UserAccount member = createActiveUser("member");
+        createMembership(member, workspace, "MEMBER");
+        UserAccount invited = createActiveUser("invited");
+
+        UUID invitationId = invitationService.createInvitation(
+                workspace.getId(),
+                invited.getEmail(),
+                owner.getId()
+        ).invitationId();
+
+        mockMvc.perform(post(REVOKE_INVITATION_PATH, workspace.getId(), invitationId)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(member)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+
+        assertEquals("PENDING", stringQuery(
+                "SELECT status FROM workspace_member_invitations WHERE id = ?", invitationId));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_INVITATION_REVOKED"));
+    }
+
+    @Test
+    void shouldRejectRevokingAcceptedInvitation() throws Exception {
+        Workspace workspace = createWorkspace("revoke-accepted-http");
+        UserAccount owner = createActiveUser("owner");
+        createMembership(owner, workspace, "OWNER");
+        UserAccount invited = createActiveUser("invited");
+
+        String createBody = mockMvc.perform(post(CREATE_INVITATION_PATH, workspace.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"" + invited.getEmail() + "\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        UUID invitationId = UUID.fromString(JsonPath.read(createBody, "$.invitationId"));
+        String token = JsonPath.read(createBody, "$.token");
+
+        mockMvc.perform(post(ACCEPT_INVITATION_PATH, workspace.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(invited))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"token\":\"" + token + "\"}"))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post(REVOKE_INVITATION_PATH, workspace.getId(), invitationId)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner)))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVITATION_NOT_PENDING"));
+
+        assertEquals("ACCEPTED", stringQuery(
+                "SELECT status FROM workspace_member_invitations WHERE id = ?", invitationId));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_INVITATION_REVOKED"));
+        assertEquals(1, auditCount(workspace.getId(), "WORKSPACE_MEMBER_INVITATION_ACCEPTED"));
+    }
+
+    @Test
+    void shouldDeduplicateRoleCodesAndRejectInvalidRolePayloads() throws Exception {
+        Workspace workspace = createWorkspace("roles-edges-http");
+        UserAccount owner = createActiveUser("owner");
+        createMembership(owner, workspace, "OWNER");
+        UserAccount target = createActiveUser("target");
+        createMembership(target, workspace, "MEMBER");
+
+        mockMvc.perform(put(BASE_PATH + "/roles", workspace.getId(), target.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleCodes\":[\"MEMBER\",\"MEMBER\"]}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roles.length()").value(1))
+                .andExpect(jsonPath("$.roles[0].code").value("MEMBER"));
+
+        assertEquals(Set.of("MEMBER"), roleCodesOf(workspace.getId(), target.getId()));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_ROLES_UPDATED"));
+
+        mockMvc.perform(put(BASE_PATH + "/roles", workspace.getId(), target.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleCodes\":null}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        mockMvc.perform(put(BASE_PATH + "/roles", workspace.getId(), target.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleCodes\":[\"MEMBER\",null]}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
+
+        assertEquals(Set.of("MEMBER"), roleCodesOf(workspace.getId(), target.getId()));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_ROLES_UPDATED"));
+    }
+
+    @Test
+    void shouldRejectRoleUpdateOnSuspendedMember() throws Exception {
+        Workspace workspace = createWorkspace("roles-suspended-http");
+        UserAccount owner = createActiveUser("owner");
+        createMembership(owner, workspace, "OWNER");
+        UserAccount target = createActiveUser("target");
+        createMembership(target, workspace, "MEMBER");
+
+        mockMvc.perform(post(BASE_PATH + "/suspend", workspace.getId(), target.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner)))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(put(BASE_PATH + "/roles", workspace.getId(), target.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"roleCodes\":[\"ADMIN\",\"MEMBER\"]}"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_MEMBERSHIP_STATE"));
+
+        assertEquals(Set.of("MEMBER"), roleCodesOf(workspace.getId(), target.getId()));
+        assertEquals(0, auditCount(workspace.getId(), "WORKSPACE_MEMBER_ROLES_UPDATED"));
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> statusesOf(String body, UUID userId) {
+        return (List<String>) JsonPath.read(
+                body,
+                "$.content[?(@.userId == '" + userId + "')].status"
+        );
     }
 
     @SuppressWarnings("unchecked")
