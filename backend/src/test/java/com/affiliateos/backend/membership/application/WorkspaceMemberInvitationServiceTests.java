@@ -261,8 +261,9 @@ class WorkspaceMemberInvitationServiceTests {
                 eq(WORKSPACE_ID), eq(INVITED_USER_ID), eq(WorkspaceMemberInvitationStatus.PENDING)))
                 .thenReturn(Optional.of(existing));
 
-        IllegalStateException exception = assertThrows(IllegalStateException.class,
-                () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID));
+        WorkspaceMemberInvitationAlreadyPendingException exception =
+                assertThrows(WorkspaceMemberInvitationAlreadyPendingException.class,
+                        () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID));
         assertEquals("A pending invitation already exists.", exception.getMessage());
         assertEquals(WorkspaceMemberInvitationStatus.PENDING, existing.getStatus());
         verifyNoInteractions(tokenGenerator);

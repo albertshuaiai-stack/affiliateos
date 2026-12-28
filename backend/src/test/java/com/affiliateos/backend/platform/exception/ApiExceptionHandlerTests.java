@@ -7,11 +7,15 @@ import com.affiliateos.backend.identity.application.InvalidEmailVerificationToke
 import com.affiliateos.backend.identity.application.InvalidCredentialsException;
 import com.affiliateos.backend.identity.application.InvalidRefreshTokenException;
 import com.affiliateos.backend.identity.web.RegistrationAcceptedResponse;
+import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException;
+import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException.Reason;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAlreadyPendingException;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
+import java.util.NoSuchElementException;
 import org.springframework.core.MethodParameter;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -303,6 +307,181 @@ class ApiExceptionHandlerTests {
                 () -> assertEquals(HttpStatus.CONFLICT, response.getStatusCode()),
                 () -> assertEquals(
                         "DATA_CONFLICT",
+                        ((ProblemDetail) response.getBody())
+                                .getProperties().get("code")
+                )
+        );
+    }
+
+    @Test
+    void handleInvalidWorkspaceInvitationShouldReturnGenericBadRequest() {
+        Reason[] genericReasons = {
+                Reason.TOKEN_NOT_FOUND,
+                Reason.WRONG_USER,
+                Reason.WRONG_WORKSPACE,
+                Reason.EXPIRED,
+                Reason.REVOKED,
+                Reason.ALREADY_ACCEPTED,
+                Reason.MEMBERSHIP_NOT_INVITED,
+                Reason.WORKSPACE_UNAVAILABLE,
+                Reason.USER_UNAVAILABLE
+        };
+
+        for (Reason reason : genericReasons) {
+            ResponseEntity<ProblemDetail> response =
+                    handler.handleInvalidWorkspaceMemberInvitation(
+                            new InvalidWorkspaceMemberInvitationException(reason)
+                    );
+
+            assertNoStore(response);
+            assertAll(
+                    () -> assertEquals(
+                            HttpStatus.BAD_REQUEST,
+                            response.getStatusCode()
+                    ),
+                    () -> assertNotNull(response.getBody()),
+                    () -> assertEquals(
+                            "Invitation cannot be accepted",
+                            response.getBody().getTitle()
+                    ),
+                    () -> assertEquals(
+                            "The invitation is invalid, expired, or no longer available.",
+                            response.getBody().getDetail()
+                    ),
+                    () -> assertEquals(
+                            "INVALID_WORKSPACE_INVITATION",
+                            response.getBody().getProperties().get("code")
+                    ),
+                    () -> assertFalse(
+                            response.getBody().getDetail().contains(reason.name())
+                    )
+            );
+        }
+    }
+
+    @Test
+    void handleMembershipRolesInvariantViolationShouldReturnGenericServerError() {
+        ResponseEntity<ProblemDetail> response =
+                handler.handleInvalidWorkspaceMemberInvitation(
+                        new InvalidWorkspaceMemberInvitationException(
+                                Reason.MEMBERSHIP_HAS_ROLES
+                        )
+                );
+
+        assertNoStore(response);
+        assertAll(
+                () -> assertEquals(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        response.getStatusCode()
+                ),
+                () -> assertNotNull(response.getBody()),
+                () -> assertEquals(
+                        "Internal server error",
+                        response.getBody().getTitle()
+                ),
+                () -> assertEquals(
+                        "An unexpected error occurred.",
+                        response.getBody().getDetail()
+                ),
+                () -> assertEquals(
+                        "INTERNAL_SERVER_ERROR",
+                        response.getBody().getProperties().get("code")
+                ),
+                () -> assertFalse(
+                        response.getBody().getDetail().contains("MEMBERSHIP_HAS_ROLES")
+                )
+        );
+    }
+
+    @Test
+    void handleUnexpectedServerFailuresShouldReturnGenericServerError() {
+        RuntimeException[] failures = {
+                new IllegalStateException("internal invariant detail"),
+                new NoSuchElementException("invitee-email@example.com not found")
+        };
+
+        for (RuntimeException failure : failures) {
+            ResponseEntity<ProblemDetail> response =
+                    handler.handleUnexpectedServerFailure(failure);
+
+            assertNoStore(response);
+            assertAll(
+                    () -> assertEquals(
+                            HttpStatus.INTERNAL_SERVER_ERROR,
+                            response.getStatusCode()
+                    ),
+                    () -> assertNotNull(response.getBody()),
+                    () -> assertEquals(
+                            "Internal server error",
+                            response.getBody().getTitle()
+                    ),
+                    () -> assertEquals(
+                            "An unexpected error occurred.",
+                            response.getBody().getDetail()
+                    ),
+                    () -> assertEquals(
+                            "INTERNAL_SERVER_ERROR",
+                            response.getBody().getProperties().get("code")
+                    ),
+                    () -> assertFalse(
+                            response.getBody().getDetail().contains("invitee-email")
+                    ),
+                    () -> assertFalse(
+                            response.getBody().getDetail().contains("invariant")
+                    )
+            );
+        }
+    }
+
+    @Test
+    void handleInvitationAlreadyPendingShouldReturnConflict() {
+        ResponseEntity<ProblemDetail> response =
+                handler.handleInvitationAlreadyPending(
+                        new WorkspaceMemberInvitationAlreadyPendingException()
+                );
+
+        assertNoStore(response);
+        assertAll(
+                () -> assertEquals(HttpStatus.CONFLICT, response.getStatusCode()),
+                () -> assertNotNull(response.getBody()),
+                () -> assertEquals(
+                        "Invitation already pending",
+                        response.getBody().getTitle()
+                ),
+                () -> assertEquals(
+                        "An invitation for this user is already pending.",
+                        response.getBody().getDetail()
+                ),
+                () -> assertEquals(
+                        "INVITATION_ALREADY_PENDING",
+                        response.getBody().getProperties().get("code")
+                )
+        );
+    }
+
+    @Test
+    void handleInvitationPendingConstraintViolationShouldReturnAlreadyPendingConflict() {
+        ConstraintViolationException hibernateException =
+                new ConstraintViolationException(
+                        "Pending invitation conflict",
+                        new SQLException("duplicate key", "23505"),
+                        "uk_workspace_member_invitation_pending"
+                );
+
+        DataIntegrityViolationException exception =
+                new DataIntegrityViolationException(
+                        "Invitation conflict",
+                        hibernateException
+                );
+
+        ResponseEntity<?> response = handler.handleDataConflict(exception);
+
+        assertNoStore(response);
+        assertAll(
+                () -> assertEquals(HttpStatus.CONFLICT, response.getStatusCode()),
+                () -> assertNotNull(response.getBody()),
+                () -> assertEquals(
+                        "INVITATION_ALREADY_PENDING",
                         ((ProblemDetail) response.getBody())
                                 .getProperties().get("code")
                 )

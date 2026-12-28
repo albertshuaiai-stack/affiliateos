@@ -121,9 +121,7 @@ public class WorkspaceMemberInvitationService {
 
         if (existingPending != null) {
             if (existingPending.isUsableAt(now)) {
-                throw new IllegalStateException(
-                        "A pending invitation already exists."
-                );
+                throw new WorkspaceMemberInvitationAlreadyPendingException();
             }
 
             existingPending.revoke(now);

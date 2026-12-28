@@ -1,6 +1,9 @@
 package com.affiliateos.backend.platform.exception;
 
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
+import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException;
+import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException.Reason;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAlreadyPendingException;
 import com.affiliateos.backend.membership.web.InvalidMemberPaginationException;
 
 import com.affiliateos.backend.identity.application.EmailAlreadyRegisteredException;
@@ -13,6 +16,9 @@ import com.affiliateos.backend.identity.web.RegistrationAcceptedResponse;
 
 import org.hibernate.exception.ConstraintViolationException;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -22,8 +28,13 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.util.NoSuchElementException;
+
 @RestControllerAdvice
 public class ApiExceptionHandler {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<ProblemDetail> handleValidationFailure(
@@ -147,6 +158,13 @@ public class ApiExceptionHandler {
             return registrationAcceptedResponse();
         }
 
+        if (hasConstraintName(
+                exception,
+                "uk_workspace_member_invitation_pending"
+        )) {
+            return invitationAlreadyPendingResponse();
+        }
+
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(
                 HttpStatus.CONFLICT,
                 "The request conflicts with existing data."
@@ -186,6 +204,78 @@ public class ApiExceptionHandler {
         problem.setProperty("code", "WORKSPACE_ACCESS_DENIED");
 
         return errorResponse(HttpStatus.FORBIDDEN, problem);
+    }
+
+    @ExceptionHandler(WorkspaceMemberInvitationAlreadyPendingException.class)
+    public ResponseEntity<ProblemDetail> handleInvitationAlreadyPending(
+            WorkspaceMemberInvitationAlreadyPendingException exception
+    ) {
+        return invitationAlreadyPendingResponse();
+    }
+
+    @ExceptionHandler(InvalidWorkspaceMemberInvitationException.class)
+    public ResponseEntity<ProblemDetail> handleInvalidWorkspaceMemberInvitation(
+            InvalidWorkspaceMemberInvitationException exception
+    ) {
+        if (exception.getReason() == Reason.MEMBERSHIP_HAS_ROLES) {
+            log.error(
+                    "Workspace member invitation rejected by invariant violation: reason={}",
+                    exception.getReason()
+            );
+
+            return internalServerErrorResponse();
+        }
+
+        log.warn(
+                "Workspace member invitation rejected: reason={}",
+                exception.getReason()
+        );
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                "The invitation is invalid, expired, or no longer available."
+        );
+
+        problem.setTitle("Invitation cannot be accepted");
+        problem.setProperty("code", "INVALID_WORKSPACE_INVITATION");
+
+        return errorResponse(HttpStatus.BAD_REQUEST, problem);
+    }
+
+    @ExceptionHandler({
+            IllegalStateException.class,
+            NoSuchElementException.class
+    })
+    public ResponseEntity<ProblemDetail> handleUnexpectedServerFailure(
+            RuntimeException exception
+    ) {
+        log.error("Unexpected server error", exception);
+
+        return internalServerErrorResponse();
+    }
+
+    private ResponseEntity<ProblemDetail> invitationAlreadyPendingResponse() {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.CONFLICT,
+                "An invitation for this user is already pending."
+        );
+
+        problem.setTitle("Invitation already pending");
+        problem.setProperty("code", "INVITATION_ALREADY_PENDING");
+
+        return errorResponse(HttpStatus.CONFLICT, problem);
+    }
+
+    private ResponseEntity<ProblemDetail> internalServerErrorResponse() {
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.INTERNAL_SERVER_ERROR,
+                "An unexpected error occurred."
+        );
+
+        problem.setTitle("Internal server error");
+        problem.setProperty("code", "INTERNAL_SERVER_ERROR");
+
+        return errorResponse(HttpStatus.INTERNAL_SERVER_ERROR, problem);
     }
 
     private boolean hasConstraintName(
