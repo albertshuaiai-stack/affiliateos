@@ -267,6 +267,7 @@ class WorkspaceMemberInvitationServiceTests {
         assertEquals(WorkspaceMemberInvitationStatus.PENDING, existing.getStatus());
         verifyNoInteractions(tokenGenerator);
         verify(invitationRepository, never()).save(any());
+        verify(invitationRepository, never()).flush();
         verifyNoInteractions(auditLogService);
     }
 
@@ -299,7 +300,9 @@ class WorkspaceMemberInvitationServiceTests {
         assertEquals(WorkspaceMemberInvitationStatus.REVOKED, expired.getStatus());
         assertNotNull(expired.getRevokedAt());
         assertEquals(RAW_TOKEN, response.token());
-        verify(invitationRepository).save(any(WorkspaceMemberInvitation.class));
+        InOrder flushOrder = inOrder(invitationRepository);
+        flushOrder.verify(invitationRepository).flush();
+        flushOrder.verify(invitationRepository).save(any(WorkspaceMemberInvitation.class));
         verify(auditLogService).recordSuccess(
                 eq(INVITER_ID), eq(WORKSPACE_ID), eq(INVITED_ACTION),
                 eq(INVITATION_RESOURCE), eq(INVITATION_ID.toString()),

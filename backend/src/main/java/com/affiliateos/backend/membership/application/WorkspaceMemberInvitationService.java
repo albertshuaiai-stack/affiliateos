@@ -127,6 +127,12 @@ public class WorkspaceMemberInvitationService {
             }
 
             existingPending.revoke(now);
+
+            // Flush the revocation before the replacement invitation is
+            // inserted. V10's partial unique index allows only one PENDING
+            // invitation per workspace and user, and Hibernate would otherwise
+            // run the new INSERT before this UPDATE at commit time.
+            invitationRepository.flush();
         }
 
         String rawToken = tokenGenerator.generateToken();
