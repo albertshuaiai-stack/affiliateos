@@ -53,10 +53,31 @@ public class WorkspaceMembership {
     }
 
     public WorkspaceMembership(Workspace workspace, UserAccount user) {
+        this(workspace, user, MembershipStatus.ACTIVE, Instant.now());
+    }
+
+    private WorkspaceMembership(
+            Workspace workspace,
+            UserAccount user,
+            MembershipStatus status,
+            Instant joinedAt
+    ) {
         this.workspace = Objects.requireNonNull(workspace);
         this.user = Objects.requireNonNull(user);
-        this.status = MembershipStatus.ACTIVE;
-        this.joinedAt = Instant.now();
+        this.status = Objects.requireNonNull(status);
+        this.joinedAt = joinedAt;
+    }
+
+    public static WorkspaceMembership invited(
+            Workspace workspace,
+            UserAccount user
+    ) {
+        return new WorkspaceMembership(
+                workspace,
+                user,
+                MembershipStatus.INVITED,
+                null
+        );
     }
 
     @PrePersist
@@ -122,6 +143,19 @@ public class WorkspaceMembership {
         this.roles.clear();
         this.status = MembershipStatus.ACTIVE;
         this.joinedAt = Instant.now();
+    }
+
+    public void markInvitedAfterRejoin() {
+        requireStatus(MembershipStatus.ACTIVE, "mark invited after rejoin");
+        this.status = MembershipStatus.INVITED;
+        this.joinedAt = null;
+    }
+
+    public void acceptInvitation(Instant now) {
+        Objects.requireNonNull(now, "Acceptance time cannot be null");
+        requireStatus(MembershipStatus.INVITED, "accept invitation");
+        this.status = MembershipStatus.ACTIVE;
+        this.joinedAt = now;
     }
 
     private void requireStatus(MembershipStatus expected, String operation) {
