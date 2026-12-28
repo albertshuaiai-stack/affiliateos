@@ -1,11 +1,13 @@
 package com.affiliateos.backend.membership.web;
 
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
-import com.affiliateos.backend.membership.application.InconsistentWorkspaceMembershipException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException.Reason;
+import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException;
+import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException.InvariantReason;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAcceptanceService;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAlreadyPendingException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotAvailableException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationService;
 import com.affiliateos.backend.platform.exception.ApiExceptionHandler;
 import com.affiliateos.backend.platform.security.ApiSecurityErrorHandler;
@@ -25,7 +27,6 @@ import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -175,6 +176,8 @@ class WorkspaceMemberInvitationControllerTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"invitee@example.test\"}"))
                 .andExpect(status().isUnauthorized())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Pragma", "no-cache"))
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 
         verifyNoInteractions(invitationService, acceptanceService);
@@ -204,6 +207,7 @@ class WorkspaceMemberInvitationControllerTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"email\":\"invitee@example.test\"}"))
                 .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
     }
 
@@ -227,16 +231,41 @@ class WorkspaceMemberInvitationControllerTests {
     }
 
     @Test
-    void createInvitationShouldReturnGenericServerErrorForUnexpectedFailures()
+    void createInvitationShouldReturnGenericBadRequestForUnavailableInvitation()
             throws Exception {
-        RuntimeException[] failures = {
-                new NoSuchElementException("invitee@example.test not found"),
-                new IllegalStateException("Workspace is not active."),
-                new InconsistentWorkspaceMembershipException()
-        };
+        for (WorkspaceMemberInvitationNotAvailableException.Reason reason
+                : WorkspaceMemberInvitationNotAvailableException.Reason.values()) {
+            doThrow(new WorkspaceMemberInvitationNotAvailableException(reason))
+                    .when(invitationService)
+                    .createInvitation(WORKSPACE_ID, INVITED_EMAIL, USER_ID);
 
-        for (RuntimeException failure : failures) {
-            doThrow(failure)
+            String body = mockMvc.perform(post(CREATE_PATH, WORKSPACE_ID)
+                            .with(userJwt())
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"email\":\"invitee@example.test\"}"))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(header().string("Pragma", "no-cache"))
+                    .andExpect(jsonPath("$.title")
+                            .value("Invitation cannot be created"))
+                    .andExpect(jsonPath("$.detail")
+                            .value("The invitation request cannot be completed."))
+                    .andExpect(jsonPath("$.code")
+                            .value("INVITATION_NOT_AVAILABLE"))
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+
+            assertFalse(body.contains(reason.name()));
+            assertFalse(body.contains("invitee@example.test"));
+        }
+    }
+
+    @Test
+    void createInvitationShouldReturnGenericServerErrorForInvariantViolations()
+            throws Exception {
+        for (InvariantReason reason : InvariantReason.values()) {
+            doThrow(new WorkspaceInvitationInvariantException(reason))
                     .when(invitationService)
                     .createInvitation(WORKSPACE_ID, INVITED_EMAIL, USER_ID);
 
@@ -254,9 +283,7 @@ class WorkspaceMemberInvitationControllerTests {
                     .getResponse()
                     .getContentAsString();
 
-            assertFalse(body.contains("invitee@example.test"));
-            assertFalse(body.contains("Workspace is not active."));
-            assertFalse(body.contains("must not carry roles"));
+            assertFalse(body.contains(reason.name()));
         }
     }
 
@@ -338,6 +365,8 @@ class WorkspaceMemberInvitationControllerTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"token\":\"raw-invitation-token\"}"))
                 .andExpect(status().isUnauthorized())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Pragma", "no-cache"))
                 .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
 
         verifyNoInteractions(invitationService, acceptanceService);
@@ -400,41 +429,10 @@ class WorkspaceMemberInvitationControllerTests {
     }
 
     @Test
-    void acceptInvitationShouldReturnGenericServerErrorForMembershipInvariantViolation()
+    void acceptInvitationShouldReturnGenericServerErrorForInvariantViolations()
             throws Exception {
-        doThrow(new InvalidWorkspaceMemberInvitationException(
-                Reason.MEMBERSHIP_HAS_ROLES
-        ))
-                .when(acceptanceService)
-                .acceptInvitation(WORKSPACE_ID, USER_ID, RAW_TOKEN);
-
-        String body = mockMvc.perform(post(ACCEPT_PATH, WORKSPACE_ID)
-                        .with(userJwt())
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"token\":\"raw-invitation-token\"}"))
-                .andExpect(status().isInternalServerError())
-                .andExpect(header().string("Cache-Control", "no-store"))
-                .andExpect(jsonPath("$.title").value("Internal server error"))
-                .andExpect(jsonPath("$.detail")
-                        .value("An unexpected error occurred."))
-                .andExpect(jsonPath("$.code").value("INTERNAL_SERVER_ERROR"))
-                .andReturn()
-                .getResponse()
-                .getContentAsString();
-
-        assertFalse(body.contains("MEMBERSHIP_HAS_ROLES"));
-    }
-
-    @Test
-    void acceptInvitationShouldReturnGenericServerErrorForUnexpectedFailures()
-            throws Exception {
-        RuntimeException[] failures = {
-                new IllegalStateException("Default MEMBER role is missing."),
-                new NoSuchElementException("internal-missing-row")
-        };
-
-        for (RuntimeException failure : failures) {
-            doThrow(failure)
+        for (InvariantReason reason : InvariantReason.values()) {
+            doThrow(new WorkspaceInvitationInvariantException(reason))
                     .when(acceptanceService)
                     .acceptInvitation(WORKSPACE_ID, USER_ID, RAW_TOKEN);
 
@@ -452,9 +450,22 @@ class WorkspaceMemberInvitationControllerTests {
                     .getResponse()
                     .getContentAsString();
 
-            assertFalse(body.contains("Default MEMBER role is missing."));
-            assertFalse(body.contains("internal-missing-row"));
+            assertFalse(body.contains(reason.name()));
         }
+    }
+
+    @Test
+    void createInvitationShouldRejectMalformedJsonWithNoStore() throws Exception {
+        mockMvc.perform(post(CREATE_PATH, WORKSPACE_ID)
+                        .with(userJwt())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":"))
+                .andExpect(status().isBadRequest())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(header().string("Pragma", "no-cache"))
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
+
+        verifyNoInteractions(invitationService, acceptanceService);
     }
 
     private RequestPostProcessor userJwt() {

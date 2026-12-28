@@ -6,6 +6,10 @@ import com.affiliateos.backend.authorization.application.WorkspaceAuthorizationS
 import com.affiliateos.backend.authorization.domain.Role;
 import com.affiliateos.backend.identity.domain.UserAccount;
 import com.affiliateos.backend.identity.infrastructure.UserAccountRepository;
+import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException;
+import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException.InvariantReason;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotAvailableException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotAvailableException.Reason;
 import com.affiliateos.backend.membership.domain.MembershipStatus;
 import com.affiliateos.backend.membership.domain.WorkspaceMemberInvitation;
 import com.affiliateos.backend.membership.domain.WorkspaceMemberInvitationStatus;
@@ -29,7 +33,6 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -198,9 +201,11 @@ class WorkspaceMemberInvitationServiceTests {
         when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID))
                 .thenReturn(Optional.empty());
 
-        assertThrows(NoSuchElementException.class,
+        WorkspaceMemberInvitationNotAvailableException exception = assertThrows(
+                WorkspaceMemberInvitationNotAvailableException.class,
                 () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID));
 
+        assertEquals(Reason.WORKSPACE_NOT_FOUND, exception.getReason());
         verifyNoInteractions(authorizationService, userAccountRepository,
                 membershipRepository, invitationRepository, tokenGenerator, auditLogService);
     }
@@ -344,14 +349,14 @@ class WorkspaceMemberInvitationServiceTests {
         when(membershipRepository.findByWorkspaceAndUserForUpdate(eq(WORKSPACE_ID), any()))
                 .thenReturn(Optional.of(invited));
 
-        InconsistentWorkspaceMembershipException exception = assertThrows(
-                InconsistentWorkspaceMembershipException.class,
+        WorkspaceInvitationInvariantException exception = assertThrows(
+                WorkspaceInvitationInvariantException.class,
                 () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID)
         );
 
         assertEquals(
-                "An invited membership must not carry roles.",
-                exception.getMessage()
+                InvariantReason.INVITED_MEMBERSHIP_HAS_ROLES,
+                exception.getReason()
         );
         assertEquals(MembershipStatus.INVITED, invited.getStatus());
         assertEquals(Set.of(strayRole), invited.getRoles());
@@ -374,8 +379,10 @@ class WorkspaceMemberInvitationServiceTests {
         when(membershipRepository.findByWorkspaceAndUserForUpdate(eq(WORKSPACE_ID), any()))
                 .thenReturn(Optional.of(active));
 
-        assertThrows(IllegalStateException.class,
+        WorkspaceMemberInvitationNotAvailableException exception = assertThrows(
+                WorkspaceMemberInvitationNotAvailableException.class,
                 () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID));
+        assertEquals(Reason.TARGET_MEMBERSHIP_NOT_ELIGIBLE, exception.getReason());
 
         verifyNoInteractions(invitationRepository, tokenGenerator, auditLogService);
     }
@@ -392,8 +399,10 @@ class WorkspaceMemberInvitationServiceTests {
         when(membershipRepository.findByWorkspaceAndUserForUpdate(eq(WORKSPACE_ID), any()))
                 .thenReturn(Optional.of(suspended));
 
-        assertThrows(IllegalStateException.class,
+        WorkspaceMemberInvitationNotAvailableException exception = assertThrows(
+                WorkspaceMemberInvitationNotAvailableException.class,
                 () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID));
+        assertEquals(Reason.TARGET_MEMBERSHIP_NOT_ELIGIBLE, exception.getReason());
 
         verifyNoInteractions(invitationRepository, tokenGenerator, auditLogService);
     }
@@ -405,8 +414,10 @@ class WorkspaceMemberInvitationServiceTests {
         when(workspaceRepository.findByIdForUpdate(WORKSPACE_ID))
                 .thenReturn(Optional.of(suspendedWorkspace));
 
-        assertThrows(IllegalStateException.class,
+        WorkspaceMemberInvitationNotAvailableException exception = assertThrows(
+                WorkspaceMemberInvitationNotAvailableException.class,
                 () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID));
+        assertEquals(Reason.WORKSPACE_NOT_ACTIVE, exception.getReason());
 
         verify(authorizationService).requirePermissionForUpdate(
                 INVITER_ID, WORKSPACE_ID, MEMBERS_INVITE);
@@ -424,8 +435,10 @@ class WorkspaceMemberInvitationServiceTests {
         when(userAccountRepository.findByEmailForUpdate(INVITED_EMAIL))
                 .thenReturn(Optional.of(inactive));
 
-        assertThrows(IllegalStateException.class,
+        WorkspaceMemberInvitationNotAvailableException exception = assertThrows(
+                WorkspaceMemberInvitationNotAvailableException.class,
                 () -> service.createInvitation(WORKSPACE_ID, INVITED_EMAIL, INVITER_ID));
+        assertEquals(Reason.INVITED_USER_NOT_ACTIVE, exception.getReason());
 
         verify(authorizationService).requirePermissionForUpdate(
                 INVITER_ID, WORKSPACE_ID, MEMBERS_INVITE);

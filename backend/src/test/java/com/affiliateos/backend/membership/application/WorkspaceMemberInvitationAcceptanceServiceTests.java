@@ -6,6 +6,8 @@ import com.affiliateos.backend.authorization.infrastructure.RoleRepository;
 import com.affiliateos.backend.identity.domain.UserAccount;
 import com.affiliateos.backend.identity.infrastructure.UserAccountRepository;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException.Reason;
+import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException;
+import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException.InvariantReason;
 import com.affiliateos.backend.membership.domain.MembershipStatus;
 import com.affiliateos.backend.membership.domain.WorkspaceMemberInvitation;
 import com.affiliateos.backend.membership.domain.WorkspaceMemberInvitationStatus;
@@ -447,8 +449,15 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
         rolesOf(membership).add(strayRole);
         stubHappyPath(invitation, membership);
 
-        assertRejected(Reason.MEMBERSHIP_HAS_ROLES, () ->
-                service.acceptInvitation(WORKSPACE_ID, USER_ID, RAW_TOKEN));
+        WorkspaceInvitationInvariantException exception = assertThrows(
+                WorkspaceInvitationInvariantException.class,
+                () -> service.acceptInvitation(WORKSPACE_ID, USER_ID, RAW_TOKEN)
+        );
+
+        assertEquals(
+                InvariantReason.INVITED_MEMBERSHIP_HAS_ROLES,
+                exception.getReason()
+        );
 
         verifyNoInteractions(roleRepository, auditLogService);
         verify(membershipRepository, never()).save(any());
@@ -654,12 +663,15 @@ class WorkspaceMemberInvitationAcceptanceServiceTests {
         stubHappyPath(invitation, membership);
         when(roleRepository.findByCode("MEMBER")).thenReturn(Optional.empty());
 
-        IllegalStateException exception = assertThrows(
-                IllegalStateException.class,
+        WorkspaceInvitationInvariantException exception = assertThrows(
+                WorkspaceInvitationInvariantException.class,
                 () -> service.acceptInvitation(WORKSPACE_ID, USER_ID, RAW_TOKEN)
         );
 
-        assertEquals("Default MEMBER role is missing.", exception.getMessage());
+        assertEquals(
+                InvariantReason.DEFAULT_MEMBER_ROLE_MISSING,
+                exception.getReason()
+        );
         verify(roleRepository).findByCode("MEMBER");
         verifyNoInteractions(auditLogService);
         assertEquals(WorkspaceMemberInvitationStatus.PENDING, invitation.getStatus());

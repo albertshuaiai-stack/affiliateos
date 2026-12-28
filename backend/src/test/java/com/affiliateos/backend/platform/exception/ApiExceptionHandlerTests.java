@@ -7,16 +7,16 @@ import com.affiliateos.backend.identity.application.InvalidEmailVerificationToke
 import com.affiliateos.backend.identity.application.InvalidCredentialsException;
 import com.affiliateos.backend.identity.application.InvalidRefreshTokenException;
 import com.affiliateos.backend.identity.web.RegistrationAcceptedResponse;
-import com.affiliateos.backend.membership.application.InconsistentWorkspaceMembershipException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException.Reason;
+import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAlreadyPendingException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotAvailableException;
 
 import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.Test;
 
 import java.sql.SQLException;
-import java.util.NoSuchElementException;
 import org.springframework.core.MethodParameter;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
@@ -361,50 +361,48 @@ class ApiExceptionHandlerTests {
     }
 
     @Test
-    void handleMembershipRolesInvariantViolationShouldReturnGenericServerError() {
-        ResponseEntity<ProblemDetail> response =
-                handler.handleInvalidWorkspaceMemberInvitation(
-                        new InvalidWorkspaceMemberInvitationException(
-                                Reason.MEMBERSHIP_HAS_ROLES
-                        )
-                );
+    void handleInvitationNotAvailableShouldReturnGenericBadRequest() {
+        for (WorkspaceMemberInvitationNotAvailableException.Reason reason
+                : WorkspaceMemberInvitationNotAvailableException.Reason.values()) {
+            ResponseEntity<ProblemDetail> response =
+                    handler.handleInvitationNotAvailable(
+                            new WorkspaceMemberInvitationNotAvailableException(reason)
+                    );
 
-        assertNoStore(response);
-        assertAll(
-                () -> assertEquals(
-                        HttpStatus.INTERNAL_SERVER_ERROR,
-                        response.getStatusCode()
-                ),
-                () -> assertNotNull(response.getBody()),
-                () -> assertEquals(
-                        "Internal server error",
-                        response.getBody().getTitle()
-                ),
-                () -> assertEquals(
-                        "An unexpected error occurred.",
-                        response.getBody().getDetail()
-                ),
-                () -> assertEquals(
-                        "INTERNAL_SERVER_ERROR",
-                        response.getBody().getProperties().get("code")
-                ),
-                () -> assertFalse(
-                        response.getBody().getDetail().contains("MEMBERSHIP_HAS_ROLES")
-                )
-        );
+            assertNoStore(response);
+            assertAll(
+                    () -> assertEquals(
+                            HttpStatus.BAD_REQUEST,
+                            response.getStatusCode()
+                    ),
+                    () -> assertNotNull(response.getBody()),
+                    () -> assertEquals(
+                            "Invitation cannot be created",
+                            response.getBody().getTitle()
+                    ),
+                    () -> assertEquals(
+                            "The invitation request cannot be completed.",
+                            response.getBody().getDetail()
+                    ),
+                    () -> assertEquals(
+                            "INVITATION_NOT_AVAILABLE",
+                            response.getBody().getProperties().get("code")
+                    ),
+                    () -> assertFalse(
+                            response.getBody().getDetail().contains(reason.name())
+                    )
+            );
+        }
     }
 
     @Test
-    void handleUnexpectedServerFailuresShouldReturnGenericServerError() {
-        RuntimeException[] failures = {
-                new IllegalStateException("internal invariant detail"),
-                new NoSuchElementException("invitee-email@example.com not found"),
-                new InconsistentWorkspaceMembershipException()
-        };
-
-        for (RuntimeException failure : failures) {
+    void handleInvitationInvariantViolationShouldReturnGenericServerError() {
+        for (WorkspaceInvitationInvariantException.InvariantReason reason
+                : WorkspaceInvitationInvariantException.InvariantReason.values()) {
             ResponseEntity<ProblemDetail> response =
-                    handler.handleUnexpectedServerFailure(failure);
+                    handler.handleInvitationInvariantViolation(
+                            new WorkspaceInvitationInvariantException(reason)
+                    );
 
             assertNoStore(response);
             assertAll(
@@ -426,13 +424,7 @@ class ApiExceptionHandlerTests {
                             response.getBody().getProperties().get("code")
                     ),
                     () -> assertFalse(
-                            response.getBody().getDetail().contains("invitee-email")
-                    ),
-                    () -> assertFalse(
-                            response.getBody().getDetail().contains("invariant")
-                    ),
-                    () -> assertFalse(
-                            response.getBody().getDetail().contains("must not carry roles")
+                            response.getBody().getDetail().contains(reason.name())
                     )
             );
         }

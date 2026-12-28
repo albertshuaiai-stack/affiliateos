@@ -6,6 +6,7 @@ import com.affiliateos.backend.authorization.infrastructure.RoleRepository;
 import com.affiliateos.backend.identity.domain.UserAccount;
 import com.affiliateos.backend.identity.infrastructure.UserAccountRepository;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException.Reason;
+import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException.InvariantReason;
 import com.affiliateos.backend.membership.domain.MembershipStatus;
 import com.affiliateos.backend.membership.domain.WorkspaceMemberInvitation;
 import com.affiliateos.backend.membership.domain.WorkspaceMemberInvitationStatus;
@@ -185,14 +186,14 @@ public class WorkspaceMemberInvitationAcceptanceService {
         // membership with pre-existing roles is an inconsistent state that
         // must not be carried over into ACTIVE.
         if (!membership.getRoles().isEmpty()) {
-            throw new InvalidWorkspaceMemberInvitationException(
-                    Reason.MEMBERSHIP_HAS_ROLES
+            throw new WorkspaceInvitationInvariantException(
+                    InvariantReason.INVITED_MEMBERSHIP_HAS_ROLES
             );
         }
 
         Role memberRole = roleRepository.findByCode(MEMBER_ROLE_CODE)
-                .orElseThrow(() -> new IllegalStateException(
-                        "Default MEMBER role is missing."
+                .orElseThrow(() -> new WorkspaceInvitationInvariantException(
+                        InvariantReason.DEFAULT_MEMBER_ROLE_MISSING
                 ));
 
         // Membership must become ACTIVE before the MEMBER role can be assigned.

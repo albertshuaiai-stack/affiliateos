@@ -3,6 +3,8 @@ package com.affiliateos.backend.membership.application;
 import com.affiliateos.backend.audit.application.AuditLogService;
 import com.affiliateos.backend.authorization.application.WorkspaceAuthorizationService;
 import com.affiliateos.backend.identity.infrastructure.UserAccountRepository;
+import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException.InvariantReason;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotAvailableException.Reason;
 import com.affiliateos.backend.membership.domain.MembershipStatus;
 import com.affiliateos.backend.membership.domain.WorkspaceMemberInvitation;
 import com.affiliateos.backend.membership.domain.WorkspaceMemberInvitationStatus;
@@ -21,7 +23,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
-import java.util.NoSuchElementException;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -71,7 +72,9 @@ public class WorkspaceMemberInvitationService {
         // Lock order:
         // Workspace -> Actor Membership -> Invited User -> Target Membership -> Invitation.
         Workspace workspace = workspaceRepository.findByIdForUpdate(workspaceId)
-                .orElseThrow(() -> new NoSuchElementException("Workspace not found."));
+                .orElseThrow(() -> new WorkspaceMemberInvitationNotAvailableException(
+                        Reason.WORKSPACE_NOT_FOUND
+                ));
 
         // Locks the inviter's membership row and verifies members:invite on it.
         authorizationService.requirePermissionForUpdate(
@@ -81,14 +84,20 @@ public class WorkspaceMemberInvitationService {
         );
 
         if (workspace.getStatus() != WorkspaceStatus.ACTIVE) {
-            throw new IllegalStateException("Workspace is not active.");
+            throw new WorkspaceMemberInvitationNotAvailableException(
+                    Reason.WORKSPACE_NOT_ACTIVE
+            );
         }
 
         var invitedUser = userAccountRepository.findByEmailForUpdate(normalizedEmail)
-                .orElseThrow(() -> new NoSuchElementException("User account not found."));
+                .orElseThrow(() -> new WorkspaceMemberInvitationNotAvailableException(
+                        Reason.INVITED_USER_NOT_FOUND
+                ));
 
         if (!invitedUser.isActive()) {
-            throw new IllegalStateException("User account is not active.");
+            throw new WorkspaceMemberInvitationNotAvailableException(
+                    Reason.INVITED_USER_NOT_ACTIVE
+            );
         }
 
         WorkspaceMembership membership = membershipRepository
@@ -100,8 +109,8 @@ public class WorkspaceMemberInvitationService {
                 membership.rejoin();
                 membership.markInvitedAfterRejoin();
             } else if (membership.getStatus() != MembershipStatus.INVITED) {
-                throw new IllegalStateException(
-                        "User already has a non-invited membership in this workspace."
+                throw new WorkspaceMemberInvitationNotAvailableException(
+                        Reason.TARGET_MEMBERSHIP_NOT_ELIGIBLE
                 );
             }
         } else {
@@ -112,7 +121,9 @@ public class WorkspaceMemberInvitationService {
         // An INVITED membership must not carry roles. Never clear roles
         // silently here; surface the inconsistent state instead.
         if (!membership.getRoles().isEmpty()) {
-            throw new InconsistentWorkspaceMembershipException();
+            throw new WorkspaceInvitationInvariantException(
+                    InvariantReason.INVITED_MEMBERSHIP_HAS_ROLES
+            );
         }
 
         Instant now = Instant.now();
@@ -155,7 +166,9 @@ public class WorkspaceMemberInvitationService {
 
         UUID invitationId = invitation.getId();
         if (invitationId == null) {
-            throw new IllegalStateException("Invitation ID was not generated.");
+            throw new WorkspaceInvitationInvariantException(
+                    InvariantReason.INVITATION_ID_NOT_GENERATED
+            );
         }
 
         auditLogService.recordSuccess(

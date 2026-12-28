@@ -1,10 +1,10 @@
 package com.affiliateos.backend.platform.exception;
 
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
-import com.affiliateos.backend.membership.application.InconsistentWorkspaceMembershipException;
 import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException;
-import com.affiliateos.backend.membership.application.InvalidWorkspaceMemberInvitationException.Reason;
+import com.affiliateos.backend.membership.application.WorkspaceInvitationInvariantException;
 import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationAlreadyPendingException;
+import com.affiliateos.backend.membership.application.WorkspaceMemberInvitationNotAvailableException;
 import com.affiliateos.backend.membership.web.InvalidMemberPaginationException;
 
 import com.affiliateos.backend.identity.application.EmailAlreadyRegisteredException;
@@ -28,8 +28,6 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-
-import java.util.NoSuchElementException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
@@ -218,15 +216,6 @@ public class ApiExceptionHandler {
     public ResponseEntity<ProblemDetail> handleInvalidWorkspaceMemberInvitation(
             InvalidWorkspaceMemberInvitationException exception
     ) {
-        if (exception.getReason() == Reason.MEMBERSHIP_HAS_ROLES) {
-            log.error(
-                    "Workspace member invitation rejected by invariant violation: reason={}",
-                    exception.getReason()
-            );
-
-            return internalServerErrorResponse();
-        }
-
         log.warn(
                 "Workspace member invitation rejected: reason={}",
                 exception.getReason()
@@ -243,15 +232,34 @@ public class ApiExceptionHandler {
         return errorResponse(HttpStatus.BAD_REQUEST, problem);
     }
 
-    @ExceptionHandler({
-            IllegalStateException.class,
-            NoSuchElementException.class,
-            InconsistentWorkspaceMembershipException.class
-    })
-    public ResponseEntity<ProblemDetail> handleUnexpectedServerFailure(
-            RuntimeException exception
+    @ExceptionHandler(WorkspaceMemberInvitationNotAvailableException.class)
+    public ResponseEntity<ProblemDetail> handleInvitationNotAvailable(
+            WorkspaceMemberInvitationNotAvailableException exception
     ) {
-        log.error("Unexpected server error", exception);
+        log.warn(
+                "Workspace member invitation not available: reason={}",
+                exception.getReason()
+        );
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(
+                HttpStatus.BAD_REQUEST,
+                "The invitation request cannot be completed."
+        );
+
+        problem.setTitle("Invitation cannot be created");
+        problem.setProperty("code", "INVITATION_NOT_AVAILABLE");
+
+        return errorResponse(HttpStatus.BAD_REQUEST, problem);
+    }
+
+    @ExceptionHandler(WorkspaceInvitationInvariantException.class)
+    public ResponseEntity<ProblemDetail> handleInvitationInvariantViolation(
+            WorkspaceInvitationInvariantException exception
+    ) {
+        log.error(
+                "Workspace invitation invariant violated: reason={}",
+                exception.getReason()
+        );
 
         return internalServerErrorResponse();
     }
