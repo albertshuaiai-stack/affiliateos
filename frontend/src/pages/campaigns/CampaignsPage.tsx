@@ -27,6 +27,7 @@ import { formatBudget } from '@/features/campaigns/options';
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 import { readPageParams, useUrlQuery } from '@/lib/url-state';
 
 const CAMPAIGN_LIST_STATUSES = ['DRAFT', 'ACTIVE', 'PAUSED', 'COMPLETED'] as const;
@@ -196,7 +197,7 @@ export function CampaignsPage() {
                 <option value="">全部</option>
                 {statusOptions.map((option) => (
                   <option key={option} value={option}>
-                    {option}
+                    {statusLabel(option)}
                   </option>
                 ))}
               </Select>

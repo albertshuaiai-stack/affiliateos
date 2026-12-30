@@ -34,6 +34,7 @@ import { StatusBadge } from '@/features/affiliate/StatusBadge';
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 import { readPageParams, useUrlQuery } from '@/lib/url-state';
 
 const OFFER_LIST_STATUSES = ['ACTIVE', 'PAUSED', 'EXPIRED'] as const;
@@ -350,7 +351,7 @@ export function OffersPage() {
             <option value="">全部</option>
             {OFFER_LIST_STATUSES.map((option) => (
               <option key={option} value={option}>
-                {option}
+                {statusLabel(option)}
               </option>
             ))}
           </Select>

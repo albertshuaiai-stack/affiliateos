@@ -21,6 +21,7 @@ import { StatusBadge } from '@/features/affiliate/StatusBadge';
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime, textOrDash } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 
 function ProgramEditCard({ workspaceId, program }: { workspaceId: string; program: Program }) {
   const queryClient = useQueryClient();
@@ -127,7 +128,7 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
             <Select id="program-edit-status" {...register('status')}>
               {options.map((option) => (
                 <option key={option} value={option}>
-                  {option}
+                  {statusLabel(option)}
                 </option>
               ))}
             </Select>
@@ -179,7 +180,7 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
                 归档 Program
               </Button>
             ) : (
-              <span className="text-xs text-muted-foreground">已归档（终态，不可回退）。</span>
+              <span className="text-xs text-muted-foreground">已归档（不可恢复）。</span>
             )}
           </div>
         </form>
@@ -187,7 +188,7 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
       <ConfirmDialog
         open={confirmOpen}
         title="归档 Program？"
-        description="归档后 Program 进入终态（不可恢复）；已归档的 Program 不能用于新建 Offer，关联 Offer 的原有数据仍保留。"
+        description="归档后 Program 不可恢复；已归档的 Program 不能用于新建 Offer，关联 Offer 的原有数据仍保留。"
         confirmLabel="归档"
         pending={archiving}
         error={archiveError}

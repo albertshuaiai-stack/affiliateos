@@ -36,6 +36,7 @@ import { StatusBadge } from '@/features/affiliate/StatusBadge';
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 
 function AccountEditForm({
   workspaceId,
@@ -135,7 +136,7 @@ function AccountEditForm({
             <Select id="edit-account-status" {...register('status')}>
               {options.map((option) => (
                 <option key={option} value={option}>
-                  {option}
+                  {statusLabel(option)}
                 </option>
               ))}
             </Select>

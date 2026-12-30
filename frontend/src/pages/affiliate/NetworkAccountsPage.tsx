@@ -42,6 +42,7 @@ import { StatusBadge } from '@/features/affiliate/StatusBadge';
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 import { readPageParams, useUrlQuery } from '@/lib/url-state';
 
 interface CreateAccountFormProps {
@@ -254,7 +255,7 @@ export function NetworkAccountsPage() {
             <option value="">全部</option>
             {ACCOUNT_STATUSES.map((option) => (
               <option key={option} value={option}>
-                {option}
+                {statusLabel(option)}
               </option>
             ))}
           </Select>

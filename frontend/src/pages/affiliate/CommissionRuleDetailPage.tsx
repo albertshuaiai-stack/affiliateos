@@ -181,14 +181,14 @@ export function CommissionRuleDetailPage() {
         </Card>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {active ? '只读：你没有修改权限，不能编辑该规则。' : '已归档（终态，不可编辑/恢复）。'}
+          {active ? '只读：你没有修改权限，不能编辑该规则。' : '已归档（不可编辑、不可恢复）。'}
         </p>
       )}
 
       <ConfirmDialog
         open={confirmOpen}
         title="归档佣金规则？"
-        description="归档后该规则进入终态（不可恢复），不再参与后续计算；历史数据仍保留。"
+        description="归档后该规则不可恢复，不再参与后续计算；历史数据仍保留。"
         confirmLabel="归档"
         pending={archiving}
         error={archiveError}

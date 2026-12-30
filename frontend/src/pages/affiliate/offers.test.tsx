@@ -77,9 +77,7 @@ describe('F2 · Offers', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: '归档 Offer' })).toBeNull();
     });
-    expect(
-      screen.getByText('已归档（终态，不可回退；不能用于新建 Campaign）。'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('已归档（不可恢复；不能用于新建 Campaign）。')).toBeInTheDocument();
   });
 
   it('MEMBER：只读（无保存/归档按钮）', async () => {

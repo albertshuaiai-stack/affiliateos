@@ -281,7 +281,7 @@ export function CommissionRulesPage() {
       <ConfirmDialog
         open={archiveTarget !== null}
         title="归档佣金规则？"
-        description="归档后该规则进入终态（不可恢复），不再参与后续计算；历史数据仍保留。"
+        description="归档后该规则不可恢复，不再参与后续计算；历史数据仍保留。"
         confirmLabel="归档"
         pending={archiving}
         error={archiveError}

@@ -193,6 +193,8 @@ export function CampaignCreateForm({
                 id="cc-language"
                 maxLength={10}
                 placeholder="en / zh-CN"
+                aria-invalid={errors.language ? true : undefined}
+                aria-describedby={errors.language ? 'cc-language-error' : undefined}
                 {...register('language')}
               />
               <FieldError id="cc-language-error" message={errors.language?.message} />
@@ -215,6 +217,8 @@ export function CampaignCreateForm({
                 id="cc-currency"
                 maxLength={3}
                 placeholder="三位币种代码，如 USD"
+                aria-invalid={errors.budgetCurrency ? true : undefined}
+                aria-describedby={errors.budgetCurrency ? 'cc-currency-error' : undefined}
                 {...register('budgetCurrency')}
               />
               <FieldError id="cc-currency-error" message={errors.budgetCurrency?.message} />
@@ -291,6 +295,8 @@ export function CampaignCreateForm({
                 id="cc-adgroup-name"
                 maxLength={160}
                 placeholder="默认 Main"
+                aria-invalid={errors.adGroupName ? true : undefined}
+                aria-describedby={errors.adGroupName ? 'cc-adgroup-name-error' : undefined}
                 {...register('adGroupName')}
               />
               <FieldError id="cc-adgroup-name-error" message={errors.adGroupName?.message} />

@@ -50,6 +50,7 @@ import {
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime, textOrDash } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 import { useCampaignLayout } from './CampaignLayout';
 
 function placementError(error: unknown, fallback: string): string {
@@ -157,10 +158,10 @@ function PlacementEditRow({ ws, placement, onDone }: PlacementEditRowProps) {
               value={statusDraft}
               onChange={(event) => setStatusDraft(event.target.value)}
             >
-              <option value={placement.status}>{placement.status}（当前）</option>
+              <option value={placement.status}>{statusLabel(placement.status)}（当前）</option>
               {options.map((option) => (
                 <option key={option} value={option}>
-                  {option}
+                  {statusLabel(option)}
                 </option>
               ))}
             </Select>
@@ -483,7 +484,7 @@ export function CampaignPlacementsPage() {
       <ConfirmDialog
         open={archiveTarget !== null}
         title="归档 Placement？"
-        description={`${archiveTarget?.name ?? ''}\n归档后不可恢复（终态）；历史 Tracking Link 仍引用该 Placement 记录。`}
+        description={`${archiveTarget?.name ?? ''}\n归档后不可恢复；历史 Tracking Link 仍引用该 Placement 记录。`}
         confirmLabel="归档"
         danger
         pending={archiving}

@@ -129,6 +129,6 @@ describe('F2 · 佣金规则（Offer 详情 Tab）', () => {
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: '归档规则' })).toBeNull();
     });
-    expect(screen.getByText('已归档（终态，不可编辑/恢复）。')).toBeInTheDocument();
+    expect(screen.getByText('已归档（不可编辑、不可恢复）。')).toBeInTheDocument();
   });
 });

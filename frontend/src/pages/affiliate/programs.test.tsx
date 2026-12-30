@@ -75,7 +75,7 @@ describe('F2 · Programs', () => {
       expect(screen.queryByRole('button', { name: '归档 Program' })).toBeNull();
     });
     expect(screen.getByText('已归档。')).toBeInTheDocument();
-    expect(screen.getByText('已归档（终态，不可回退）。')).toBeInTheDocument();
+    expect(screen.getByText('已归档（不可恢复）。')).toBeInTheDocument();
   });
 
   it('MEMBER：只读（无保存/归档按钮）', async () => {

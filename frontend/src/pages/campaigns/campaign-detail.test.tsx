@@ -146,8 +146,8 @@ describe('F3 · Ad Groups Tab', () => {
     // DRAFT 行：只能改名为 ARCHIVED（无 ACTIVE 直接激活）
     const mainRow = screen.getByText('Main').closest('tr') as HTMLElement;
     fireEvent.click(within(mainRow).getByRole('button', { name: '编辑' }));
-    expect(within(mainRow).getByRole('option', { name: 'ARCHIVED' })).toBeInTheDocument();
-    expect(within(mainRow).queryByRole('option', { name: 'ACTIVE' })).toBeNull();
+    expect(within(mainRow).getByRole('option', { name: '已归档' })).toBeInTheDocument();
+    expect(within(mainRow).queryByRole('option', { name: '启用中' })).toBeNull();
     expect(
       within(mainRow).getByText('草稿状态的 Ad Group 只能通过 Launch 成功后启用（不能直接切换）'),
     ).toBeInTheDocument();

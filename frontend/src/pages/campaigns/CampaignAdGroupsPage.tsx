@@ -26,6 +26,7 @@ import { AD_GROUP_TRANSITIONS, statusOptions } from '@/features/campaigns/option
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 import { useCampaignLayout } from './CampaignLayout';
 
 function errorText(error: unknown, fallback: string): string {
@@ -140,10 +141,10 @@ function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProp
                 value={statusDraft}
                 onChange={(event) => setStatusDraft(event.target.value)}
               >
-                <option value={adGroup.status}>{adGroup.status}（当前）</option>
+                <option value={adGroup.status}>{statusLabel(adGroup.status)}（当前）</option>
                 {options.map((option) => (
                   <option key={option} value={option}>
-                    {option}
+                    {statusLabel(option)}
                   </option>
                 ))}
               </Select>

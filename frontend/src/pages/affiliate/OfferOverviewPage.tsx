@@ -25,6 +25,7 @@ import {
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime, textOrDash } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 
 function offerToFormValues(offer: Offer): OfferUpdateValues {
   return {
@@ -137,7 +138,7 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
             <Select id="offer-edit-status" {...register('status')}>
               {options.map((option) => (
                 <option key={option} value={option}>
-                  {option}
+                  {statusLabel(option)}
                 </option>
               ))}
             </Select>
@@ -257,7 +258,7 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
               </Button>
             ) : (
               <span className="text-xs text-muted-foreground">
-                已归档（终态，不可回退；不能用于新建 Campaign）。
+                已归档（不可恢复；不能用于新建 Campaign）。
               </span>
             )}
           </div>
@@ -266,7 +267,7 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
       <ConfirmDialog
         open={confirmOpen}
         title="归档 Offer？"
-        description="归档后 Offer 进入终态（不可恢复）；已归档的 Offer 不能用于新建 Campaign，既有 Campaign/Mapping 的归因数据仍保留。"
+        description="归档后 Offer 不可恢复；已归档的 Offer 不能用于新建 Campaign，既有 Campaign/Mapping 的归因数据仍保留。"
         confirmLabel="归档"
         pending={archiving}
         error={archiveError}
