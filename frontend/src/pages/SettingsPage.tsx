@@ -2,7 +2,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useAuthMe } from '@/features/auth/useAuthMe';
 import { useWorkspaceMe } from '@/features/workspace/workspace-context';
 
-/** 设置（F1 只读占位）：个人资料只读（改密/改资料 API 暂未开放）+ 当前工作区权限上下文（G1）。 */
+/** 设置：个人资料只读（改密/改资料 API 暂未开放）+ 当前工作区权限上下文。 */
 export function SettingsPage() {
   const authMe = useAuthMe();
   const me = useWorkspaceMe();
@@ -36,7 +36,7 @@ export function SettingsPage() {
             <h2 className="text-base font-semibold">当前工作区权限</h2>
           </CardTitle>
           <CardDescription>
-            来自 G1 权限上下文（GET /workspaces/&#123;ws&#125;/me；只是 UI 门控，后端为最终授权者）
+            按你在当前工作区的权限显示（仅影响界面可见性；实际权限以后端校验为准）
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2 text-sm">

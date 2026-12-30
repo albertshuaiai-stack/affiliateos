@@ -30,11 +30,11 @@ import { HomeRedirect } from './HomeRedirect';
 import { RootLayout } from './RootLayout';
 
 /**
- * F1 路由表（设计 §4.2 的 Phase A 子集）：
+ * 路由表（设计 §4.2 的 Phase A 子集）：
  * - 根布局：启动恢复会话（restoreSession）+ 会话结束全局处理；
  * - 匿名：/login、/register、/verify-email；其余重定向 /login?next=；
- * - 已登录：/choose-workspace、/w/:ws/**（G1 权限上下文 + AppShell + 权限门控）；
- * - F2–F5 的业务模块当前为占位页（RequirePermission 门控，无权限 → 403）。
+ * - 已登录：/choose-workspace、/w/:ws/**（权限上下文 + AppShell + 权限门控）；
+ * - 未接入的模块为占位页（RequirePermission 门控，无权限 → 403）。
  */
 export const appRoutes: RouteObject[] = [
   {
@@ -111,7 +111,7 @@ export const appRoutes: RouteObject[] = [
                   <RequirePermission permission="campaigns:read">
                     <ModulePlaceholderPage
                       title="Campaigns"
-                      description="Campaign / 广告组 / Launch Task / Tracking Link / Placement 页面将在 F3 接入（4.4）。"
+                      description="Campaign 管理功能建设中，敬请期待。"
                     />
                   </RequirePermission>
                 ),
@@ -122,7 +122,7 @@ export const appRoutes: RouteObject[] = [
                   <RequirePermission permission="tracking:read">
                     <ModulePlaceholderPage
                       title="Tracking"
-                      description="转化 / 同步与日完整性 / 对账页面将在 F4 接入（4.6.4 查询接口就绪后）。"
+                      description="转化 / 同步状态 / 对账功能建设中，敬请期待。"
                     />
                   </RequirePermission>
                 ),
@@ -133,7 +133,7 @@ export const appRoutes: RouteObject[] = [
                   <RequirePermission permission="commission:read">
                     <ModulePlaceholderPage
                       title="Commission"
-                      description="佣金分录 / 结算 / 调整 / as-of 页面将在 F5 接入（4.7 接口就绪后；R3-02 门禁）。"
+                      description="佣金分录 / 结算 / 调整 / 报表功能建设中，敬请期待。"
                     />
                   </RequirePermission>
                 ),
@@ -144,7 +144,7 @@ export const appRoutes: RouteObject[] = [
                   <RequirePermission permission="analytics:read">
                     <ModulePlaceholderPage
                       title="Analytics"
-                      description="Dashboard / 指标 / 导出页面将在 F5 接入（4.10 接口就绪后；R3-05 门禁）。"
+                      description="数据看板 / 指标 / 导出功能建设中，敬请期待。"
                     />
                   </RequirePermission>
                 ),

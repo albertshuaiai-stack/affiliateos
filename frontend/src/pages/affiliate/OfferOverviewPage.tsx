@@ -8,6 +8,7 @@ import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { MissingResource } from '@/components/feedback/MissingResource';
+import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardGrid, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -42,8 +43,8 @@ function offerToFormValues(offer: Offer): OfferUpdateValues {
 
 function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Offer }) {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -62,7 +63,6 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitting(true);
-    setNotice(null);
     setSubmitError(null);
     try {
       const saved = await updateOffer(workspaceId, offer.id, {
@@ -79,7 +79,7 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
       });
       reset(offerToFormValues(saved));
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
-      setNotice('已保存。');
+      toast.success('已保存。');
     } catch (error) {
       setSubmitError(isApiError(error) ? error.message : '保存失败，请稍后重试');
     } finally {
@@ -95,7 +95,7 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
       reset(offerToFormValues(saved));
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
       setConfirmOpen(false);
-      setNotice('已归档。');
+      toast.success('已归档。');
     } catch (error) {
       setArchiveError(isApiError(error) ? error.message : '归档失败，请稍后重试');
     } finally {
@@ -238,11 +238,6 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
               className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive sm:col-span-2"
             >
               {submitError}
-            </p>
-          ) : null}
-          {notice ? (
-            <p role="status" className="text-sm text-muted-foreground sm:col-span-2">
-              {notice}
             </p>
           ) : null}
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
@@ -392,9 +387,7 @@ export function OfferOverviewPage() {
       {canManage ? (
         <OfferEditCard workspaceId={ws} offer={offer} />
       ) : (
-        <p className="text-sm text-muted-foreground">
-          只读：你没有 affiliate:manage 权限，不能编辑该 Offer。
-        </p>
+        <p className="text-sm text-muted-foreground">只读：你没有修改权限，不能编辑该 Offer。</p>
       )}
     </div>
   );

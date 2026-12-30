@@ -64,9 +64,7 @@ describe('F2 · 平台账号详情 / 凭证', () => {
     signInOwner();
     renderApp(['/w/ws-2/affiliate/accounts/acc-1']);
     expect(await screen.findByRole('heading', { name: 'bonus-main' })).toBeInTheDocument();
-    expect(
-      screen.getByText('只读：你没有 affiliate:manage 权限，不能编辑该账号。'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('只读：你没有修改权限，不能编辑该账号。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
     expect(screen.queryByRole('heading', { name: '凭证（仅 OWNER 可见/可写）' })).toBeNull();
   });

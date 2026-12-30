@@ -4,8 +4,9 @@ AffiliateOS 内部运营控制台（Web Console）前端。技术栈按 ADR-009�
 **React 19 + TypeScript + Vite SPA**，与后端同仓库、独立构建（`npm run build` → `dist/` 静态文件，
 由 Nginx 同源托管 + `/api` 反代），运行时不依赖 Node。
 
-> 当前状态：**F2 Affiliate（4.3）**（F0/F1 基础 + 平台目录、平台账号与凭证、Programs、Offers、佣金规则（含 tiers 表单）的列表/详情/表单；
-> Campaigns/Tracking/Commission/Analytics 仍为占位页，F3–F5 接入）。
+> 当前状态：**F1+F2 已合入 main（`9df388b`）**；F3（Campaign）进行中（本分支后续提交）。
+> F2 范围：平台目录、平台账号与凭证、Programs、Offers、佣金规则（含 tiers 表单）；剩余占位模块（Tracking/Commission/Analytics）见 F4/F5。
+> P1 反馈组件与文案规范：见「P1 修复」段（语义色 token、统一 StatusBadge、EmptyState/Toast/ErrorState、内部语言清理）。
 > 设计见 `docs/design/2026-12-30_16_前端_WebConsole_设计_v1.md`（v1.1，文档在工作区 `docs/`，不在本仓库）。
 
 ## 环境要求
@@ -168,10 +169,27 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
 - **权限**：读 `affiliate:read`；写 `affiliate:manage`；凭证 `affiliate:credentials_manage`（仅 OWNER）——全部来自 G1 `permissions[]`
   （`useCan`）；**不维护角色→权限映射**。非 manage 不渲染写按钮/表单并给出只读说明。
 
+## P1 修复（T-2026-12-30-11：小舍走查 P1 三条）
+
+- **语义色 token（P1-1）**：`index.css` `@theme inline` 补 `--color-success/warning/info`（含 `-soft` / `-foreground`）与 `:root` 值；
+  全站 `bg-success/10`、`border-warning/40` 等 18 处 class 生效；`badge.tsx` 改用 token（无硬编码 hex）。
+- **内部语言清理（P1-2）**：界面不再出现规格编号（F1/G1/4.4/G10）、权限码、原始错误码、状态英文原值；
+  权限只读提示统一为「只读：你没有修改权限…」，错误码/技术字段只进 `title` / ErrorState 折叠「技术详情」；
+  **统一 `StatusBadge`**（`src/components/StatusBadge.tsx` + `src/lib/statusLabels.ts`）：徽标正文只显示中文（原值放 `title`），
+  F2/F3 复用同一实现（`features/*/StatusBadge.tsx` 改为 re-export）。角色名（OWNER 等）与业务字段名保留。
+- **共享反馈组件（P1-3）**：
+  - `components/feedback/EmptyState.tsx`：图标 + 一句话 + 主操作（CTA 由调用方按 `useCan` 传入，MEMBER 不渲染）；F2/F3 列表与映射/流量源空态已接入。
+  - `components/feedback/Toast.tsx`：`ToastProvider`（`AppProviders` 顶层）+ `useToast()`（success/error，6s 自动消失、相同消息去重）；
+    写操作成功/归档等反馈统一走 toast（F2 详情页/规则表单 + F3 各页；表单字段错误、对话框内错误仍内联）。
+  - `components/feedback/ErrorState.tsx`：新增 `code`（折叠到「技术详情」，主文案不暴露内部码）。
+- **E2E（affiliate 流程，P2-1）**：新增 `e2e/affiliate.spec.ts`（Playwright `page.route` mock；登录 → 平台目录 → 平台账号创建 →
+  详情写凭证（写-only：保存后清空、不回显、已配置）→ 刷新后仍已配置（refresh 恢复）→ 删除凭证确认 → 未配置）。E2E 共 7 条。
+- 说明：F2/F3 的 `FieldError` 尚未统一挂 `aria-describedby`、弹窗焦点陷阱与 SecretRevealDialog 基础组件为 F3 走查后续项（见下）。
+
 ## 未落地（F2 之后 / 待接口）
 
 - 邀请接受（`/invite/:token`）、成员/邀请/角色管理页（4.1/4.2 已落 API；随 F1 后续或下一批）；
-- **G1 真实后端接入**：小合 `GET /workspaces/{ws}/me` 合并后联调（当前按契约适配器 + MSW fixture 验证）；
+- **G1 真实后端联调**：`GET /workspaces/{ws}/me` 已合入 main（`eedc54e` / `9df388b`）；真实后端 4.3 契约冒烟见 `dev-fe/logs`（主队列脚本）；
   角色/成员变更后 G1 失效重取（收到 403 时已可手动重试；自动失效重取待成员页）；
 - 改密/改资料/忘记密码 API 缺（G8）→ 页面只读 + “暂未开放”；
 - Refresh 状态机的多标签/复制标签真实浏览器并发 E2E（F6）；目前单测覆盖单飞/轮换/失败/登出/跨标签 storage 事件；
@@ -179,7 +197,7 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
 - 4.3 细化项（F2 骨架之外）：凭证表单未按 network 的 adapter schema 区分字段（当前为通用 key/value，值按字符串提交；后端允许 string/number/boolean）；
   列表排序仅默认（createdAt desc）；无「凭证最近更新时间」单独展示（仅接口返回的 credentialStatus）；审计反馈仅 toast/成功态（无审计列表 API）。
   4.3 的 Offer/Program 更新为“可空字段部分更新”（空串提交后由后端归一为 null），不支持清空 externalProgramId（后端 UpdateProgramRequest 无该字段）。
-  E2E 未新增 4.3 流程（F2 用 Vitest + MSW 契约测试覆盖；浏览器 E2E 仍为 F1 的 6 条）。
+  E2E 已补 1 条 4.3 流程（`e2e/affiliate.spec.ts`，page.route mock；E2E 共 7 条）；G1 真实联调与 F3 后续见日志。
 
 ## 安全约定（必须遵守）
 

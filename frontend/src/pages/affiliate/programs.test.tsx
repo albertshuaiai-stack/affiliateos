@@ -81,9 +81,7 @@ describe('F2 · Programs', () => {
     signInOwner();
     renderApp(['/w/ws-2/affiliate/programs/prog-1']);
     expect(await screen.findByRole('heading', { name: 'BonusArrive US' })).toBeInTheDocument();
-    expect(
-      screen.getByText('只读：你没有 affiliate:manage 权限，不能编辑该 Program。'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('只读：你没有修改权限，不能编辑该 Program。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
     expect(screen.queryByRole('button', { name: '归档 Program' })).toBeNull();
   });

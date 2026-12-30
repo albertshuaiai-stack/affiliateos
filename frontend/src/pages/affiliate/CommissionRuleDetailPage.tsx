@@ -6,6 +6,7 @@ import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { MissingResource } from '@/components/feedback/MissingResource';
+import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardGrid, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -22,6 +23,7 @@ export function CommissionRuleDetailPage() {
   const { ws = '', ruleId = '' } = useParams<{ ws: string; ruleId: string }>();
   const canManage = useCan('affiliate:manage');
   const queryClient = useQueryClient();
+  const toast = useToast();
   const query = useQuery({
     queryKey: queryKeys.affiliate.commissionRule(ws, ruleId),
     queryFn: () => getCommissionRule(ws, ruleId),
@@ -29,7 +31,6 @@ export function CommissionRuleDetailPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   if (query.isPending) return <LoadingState label="正在加载佣金规则…" />;
   if (query.isError) {
@@ -64,7 +65,7 @@ export function CommissionRuleDetailPage() {
       await archiveCommissionRule(ws, ruleId);
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(ws) });
       setConfirmOpen(false);
-      setNotice('已归档（终态，不可恢复）。');
+      toast.success('已归档（终态，不可恢复）。');
     } catch (error) {
       setArchiveError(isApiError(error) ? error.message : '归档失败，请稍后重试');
     } finally {
@@ -180,17 +181,9 @@ export function CommissionRuleDetailPage() {
         </Card>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {active
-            ? '只读：你没有 affiliate:manage 权限，不能编辑该规则。'
-            : '已归档（终态，不可编辑/恢复）。'}
+          {active ? '只读：你没有修改权限，不能编辑该规则。' : '已归档（终态，不可编辑/恢复）。'}
         </p>
       )}
-
-      {notice ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {notice}
-        </p>
-      ) : null}
 
       <ConfirmDialog
         open={confirmOpen}

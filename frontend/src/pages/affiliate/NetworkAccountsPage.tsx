@@ -10,6 +10,7 @@ import {
   type AffiliateNetwork,
 } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
+import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { Pagination } from '@/components/Pagination';
@@ -298,18 +299,33 @@ export function NetworkAccountsPage() {
               <TableBody>
                 {listQuery.data.items.length === 0 ? (
                   <TableEmpty colSpan={columnCount}>
-                    <div className="space-y-2">
-                      <p>{hasFilter ? '没有符合条件的结果。' : '还没有平台账号。'}</p>
-                      {hasFilter ? (
-                        <Button
-                          variant="link"
-                          size="sm"
-                          onClick={() => setQuery({ networkId: null, status: null, page: null })}
-                        >
-                          清除筛选
-                        </Button>
-                      ) : null}
-                    </div>
+                    {hasFilter ? (
+                      <EmptyState
+                        title="没有符合条件的结果"
+                        description="可以调整或清除筛选条件。"
+                        action={
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setQuery({ networkId: null, status: null, page: null })}
+                          >
+                            清除筛选
+                          </Button>
+                        }
+                      />
+                    ) : (
+                      <EmptyState
+                        title="还没有平台账号"
+                        description="先建一个联盟平台账号并写入凭证（凭证只有所有者可写）。"
+                        action={
+                          canManage ? (
+                            <Button size="sm" onClick={() => setShowCreate(true)}>
+                              新建账号
+                            </Button>
+                          ) : undefined
+                        }
+                      />
+                    )}
                   </TableEmpty>
                 ) : (
                   listQuery.data.items.map((account) => (

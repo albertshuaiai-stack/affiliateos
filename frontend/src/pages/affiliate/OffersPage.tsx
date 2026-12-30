@@ -5,6 +5,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createOffer, listOffers, listPrograms, type Program } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
+import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { Pagination } from '@/components/Pagination';
@@ -412,25 +413,40 @@ export function OffersPage() {
               <TableBody>
                 {listQuery.data.items.length === 0 ? (
                   <TableEmpty colSpan={8}>
-                    <div className="space-y-2">
-                      <p>{hasFilter ? '没有符合条件的结果。' : '还没有 Offer。'}</p>
-                      {hasFilter ? (
-                        <Button
-                          variant="link"
-                          size="sm"
-                          onClick={() =>
-                            setQuery({
-                              programId: null,
-                              status: null,
-                              includeArchived: null,
-                              page: null,
-                            })
-                          }
-                        >
-                          清除筛选
-                        </Button>
-                      ) : null}
-                    </div>
+                    {hasFilter ? (
+                      <EmptyState
+                        title="没有符合条件的结果"
+                        description="可以调整或清除筛选条件。"
+                        action={
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setQuery({
+                                programId: null,
+                                status: null,
+                                includeArchived: null,
+                                page: null,
+                              })
+                            }
+                          >
+                            清除筛选
+                          </Button>
+                        }
+                      />
+                    ) : (
+                      <EmptyState
+                        title="还没有 Offer"
+                        description="Offer 需要先有 Program；创建后填写落地页与跟踪链接，并可设置佣金规则。"
+                        action={
+                          canManage ? (
+                            <Button size="sm" onClick={() => setShowCreate(true)}>
+                              新建 Offer
+                            </Button>
+                          ) : undefined
+                        }
+                      />
+                    )}
                   </TableEmpty>
                 ) : (
                   listQuery.data.items.map((offer) => (

@@ -85,9 +85,7 @@ describe('F2 · Offers', () => {
     signInOwner();
     renderApp(['/w/ws-2/affiliate/offers/offer-1']);
     expect(await screen.findByRole('heading', { name: 'US Cashback' })).toBeInTheDocument();
-    expect(
-      screen.getByText('只读：你没有 affiliate:manage 权限，不能编辑该 Offer。'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('只读：你没有修改权限，不能编辑该 Offer。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
     expect(screen.queryByRole('button', { name: '归档 Offer' })).toBeNull();
   });
