@@ -22,6 +22,10 @@ const OWNER_PERMISSIONS = [
   'campaigns:manage',
   'tracking:read',
   'tracking:manage',
+  'commission:read',
+  'analytics:read',
+  'analytics:export',
+  'analytics:manage',
 ];
 
 const NOW = '2026-12-30T08:00:00Z';
@@ -240,6 +244,16 @@ async function mockApi(page: Page): Promise<void> {
           })
         : problem(401, 'UNAUTHENTICATED');
     }
+    if (method === 'GET' && path === '/api/v1/workspaces/ws-2/me') {
+      return authed
+        ? json({
+            workspaceId: 'ws-2',
+            membershipStatus: 'ACTIVE',
+            roleCodes: ['MEMBER'],
+            permissions: ['workspace:read', 'affiliate:read', 'campaigns:read'],
+          })
+        : problem(401, 'UNAUTHENTICATED');
+    }
     if (!authed) return problem(401, 'UNAUTHENTICATED');
 
     if (method === 'GET' && path === '/api/v1/workspaces/ws-1/affiliate-networks') {
@@ -289,6 +303,151 @@ async function mockApi(page: Page): Promise<void> {
     }
     if (method === 'GET' && sub === 'members') return json(pageOf([MEMBER]));
     if (method === 'GET' && sub === 'audit-logs') return json(pageOf([AUDIT]));
+
+    // ===== F5（4.10.4 / 4.10.6）扫描用夹具 =====
+    const REPORT_META = {
+      dateFrom: '2026-12-01',
+      dateTo: '2026-12-30',
+      currency: 'USD',
+      generatedAt: NOW,
+      freshness: { lastRefreshRunId: 'run-2', lastSuccessAt: NOW, maxMetricDate: '2026-12-29' },
+      formulaVersion: 'v2',
+      timezoneNote: '指标日按账户时区；数据状态按 UTC 与最近 92 天判定',
+      dataState: 'PROVISIONAL',
+      flags: ['FX_MISSING'],
+      disclosure:
+        '本报表为可归因贡献毛利（估算）/贡献利润，不是净利润；未含其他成本（内容、工具/软件、人工、退款/税、其他渠道投放等）。',
+    };
+    const TOTALS = {
+      impressions: 120000,
+      clicks: 2400,
+      cost: '160.000000',
+      conversions: { approved: 9, pending: 2, rejected: 1, reversed: 0 },
+      commission: {
+        approved: '335.840000',
+        pending: '19.200000',
+        rejected: '4.800000',
+        reversed: '0.000000',
+      },
+      unmatched: { conversions: 2, commission: '6.000000' },
+    };
+    const KPIS = {
+      ctr: '0.020000',
+      cvr: '0.003750',
+      cpa: '17.777778',
+      epc: null,
+      roas: null,
+      roi: null,
+      contributionMargin: null,
+    };
+    if (method === 'GET' && sub === 'analytics/data-freshness') {
+      const fresh = {
+        lastSuccessAt: NOW,
+        maxMetricDate: '2026-12-29',
+        lagSeconds: 1800,
+        stale: false,
+      };
+      const stale = {
+        lastSuccessAt: NOW,
+        maxMetricDate: '2026-12-29',
+        lagSeconds: 900,
+        stale: true,
+      };
+      return json({
+        cost: fresh,
+        conversion: stale,
+        revenue: stale,
+        lastRefreshRunId: 'run-2',
+        overallStale: true,
+      });
+    }
+    if (method === 'GET' && sub === 'analytics/refresh-runs') {
+      return json(
+        pageOf([
+          {
+            refreshRunId: 'run-2',
+            workspaceId: 'ws-1',
+            triggerType: 'MANUAL',
+            sourceScope: 'ALL',
+            windowFrom: '2026-12-20',
+            windowTo: '2026-12-29',
+            status: 'PARTIAL',
+            formulaVersion: 'v2',
+            daysTotal: 10,
+            daysSucceeded: 9,
+            daysFailed: 1,
+            rowsWritten: 1234,
+            errorSummary: '1 day failed: 2026-12-24',
+            startedAt: NOW,
+            finishedAt: NOW,
+            createdAt: NOW,
+          },
+        ]),
+      );
+    }
+    if (method === 'GET' && sub === 'analytics/settings') {
+      return json({
+        workspaceId: 'ws-1',
+        displayTimezone: 'Asia/Shanghai',
+        weekStart: 1,
+        updatedBy: 'user-1',
+        updatedAt: NOW,
+      });
+    }
+    if (method === 'GET' && sub === 'analytics/overview') {
+      if (url.searchParams.get('dateFrom') === '1999-01-01') {
+        return problem(500, 'INTERNAL_SERVER_ERROR');
+      }
+      return json({
+        meta: REPORT_META,
+        totals: TOTALS,
+        kpis: KPIS,
+        byCurrency: [{ currency: 'USD', totals: TOTALS, kpis: KPIS }],
+      });
+    }
+    if (method === 'GET' && sub === 'analytics/performance') {
+      return json({
+        meta: REPORT_META,
+        rows: [
+          {
+            key: { id: 'camp-1', label: 'US Cashback DRAFT', type: 'campaign' },
+            currency: 'USD',
+            measures: TOTALS,
+            kpis: KPIS,
+          },
+        ],
+        page: 0,
+        size: 20,
+        totalElements: 1,
+        totalPages: 1,
+      });
+    }
+    if (method === 'GET' && sub === 'analytics/exports') {
+      const status = url.searchParams.get('status') ?? '';
+      if (status === 'FAILED') {
+        return json({ content: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
+      }
+      return json(
+        pageOf([
+          {
+            exportId: 'exp-1',
+            reportType: 'OVERVIEW_TREND',
+            params: { dateFrom: '2026-12-01', dateTo: '2026-12-30' },
+            status: 'SUCCEEDED',
+            rowCount: 120,
+            fileSizeBytes: 20480,
+            errorCode: null,
+            errorMessage: null,
+            createdAt: NOW,
+            startedAt: NOW,
+            finishedAt: NOW,
+            expiresAt: '2027-01-06T10:00:05Z',
+            downloadedCount: 0,
+            requestedBy: 'user-1',
+          },
+        ]),
+      );
+    }
     return problem(404, 'NOT_FOUND');
   });
 }
@@ -360,5 +519,53 @@ test.describe('无障碍扫描（axe，WCAG A/AA）', () => {
     await expect(page.getByRole('heading', { name: '集成与流量源' })).toBeVisible();
     await expect(page.getByText('Google Ads Main')).toBeVisible();
     await expectNoViolations(page, '/w/ws-1/settings/integrations');
+
+    // ===== F5（4.10.4/4.10.6）页面 + 门禁/占位/403/404/空态/错误态（小稽 P2） =====
+    await page.goto('/w/ws-1/analytics/overview');
+    await expect(page.getByRole('heading', { name: '核心指标' })).toBeVisible();
+    await expect(page.getByText('数据状态').first()).toBeVisible();
+    await expectNoViolations(page, '/w/ws-1/analytics/overview');
+
+    await page.goto('/w/ws-1/analytics/performance');
+    await expect(page.getByText('US Cashback DRAFT')).toBeVisible();
+    await expectNoViolations(page, '/w/ws-1/analytics/performance');
+
+    await page.goto('/w/ws-1/analytics/exports');
+    await expect(page.getByRole('heading', { name: '创建导出' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '导出任务' })).toBeVisible();
+    await expect(page.getByRole('table').getByText('已完成')).toBeVisible();
+    await expectNoViolations(page, '/w/ws-1/analytics/exports（列表）');
+
+    await page.goto('/w/ws-1/analytics/exports?status=FAILED');
+    await expect(page.getByText('暂无导出任务')).toBeVisible();
+    await expectNoViolations(page, '/w/ws-1/analytics/exports?status=FAILED（空态）');
+
+    await page.goto('/w/ws-1/analytics/overview?dateFrom=1999-01-01');
+    await expect(page.getByRole('alert').first()).toBeVisible();
+    await expectNoViolations(page, '/w/ws-1/analytics/overview?dateFrom=1999-01-01（错误态）');
+
+    await page.goto('/w/ws-1/analytics/revenue');
+    await expect(page.getByText('收入报表暂未开放', { exact: true })).toBeVisible();
+    await expectNoViolations(page, '/w/ws-1/analytics/revenue（门禁）');
+
+    await page.goto('/w/ws-1/analytics/anomalies');
+    await expect(page.getByRole('heading', { name: '异常' })).toBeVisible();
+    await expectNoViolations(page, '/w/ws-1/analytics/anomalies（占位）');
+
+    await page.goto('/w/ws-1/commission/as-of');
+    await expect(page.getByText('截至报表（as-of）暂未开放', { exact: true })).toBeVisible();
+    await expectNoViolations(page, '/w/ws-1/commission/as-of（门禁）');
+
+    await page.goto('/w/ws-1/commission/transactions');
+    await expect(page.getByRole('heading', { name: '佣金分录' })).toBeVisible();
+    await expectNoViolations(page, '/w/ws-1/commission/transactions（占位）');
+
+    await page.goto('/w/ws-2/analytics/overview');
+    await expect(page.getByRole('heading', { name: '无权限访问' })).toBeVisible();
+    await expectNoViolations(page, '/w/ws-2/analytics/overview（403）');
+
+    await page.goto('/w/ws-1/no-such-page');
+    await expect(page.getByRole('heading', { name: '页面不存在' })).toBeVisible();
+    await expectNoViolations(page, '/w/ws-1/no-such-page（404）');
   });
 });

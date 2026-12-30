@@ -51,11 +51,31 @@ interface Settings {
   updatedAt: string | null;
 }
 
+interface ExportJob {
+  exportId: string;
+  reportType: string | null;
+  params: Record<string, unknown> | null;
+  status: string | null;
+  rowCount: number | null;
+  fileSizeBytes: number | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  expiresAt: string | null;
+  downloadedCount: number;
+  requestedBy: string | null;
+}
+
 interface Store {
   freshness: Freshness;
   runs: RefreshRun[];
   settings: Settings;
   nextRun: number;
+  exports: ExportJob[];
+  exportKeys: Record<string, string>;
+  nextExport: number;
 }
 
 function initialStore(): Store {
@@ -128,6 +148,74 @@ function initialStore(): Store {
       updatedAt: '2026-12-30T08:00:00Z',
     },
     nextRun: 3,
+    exports: [
+      {
+        exportId: 'exp-1',
+        reportType: 'OVERVIEW_TREND',
+        params: { dateFrom: '2026-12-01', dateTo: '2026-12-30' },
+        status: 'SUCCEEDED',
+        rowCount: 120,
+        fileSizeBytes: 20480,
+        errorCode: null,
+        errorMessage: null,
+        createdAt: '2026-12-30T10:00:00Z',
+        startedAt: '2026-12-30T10:00:01Z',
+        finishedAt: '2026-12-30T10:00:05Z',
+        expiresAt: '2027-01-06T10:00:05Z',
+        downloadedCount: 0,
+        requestedBy: 'user-1',
+      },
+      {
+        exportId: 'exp-2',
+        reportType: 'CAMPAIGN_PERFORMANCE',
+        params: { dateFrom: '2026-12-20', dateTo: '2026-12-29', currency: 'USD' },
+        status: 'RUNNING',
+        rowCount: null,
+        fileSizeBytes: null,
+        errorCode: null,
+        errorMessage: null,
+        createdAt: '2026-12-30T11:00:00Z',
+        startedAt: '2026-12-30T11:00:01Z',
+        finishedAt: null,
+        expiresAt: null,
+        downloadedCount: 0,
+        requestedBy: 'user-1',
+      },
+      {
+        exportId: 'exp-3',
+        reportType: 'OVERVIEW_TREND',
+        params: { dateFrom: '2026-11-01', dateTo: '2026-11-30' },
+        status: 'FAILED',
+        rowCount: null,
+        fileSizeBytes: null,
+        errorCode: 'ROW_LIMIT_EXCEEDED',
+        errorMessage: 'Export row limit exceeded.',
+        createdAt: '2026-12-30T09:00:00Z',
+        startedAt: '2026-12-30T09:00:01Z',
+        finishedAt: '2026-12-30T09:00:09Z',
+        expiresAt: null,
+        downloadedCount: 0,
+        requestedBy: 'user-1',
+      },
+      {
+        exportId: 'exp-4',
+        reportType: 'OVERVIEW_TREND',
+        params: { dateFrom: '2026-10-01', dateTo: '2026-10-31' },
+        status: 'EXPIRED',
+        rowCount: 90,
+        fileSizeBytes: 10000,
+        errorCode: null,
+        errorMessage: null,
+        createdAt: '2026-12-20T09:00:00Z',
+        startedAt: '2026-12-20T09:00:01Z',
+        finishedAt: '2026-12-20T09:00:03Z',
+        expiresAt: '2026-12-27T09:00:03Z',
+        downloadedCount: 0,
+        requestedBy: 'user-1',
+      },
+    ],
+    exportKeys: {},
+    nextExport: 5,
   };
 }
 
@@ -548,5 +636,133 @@ export const analyticsHandlers = [
       totalElements: sorted.length,
       totalPages: Math.ceil(sorted.length / size),
     });
+  }),
+
+  // ===== 4.10.6 导出（POST 202 / 列表 / 单查 / 下载） =====
+  http.post(`${API_BASE}/workspaces/:ws/analytics/exports`, async ({ request }) => {
+    const idem = request.headers.get('idempotency-key') ?? '';
+    const body = (await request.json().catch(() => ({}))) as {
+      reportType?: string;
+      params?: { dateFrom?: string; dateTo?: string; currency?: unknown; [key: string]: unknown };
+    };
+    const bad = () =>
+      HttpResponse.json(
+        { status: 400, title: 'Bad Request', code: 'INVALID_ANALYTICS_REQUEST' },
+        { status: 400 },
+      );
+    if (idem.length > 128) return bad();
+    const reportType = body.reportType ?? '';
+    if (!['OVERVIEW_TREND', 'CAMPAIGN_PERFORMANCE'].includes(reportType)) return bad();
+    const params = body.params ?? {};
+    if (typeof params.dateFrom !== 'string' || typeof params.dateTo !== 'string') return bad();
+    if (
+      !/^\d{4}-\d{2}-\d{2}$/.test(params.dateFrom) ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(params.dateTo)
+    ) {
+      return bad();
+    }
+    if (params.dateFrom > params.dateTo) return bad();
+    const rangeDays =
+      Math.round(
+        (Date.parse(`${params.dateTo}T00:00:00Z`) - Date.parse(`${params.dateFrom}T00:00:00Z`)) /
+          86_400_000,
+      ) + 1;
+    if (rangeDays > 366) return bad();
+    if (Object.keys(params).some((key) => !['dateFrom', 'dateTo', 'currency'].includes(key))) {
+      return bad();
+    }
+    if (params.currency !== undefined && !/^[A-Z]{3}$/.test(String(params.currency))) return bad();
+    // 幂等：同 Idempotency-Key 返回已有 job（202）
+    if (idem && store.exportKeys[idem]) {
+      const existing = store.exports.find((job) => job.exportId === store.exportKeys[idem]);
+      if (existing) {
+        return HttpResponse.json(
+          { exportId: existing.exportId, status: existing.status },
+          { status: 202 },
+        );
+      }
+    }
+    const exportId = `exp-${store.nextExport}`;
+    store.nextExport += 1;
+    const job: ExportJob = {
+      exportId,
+      reportType,
+      params: { ...params },
+      status: 'QUEUED',
+      rowCount: null,
+      fileSizeBytes: null,
+      errorCode: null,
+      errorMessage: null,
+      createdAt: NOW,
+      startedAt: null,
+      finishedAt: null,
+      expiresAt: null,
+      downloadedCount: 0,
+      requestedBy: 'user-1',
+    };
+    store.exports = [job, ...store.exports];
+    if (idem) store.exportKeys[idem] = exportId;
+    return HttpResponse.json({ exportId, status: 'QUEUED' }, { status: 202 });
+  }),
+
+  http.get(`${API_BASE}/workspaces/:ws/analytics/exports`, ({ request }) => {
+    const url = new URL(request.url);
+    const status = url.searchParams.get('status') ?? '';
+    const page = Math.max(0, Number(url.searchParams.get('page') ?? '0'));
+    const size = Math.max(1, Number(url.searchParams.get('size') ?? '20'));
+    const filtered = status ? store.exports.filter((job) => job.status === status) : store.exports;
+    const content = filtered.slice(page * size, page * size + size);
+    return HttpResponse.json({
+      content,
+      page,
+      size,
+      totalElements: filtered.length,
+      totalPages: Math.ceil(filtered.length / size),
+    });
+  }),
+
+  http.get(`${API_BASE}/workspaces/:ws/analytics/exports/:exportId/download`, ({ params }) => {
+    const job = store.exports.find((item) => item.exportId === params.exportId);
+    const problem = (code: string, status = 409) =>
+      HttpResponse.json({ status, title: 'Conflict', code }, { status });
+    if (!job) return problem('ANALYTICS_EXPORT_NOT_FOUND', 404);
+    if (job.status === 'QUEUED' || job.status === 'RUNNING') {
+      return problem('ANALYTICS_EXPORT_NOT_READY');
+    }
+    if (job.status === 'FAILED') return problem('ANALYTICS_EXPORT_FAILED');
+    if (job.status === 'EXPIRED') return problem('ANALYTICS_EXPORT_EXPIRED');
+    job.downloadedCount += 1;
+    const csv =
+      '\uFEFF# 本报表为可归因贡献毛利（估算）/贡献利润，不是净利润；未含其他成本。\n' +
+      '# reportType=OVERVIEW_TREND; dateFrom=2026-12-01; dateTo=2026-12-30; formulaVersion=v2\n' +
+      'metric_date,impressions,cost,formula_version,data_state,flags\n' +
+      '2026-12-01,1000,10.000000,v2,FINAL,\n';
+    return new HttpResponse(csv, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/csv; charset=utf-8',
+        'Content-Disposition': 'attachment; filename="overview-trend-2026-12-01_2026-12-30.csv"',
+        'Cache-Control': 'no-store',
+      },
+    });
+  }),
+
+  http.get(`${API_BASE}/workspaces/:ws/analytics/exports/:exportId`, ({ params }) => {
+    const job = store.exports.find((item) => item.exportId === params.exportId);
+    if (!job) {
+      return HttpResponse.json(
+        { status: 404, title: 'Not Found', code: 'ANALYTICS_EXPORT_NOT_FOUND' },
+        { status: 404 },
+      );
+    }
+    // 手动「刷新状态」：RUNNING 的 job 在单查后变为 SUCCEEDED（模拟 worker 完成）
+    if (job.status === 'RUNNING') {
+      job.status = 'SUCCEEDED';
+      job.rowCount = 33;
+      job.fileSizeBytes = 4096;
+      job.finishedAt = NOW;
+      job.expiresAt = '2027-01-06T12:00:00Z';
+    }
+    return HttpResponse.json(job);
   }),
 ];
