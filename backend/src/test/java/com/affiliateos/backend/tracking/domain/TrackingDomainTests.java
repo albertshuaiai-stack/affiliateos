@@ -77,6 +77,20 @@ class TrackingDomainTests {
         assertEquals(MatchStatus.MATCHED, conversion.getMatchStatus());
         assertEquals(2, conversion.getAttributionVersion());
         assertEquals(LocalDate.of(2026, 12, 29), conversion.getCampaignLocalDate());
+
+        // google_ads_* aliases are only mirrored for GOOGLE_ADS (not for other traffic sources)
+        Conversion meta = Conversion.create(WS, ACCOUNT, "M-1", null, ConversionStatus.PENDING,
+                null, null, null, null, NOW, null, null, false, null, NOW);
+        meta.applyAttribution("META", "acct-meta", "cmp-1", "adg-1", "ad-1", "click-1",
+                UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), MatchStatus.MATCHED,
+                AttributionLevel.AD, 2, "v1", LocalDate.of(2026, 12, 30), NOW);
+        assertEquals("META", meta.getTrafficSource());
+        assertEquals("acct-meta", meta.getExternalAccountId());
+        assertEquals("click-1", meta.getExternalClickId());
+        assertNull(meta.getGoogleAdsCustomerId());
+        assertNull(meta.getGoogleAdsCampaignId());
+        assertNull(meta.getGoogleAdsAdgroupId());
+        assertNull(meta.getGclid());
     }
 
     @Test
@@ -113,6 +127,8 @@ class TrackingDomainTests {
         assertEquals(2, webhook.getTokenVersion());
         webhook.revoke(NOW.plusSeconds(20));
         assertEquals(WebhookTokenStatus.REVOKED, webhook.getStatus());
+        // revocation keeps the hash (audit trail; status is the gate)
+        assertEquals(h2, webhook.getTokenHash());
         assertThrows(IllegalStateException.class, () -> webhook.rotateToken(h1, NOW.plusSeconds(30)));
         webhook.revoke(NOW.plusSeconds(40));
         assertEquals(WebhookTokenStatus.REVOKED, webhook.getStatus());
@@ -153,6 +169,11 @@ class TrackingDomainTests {
         state.recompute(2, 1, List.of(Map.of("campaignId", "111")), cutoff, cutoff.plusSeconds(120));
         assertEquals(CompletenessState.PARTIAL, state.getState());
         state.recompute(0, 0, List.of(), cutoff, cutoff.plusSeconds(180));
+        assertEquals(CompletenessState.UNKNOWN, state.getState());
+        assertNull(state.getCoverageRatio());
+        assertNull(state.getMissingKeys());
+        // expected=0 stays UNKNOWN even when rows were received (never PARTIAL)
+        state.recompute(0, 1, List.of(Map.of("campaignId", "111")), cutoff, cutoff.plusSeconds(200));
         assertEquals(CompletenessState.UNKNOWN, state.getState());
         assertNull(state.getCoverageRatio());
         assertNull(state.getMissingKeys());

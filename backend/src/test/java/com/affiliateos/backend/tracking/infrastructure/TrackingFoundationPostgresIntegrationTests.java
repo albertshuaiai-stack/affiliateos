@@ -1,9 +1,20 @@
 package com.affiliateos.backend.tracking.infrastructure;
 
 import com.affiliateos.backend.affiliate.domain.NetworkAccount;
+import com.affiliateos.backend.affiliate.domain.Offer;
+import com.affiliateos.backend.affiliate.domain.Program;
 import com.affiliateos.backend.affiliate.infrastructure.AffiliateNetworkRepository;
 import com.affiliateos.backend.affiliate.infrastructure.NetworkAccountRepository;
+import com.affiliateos.backend.affiliate.infrastructure.OfferRepository;
+import com.affiliateos.backend.affiliate.infrastructure.ProgramRepository;
+import com.affiliateos.backend.campaign.domain.Ad;
+import com.affiliateos.backend.campaign.domain.AdGroup;
+import com.affiliateos.backend.campaign.domain.Campaign;
+import com.affiliateos.backend.campaign.domain.TargetType;
 import com.affiliateos.backend.campaign.domain.TrafficSourceAccount;
+import com.affiliateos.backend.campaign.infrastructure.AdGroupRepository;
+import com.affiliateos.backend.campaign.infrastructure.AdRepository;
+import com.affiliateos.backend.campaign.infrastructure.CampaignRepository;
 import com.affiliateos.backend.campaign.infrastructure.TrafficSourceAccountRepository;
 import com.affiliateos.backend.campaign.infrastructure.TrafficSourceRepository;
 import com.affiliateos.backend.tracking.domain.AttributionLevel;
@@ -133,6 +144,21 @@ class TrackingFoundationPostgresIntegrationTests {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private ProgramRepository programRepository;
+
+    @Autowired
+    private OfferRepository offerRepository;
+
+    @Autowired
+    private CampaignRepository campaignRepository;
+
+    @Autowired
+    private AdGroupRepository adGroupRepository;
+
+    @Autowired
+    private AdRepository adRepository;
+
     private static final Instant NOW = Instant.parse("2026-12-30T02:00:00Z");
 
     @Test
@@ -185,7 +211,8 @@ class TrackingFoundationPostgresIntegrationTests {
         assertTrue(attributionRepository.findByIdAndWorkspaceId(v2.getId(), other.workspace.getId()).isEmpty());
 
         UUID batchId = UUID.randomUUID();
-        batchRepository.saveAndFlush(GoogleAdsMetricBatch.create(fx.workspace.getId(), fx.tsa.getId(), batchId,
+        GoogleAdsMetricBatch batch = batchRepository.saveAndFlush(GoogleAdsMetricBatch.create(
+                fx.workspace.getId(), fx.tsa.getId(), batchId,
                 2, 2, 0, 2, MetricBatchStatus.PROCESSED, MetricBatchKind.PUSH,
                 LocalDate.of(2026, 12, 29), LocalDate.of(2026, 12, 29), null, "b".repeat(64), NOW));
         long hugeClicks = 9_007_199_254_740_993L;
@@ -219,6 +246,28 @@ class TrackingFoundationPostgresIntegrationTests {
         assertEquals(1, earlierAsOf.getVersion());
         assertEquals(LocalDate.of(2026, 12, 1), earlierAsOf.getEffectiveFrom());
         assertNotNull(v1Rate.getId());
+        // effective_from boundary: the first effective day selects v1; the day before selects nothing
+        assertEquals(1, fxRateRepository
+                .findFirstByBaseCurrencyAndQuoteCurrencyAndEffectiveFromLessThanEqualAndFetchedAtLessThanEqualOrderByVersionDesc(
+                        "USD", "CNY", LocalDate.of(2026, 12, 1), NOW).orElseThrow().getVersion());
+        assertTrue(fxRateRepository
+                .findFirstByBaseCurrencyAndQuoteCurrencyAndEffectiveFromLessThanEqualAndFetchedAtLessThanEqualOrderByVersionDesc(
+                        "USD", "CNY", LocalDate.of(2026, 11, 30), NOW).isEmpty());
+        // fetched_at boundary: a rate fetched after as_of is invisible; equality is visible
+        fxRateRepository.saveAndFlush(FxRate.create("EUR", "CNY", new BigDecimal("7.80000000"),
+                LocalDate.of(2026, 12, 10), 1, NOW.minusSeconds(100), FxSource.MANUAL, null, NOW.minusSeconds(100)));
+        fxRateRepository.saveAndFlush(FxRate.create("EUR", "CNY", new BigDecimal("7.90000000"),
+                LocalDate.of(2026, 12, 20), 2, NOW.minusSeconds(50), FxSource.MANUAL, null, NOW.minusSeconds(50)));
+        assertEquals(1, fxRateRepository
+                .findFirstByBaseCurrencyAndQuoteCurrencyAndEffectiveFromLessThanEqualAndFetchedAtLessThanEqualOrderByVersionDesc(
+                        "EUR", "CNY", LocalDate.of(2026, 12, 15), NOW).orElseThrow().getVersion());
+        assertEquals(2, fxRateRepository
+                .findFirstByBaseCurrencyAndQuoteCurrencyAndEffectiveFromLessThanEqualAndFetchedAtLessThanEqualOrderByVersionDesc(
+                        "EUR", "CNY", LocalDate.of(2026, 12, 20), NOW.minusSeconds(50)).orElseThrow().getVersion());
+        // v2 is not yet visible at as_of (fetched later); the earlier v1 row stays selected
+        assertEquals(1, fxRateRepository
+                .findFirstByBaseCurrencyAndQuoteCurrencyAndEffectiveFromLessThanEqualAndFetchedAtLessThanEqualOrderByVersionDesc(
+                        "EUR", "CNY", LocalDate.of(2026, 12, 20), NOW.minusSeconds(60)).orElseThrow().getVersion());
 
         ReconciliationRun run = runRepository.saveAndFlush(ReconciliationRun.start(fx.workspace.getId(),
                 LocalDate.of(2026, 12, 29), LocalDate.of(2026, 12, 29), NOW, ReconciliationTrigger.MANUAL, NOW));
@@ -244,7 +293,8 @@ class TrackingFoundationPostgresIntegrationTests {
 
         DataSyncState sync = syncStateRepository.saveAndFlush(DataSyncState.create(fx.workspace.getId(),
                 "GOOGLE_ADS", fx.tsa.getId(), 1800, 3600, NOW));
-        sync.recordSuccess(batchId, LocalDate.of(2026, 12, 29), NOW.plusSeconds(5));
+        // last_push_batch_id references the batch ROW id (composite FK -> google_ads_metric_batches.id)
+        sync.recordSuccess(batch.getId(), LocalDate.of(2026, 12, 29), NOW.plusSeconds(5));
         sync.changeStatus(SyncStatus.FRESH, NOW.plusSeconds(5));
         syncStateRepository.saveAndFlush(sync);
         assertEquals(SyncStatus.FRESH, syncStateRepository
@@ -395,10 +445,48 @@ class TrackingFoundationPostgresIntegrationTests {
                 "INSERT INTO data_quality_events (workspace_id, traffic_source, traffic_source_account_id, code, severity) "
                         + "VALUES (?, 'GOOGLE_ADS', ?, 'STALE_FEED', 'WARN')", other.workspace.getId(), fx.tsa.getId()));
 
+        // internal_ad_id composite FK (P1-1)
+        Ad adA = adRow(fx);
+        Conversion otherConversion = conversionRepository.saveAndFlush(Conversion.create(
+                other.workspace.getId(), other.account.getId(), "E2", null, ConversionStatus.PENDING, null, null,
+                null, null, NOW, null, null, false, null, NOW));
+        expectViolation(() -> jdbcTemplate.update(
+                "INSERT INTO attribution_records (workspace_id, conversion_id, network_account_id, internal_ad_id, "
+                        + "rule_version) VALUES (?, ?, ?, ?, 'v1')",
+                other.workspace.getId(), otherConversion.getId(), other.account.getId(), adA.getId()));
+        // valid internal ad in the same workspace is accepted
+        jdbcTemplate.update(
+                "INSERT INTO attribution_records (workspace_id, conversion_id, network_account_id, internal_ad_id, "
+                        + "rule_version) VALUES (?, ?, ?, ?, 'v1')",
+                fx.workspace.getId(), conversion.getId(), fx.account.getId(), adA.getId());
+
+        // data_sync_state.last_push_batch_id composite FK (batch belongs to another workspace)
+        UUID otherBatchId = UUID.randomUUID();
+        batchRepository.saveAndFlush(GoogleAdsMetricBatch.create(other.workspace.getId(), other.tsa.getId(),
+                otherBatchId, 0, 0, 0, 0, MetricBatchStatus.PROCESSED, MetricBatchKind.PUSH, null, null, null, null, NOW));
+        expectViolation(() -> jdbcTemplate.update(
+                "INSERT INTO data_sync_state (workspace_id, traffic_source, traffic_source_account_id, last_push_batch_id) "
+                        + "VALUES (?, 'GOOGLE_ADS', ?, ?)", fx.workspace.getId(), fx.tsa.getId(), otherBatchId));
+
         // CHECK negatives
         expectViolation(() -> jdbcTemplate.update(
                 "INSERT INTO conversions (workspace_id, network_account_id, external_conversion_id, status) "
                         + "VALUES (?, ?, 'BOGUS', 'BOGUS')", fx.workspace.getId(), fx.account.getId()));
+        expectViolation(() -> jdbcTemplate.update(
+                "INSERT INTO conversions (workspace_id, network_account_id, external_conversion_id, status, "
+                        + "external_account_id) VALUES (?, ?, 'BAD-ACCT', 'PENDING', 'abc')",
+                fx.workspace.getId(), fx.account.getId()));
+        expectViolation(() -> jdbcTemplate.update(
+                "INSERT INTO conversions (workspace_id, network_account_id, external_conversion_id, status, "
+                        + "attribution_window) VALUES (?, ?, 'BAD-WIN', 'PENDING', 'BAD WINDOW')",
+                fx.workspace.getId(), fx.account.getId()));
+        expectViolation(() -> jdbcTemplate.update(
+                "INSERT INTO webhook_events (workspace_id, network_account_id, event_fingerprint, processing_status, "
+                        + "auth_result, raw_payload) VALUES (?, ?, ?, 'FAILED', 'BAD_TOKEN', '{}'::jsonb)",
+                fx.workspace.getId(), fx.account.getId(), "9".repeat(64)));
+        expectViolation(() -> jdbcTemplate.update(
+                "INSERT INTO data_quality_events (workspace_id, traffic_source, code, severity, details) "
+                        + "VALUES (?, 'GOOGLE_ADS', 'X', 'WARN', '[]'::jsonb)", fx.workspace.getId()));
         expectViolation(() -> jdbcTemplate.update(
                 "INSERT INTO attribution_records (workspace_id, conversion_id, network_account_id, rule_version, "
                         + "attribution_level) VALUES (?, ?, ?, 'v1', 'GCLID')",
@@ -461,6 +549,26 @@ class TrackingFoundationPostgresIntegrationTests {
                 workspace.getId(), sourceCode, "1234" + (100000 + Math.abs(workspace.getId().hashCode()) % 900000),
                 "Main account", "USD", "Asia/Shanghai", null, null));
         return new Fixture(workspace, account, tsa);
+    }
+
+    private Ad adRow(Fixture fx) {
+        UUID networkId = networkRepository.findByCode("bonusarrive").orElseThrow().getId();
+        NetworkAccount account = networkAccountRepository.findByIdAndWorkspaceId(fx.account.getId(), fx.workspace.getId())
+                .orElseThrow();
+        Program program = programRepository.saveAndFlush(Program.create(
+                fx.workspace.getId(), account.getId(), null, "Program " + UUID.randomUUID(), null, null, null, null, null));
+        Offer offer = offerRepository.saveAndFlush(Offer.create(
+                fx.workspace.getId(), program.getId(), null, "Tracking offer", null,
+                "https://brand.example/landing", "https://www.bonusarrive.com/link?ad=1&c=2&url=",
+                null, List.of("US"), null, "USD", null, null, null));
+        UUID trafficSourceId = trafficSourceRepository.findByCode("GOOGLE_ADS").orElseThrow().getId();
+        Campaign campaign = campaignRepository.saveAndFlush(Campaign.create(
+                fx.workspace.getId(), trafficSourceId, offer.getId(), "Tracking campaign",
+                "trk-" + UUID.randomUUID().toString().substring(0, 8), null, "US", null, null, null,
+                TargetType.NONE, null, null, null, null, null, null));
+        AdGroup group = adGroupRepository.saveAndFlush(
+                AdGroup.create(fx.workspace.getId(), campaign.getId(), "Main"));
+        return adRepository.saveAndFlush(Ad.create(fx.workspace.getId(), campaign.getId(), group.getId(), "Ad", null));
     }
 
     private static void expectViolation(Runnable action) {

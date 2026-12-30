@@ -128,7 +128,7 @@ public class MetricDayState {
         this.receivedRows = receivedRows;
         int missing = Math.max(0, expectedRows - Math.min(expectedRows, receivedRows));
         this.missingRows = expectedRows == 0 ? 0 : missing;
-        this.missingKeys = missingKeys == null || missingKeys.isEmpty() ? null : copyKeys(missingKeys);
+        this.missingKeys = expectedRows == 0 || missingKeys == null || missingKeys.isEmpty() ? null : copyKeys(missingKeys);
         this.coverageRatio = expectedRows == 0
                 ? null
                 : BigDecimal.valueOf(Math.min(expectedRows, receivedRows))
@@ -137,8 +137,8 @@ public class MetricDayState {
         this.cutoffAt = cutoff;
         Instant at = now == null ? Instant.now() : now;
         if (expectedRows == 0) {
-            this.state = expectedRows == 0 && receivedRows > 0
-                    ? CompletenessState.PARTIAL : CompletenessState.UNKNOWN;
+            // expected=0 means nothing is expected: UNKNOWN, even if rows were received (never PARTIAL).
+            this.state = CompletenessState.UNKNOWN;
         } else if (at.isBefore(cutoff)) {
             this.state = CompletenessState.PROVISIONAL;
         } else if (receivedRows >= expectedRows) {

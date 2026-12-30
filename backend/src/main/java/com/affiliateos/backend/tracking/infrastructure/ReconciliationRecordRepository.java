@@ -2,7 +2,6 @@ package com.affiliateos.backend.tracking.infrastructure;
 
 import com.affiliateos.backend.tracking.domain.ReconciliationRecord;
 
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.repository.Repository;
 
 import java.time.Instant;
@@ -13,7 +12,7 @@ import java.util.UUID;
 
 /** Snapshots are immutable: INSERT + scoped SELECT only. */
 public interface ReconciliationRecordRepository
-        extends Repository<ReconciliationRecord, UUID>, JpaSpecificationExecutor<ReconciliationRecord> {
+        extends Repository<ReconciliationRecord, UUID> {
 
     ReconciliationRecord save(ReconciliationRecord record);
 

@@ -87,6 +87,11 @@ public class NetworkAccountWebhook {
         this.updatedAt = at;
     }
 
+    /**
+     * Revocation keeps the token hash (audit trail, no re-activation); the
+     * REVOKED status is the gate - token lookup resolves the row by hash and the
+     * ingress rejects any non-ACTIVE row with a generic 401.
+     */
     public void revoke(Instant now) {
         if (status == WebhookTokenStatus.REVOKED) {
             return;

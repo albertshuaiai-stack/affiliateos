@@ -1,7 +1,7 @@
 affiliateos:
   schema-compatibility:
     minimum-version: "9"
-    maximum-version: "20"
+    maximum-version: "21"
   identity:
     email-outbox-encryption:
       key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=

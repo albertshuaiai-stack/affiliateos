@@ -249,10 +249,13 @@ public class Conversion {
         this.externalAdgroupId = blankToNull(externalAdgroupId);
         this.externalAdId = blankToNull(externalAdId);
         this.externalClickId = blankToNull(externalClickId);
-        this.googleAdsCustomerId = this.externalAccountId;
-        this.googleAdsCampaignId = this.externalCampaignId;
-        this.googleAdsAdgroupId = this.externalAdgroupId;
-        this.gclid = this.externalClickId;
+        // Google alias columns are only mirrored for the GOOGLE_ADS traffic source;
+        // other sources keep their generic external_* values only (no google_ads_* mirror).
+        boolean googleAds = "GOOGLE_ADS".equals(this.trafficSource);
+        this.googleAdsCustomerId = googleAds ? this.externalAccountId : null;
+        this.googleAdsCampaignId = googleAds ? this.externalCampaignId : null;
+        this.googleAdsAdgroupId = googleAds ? this.externalAdgroupId : null;
+        this.gclid = googleAds ? this.externalClickId : null;
         this.campaignId = campaignId;
         this.adgroupId = adgroupId;
         this.offerId = offerId;

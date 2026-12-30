@@ -2,7 +2,6 @@ package com.affiliateos.backend.tracking.infrastructure;
 
 import com.affiliateos.backend.tracking.domain.GoogleAdsDailyMetric;
 
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.repository.Repository;
 
 import java.time.LocalDate;
@@ -12,7 +11,7 @@ import java.util.UUID;
 
 /** Scoped-only repository; unique cell is guarded by the DB constraint. */
 public interface GoogleAdsDailyMetricRepository
-        extends Repository<GoogleAdsDailyMetric, UUID>, JpaSpecificationExecutor<GoogleAdsDailyMetric> {
+        extends Repository<GoogleAdsDailyMetric, UUID> {
 
     GoogleAdsDailyMetric save(GoogleAdsDailyMetric metric);
 

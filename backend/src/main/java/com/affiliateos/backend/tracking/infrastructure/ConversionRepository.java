@@ -4,7 +4,6 @@ import com.affiliateos.backend.tracking.domain.Conversion;
 
 import jakarta.persistence.LockModeType;
 
-import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -17,7 +16,7 @@ import java.util.UUID;
  * idempotency lookup is always bounded by the network account (which itself
  * belongs to one workspace).
  */
-public interface ConversionRepository extends Repository<Conversion, UUID>, JpaSpecificationExecutor<Conversion> {
+public interface ConversionRepository extends Repository<Conversion, UUID> {
 
     Conversion save(Conversion conversion);
 
