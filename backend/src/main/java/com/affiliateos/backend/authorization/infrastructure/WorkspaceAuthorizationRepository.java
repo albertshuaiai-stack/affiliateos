@@ -36,6 +36,26 @@ public interface WorkspaceAuthorizationRepository
     );
 
     /*
+     * Read-only lookup for the G1 permission context: the membership of one
+     * user in one workspace with its roles fetched. Workspace and user are
+     * fetched so the caller can verify their ACTIVE state; callers never
+     * treat a missing row differently from an inactive one.
+     */
+    @Query("""
+            SELECT DISTINCT m
+            FROM WorkspaceMembership m
+            JOIN FETCH m.workspace w
+            JOIN FETCH m.user u
+            LEFT JOIN FETCH m.roles r
+            WHERE w.id = :workspaceId
+              AND u.id = :userId
+            """)
+    Optional<WorkspaceMembership> findMembershipWithRoles(
+            @Param("workspaceId") UUID workspaceId,
+            @Param("userId") UUID userId
+    );
+
+    /*
      * Locks the actor's membership row so a write flow can evaluate the
      * permission from a stable, locked membership state.
      * Caller must already hold the Workspace lock.
