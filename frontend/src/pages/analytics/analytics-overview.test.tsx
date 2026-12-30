@@ -190,6 +190,26 @@ describe('F5 · 核心指标（4.10.4 overview：dataState/flags/disclosure；by
     expect(await screen.findByText('开始日期不能晚于结束日期。')).toBeInTheDocument();
   });
 
+  it('URL 为状态权威：初始 URL 的 currency 生效（单币种）；清除筛选后从 URL 移除并回到分币种展示', async () => {
+    signInOwner();
+    overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
+    const { router } = renderApp(['/w/ws-1/analytics/overview?currency=USD']);
+    await screen.findByText('数据状态');
+
+    expect(await screen.findByText('币种：USD')).toBeInTheDocument();
+    expect(screen.getByLabelText('币种（可选）')).toHaveValue('USD');
+    expect(screen.queryByText('币种 CNY')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
+    await waitFor(() => {
+      expect(router.state.location.search).not.toContain('currency=');
+    });
+    await waitFor(() => {
+      expect(screen.getByText('币种 CNY')).toBeInTheDocument();
+    });
+    expect(screen.getByLabelText('币种（可选）')).toHaveValue('');
+  });
+
   it('接口 400 → 中文提示（ErrorState）', async () => {
     signInOwner();
     overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);

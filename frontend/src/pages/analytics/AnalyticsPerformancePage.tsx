@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { getAnalyticsPerformance } from '@/api/analytics';
@@ -29,6 +29,7 @@ import {
 } from '@/features/analytics/format';
 import { ReportDisclosure, ReportMetaBar } from '@/features/analytics/report';
 import { queryKeys } from '@/lib/queryKeys';
+import { readPageParams, useUrlQuery } from '@/lib/url-state';
 
 const GROUP_OPTIONS = [
   { value: 'campaign', label: '按 Campaign' },
@@ -56,39 +57,47 @@ const SORT_OPTIONS = [
 
 /**
  * 表现报表（4.10.4 `/analytics/performance`，groupBy=campaign|offer|channel|content）：
+ * 筛选（groupBy/dateFrom/dateTo/currency）、排序（sortBy/order）、分页（page/size）全部入 URL（URL 为状态权威；刷新/分享保留）；
  * dataState/flags/disclosure（R3-05）+ 表（每行单币种；不跨币种合计）+ 服务端分页；NULL 显示「—」；
  * Campaign 行可点进 Campaign 详情；不自动轮询；收入/利润页仍门禁禁用（R3-05）、as-of 仍门禁禁用（R3-02）。
  */
 export function AnalyticsPerformancePage() {
   const { ws = '' } = useParams<{ ws: string }>();
-  const [groupBy, setGroupBy] = useState('campaign');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [currency, setCurrency] = useState('');
-  const [sortBy, setSortBy] = useState('cost');
-  const [order, setOrder] = useState<'desc' | 'asc'>('desc');
-  const [applied, setApplied] = useState({
-    groupBy: 'campaign',
-    dateFrom: '',
-    dateTo: '',
-    currency: '',
-    sortBy: 'cost',
-    order: 'desc' as 'desc' | 'asc',
-  });
+  const { params, setQuery } = useUrlQuery();
+  const { page, size } = readPageParams(params);
+  const groupBy = params.get('groupBy') ?? 'campaign';
+  const dateFrom = params.get('dateFrom') ?? '';
+  const dateTo = params.get('dateTo') ?? '';
+  const currency = params.get('currency') ?? '';
+  const sortBy = params.get('sortBy') ?? 'cost';
+  const order = params.get('order') === 'asc' ? 'asc' : 'desc';
+
+  const [form, setForm] = useState({ groupBy, dateFrom, dateTo, currency, sortBy, order });
   const [applyError, setApplyError] = useState<string | null>(null);
-  const [page, setPage] = useState(0);
-  const [size, setSize] = useState(20);
+  // URL 是状态权威：前进/后退/清除或外部改写 URL 时，把表单控件同步回 URL 值
+  useEffect(() => {
+    setForm({ groupBy, dateFrom, dateTo, currency, sortBy, order });
+  }, [groupBy, dateFrom, dateTo, currency, sortBy, order]);
 
   const query = useQuery({
-    queryKey: queryKeys.analytics.performance(ws, { ...applied, page, size }),
+    queryKey: queryKeys.analytics.performance(ws, {
+      groupBy,
+      dateFrom,
+      dateTo,
+      currency,
+      sortBy,
+      order,
+      page,
+      size,
+    }),
     queryFn: () =>
       getAnalyticsPerformance(ws, {
-        groupBy: applied.groupBy,
-        dateFrom: applied.dateFrom || undefined,
-        dateTo: applied.dateTo || undefined,
-        currency: applied.currency || undefined,
-        sortBy: applied.sortBy,
-        desc: applied.order === 'desc',
+        groupBy,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+        currency: currency || undefined,
+        sortBy,
+        desc: order === 'desc',
         page,
         size,
       }),
@@ -96,20 +105,20 @@ export function AnalyticsPerformancePage() {
 
   const apply = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (dateFrom && dateTo && dateFrom > dateTo) {
+    if (form.dateFrom && form.dateTo && form.dateFrom > form.dateTo) {
       setApplyError('开始日期不能晚于结束日期。');
       return;
     }
     setApplyError(null);
-    setApplied({
-      groupBy,
-      dateFrom,
-      dateTo,
-      currency: currency.trim().toUpperCase(),
-      sortBy,
-      order,
+    setQuery({
+      groupBy: form.groupBy === 'campaign' ? null : form.groupBy,
+      dateFrom: form.dateFrom || null,
+      dateTo: form.dateTo || null,
+      currency: form.currency.trim().toUpperCase() || null,
+      sortBy: form.sortBy === 'cost' ? null : form.sortBy,
+      order: form.order === 'desc' ? null : 'asc',
+      page: null,
     });
-    setPage(0);
   };
 
   const data = query.data;
@@ -125,7 +134,8 @@ export function AnalyticsPerformancePage() {
         </CardTitle>
         <CardDescription>
           按所选维度汇总（默认按 Campaign；时间范围默认最近 30
-          天）；不跨币种合计；缺失值显示「—」，不显示 0。
+          天）；不跨币种合计；缺失值显示「—」，不显示
+          0。筛选/排序/分页均保留在链接中（刷新、分享不丢）。
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -135,8 +145,8 @@ export function AnalyticsPerformancePage() {
             <Select
               id="pf-group-by"
               className="w-40"
-              value={groupBy}
-              onChange={(event) => setGroupBy(event.target.value)}
+              value={form.groupBy}
+              onChange={(event) => setForm({ ...form, groupBy: event.target.value })}
             >
               {GROUP_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -150,8 +160,8 @@ export function AnalyticsPerformancePage() {
             <Input
               id="pf-date-from"
               type="date"
-              value={dateFrom}
-              onChange={(event) => setDateFrom(event.target.value)}
+              value={form.dateFrom}
+              onChange={(event) => setForm({ ...form, dateFrom: event.target.value })}
             />
           </div>
           <div className="space-y-1.5">
@@ -159,8 +169,8 @@ export function AnalyticsPerformancePage() {
             <Input
               id="pf-date-to"
               type="date"
-              value={dateTo}
-              onChange={(event) => setDateTo(event.target.value)}
+              value={form.dateTo}
+              onChange={(event) => setForm({ ...form, dateTo: event.target.value })}
             />
           </div>
           <div className="space-y-1.5">
@@ -170,8 +180,8 @@ export function AnalyticsPerformancePage() {
               className="w-32"
               maxLength={3}
               placeholder="如 USD"
-              value={currency}
-              onChange={(event) => setCurrency(event.target.value)}
+              value={form.currency}
+              onChange={(event) => setForm({ ...form, currency: event.target.value })}
             />
           </div>
           <div className="space-y-1.5">
@@ -179,8 +189,8 @@ export function AnalyticsPerformancePage() {
             <Select
               id="pf-sort-by"
               className="w-44"
-              value={sortBy}
-              onChange={(event) => setSortBy(event.target.value)}
+              value={form.sortBy}
+              onChange={(event) => setForm({ ...form, sortBy: event.target.value })}
             >
               {SORT_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -194,8 +204,10 @@ export function AnalyticsPerformancePage() {
             <Select
               id="pf-order"
               className="w-28"
-              value={order}
-              onChange={(event) => setOrder(event.target.value === 'asc' ? 'asc' : 'desc')}
+              value={form.order}
+              onChange={(event) =>
+                setForm({ ...form, order: event.target.value === 'asc' ? 'asc' : 'desc' })
+              }
             >
               <option value="desc">降序</option>
               <option value="asc">升序</option>
@@ -254,10 +266,10 @@ export function AnalyticsPerformancePage() {
                   <TableBody>
                     {rows.map((row) => {
                       const dimension = row.key.label ?? row.key.id ?? '—';
-                      const linkable = applied.groupBy === 'campaign' && Boolean(row.key.id);
+                      const linkable = groupBy === 'campaign' && Boolean(row.key.id);
                       return (
                         <TableRow
-                          key={`${row.key.type ?? applied.groupBy}:${row.key.id ?? row.key.label ?? ''}:${row.currency}`}
+                          key={`${row.key.type ?? groupBy}:${row.key.id ?? row.key.label ?? ''}:${row.currency}`}
                         >
                           <TableCell className="max-w-56 truncate" title={row.key.id ?? dimension}>
                             {linkable ? (
@@ -311,11 +323,12 @@ export function AnalyticsPerformancePage() {
                 size={size}
                 total={total}
                 totalPages={totalPages}
-                onPageChange={setPage}
-                onSizeChange={(next) => {
-                  setSize(next);
-                  setPage(0);
-                }}
+                onPageChange={(nextPage) =>
+                  setQuery({ page: nextPage === 0 ? null : String(nextPage) })
+                }
+                onSizeChange={(nextSize) =>
+                  setQuery({ size: nextSize === 20 ? null : String(nextSize), page: null })
+                }
               />
             ) : null}
           </div>

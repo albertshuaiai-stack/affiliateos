@@ -107,6 +107,37 @@ describe('F5 · Analytics 表现报表（4.10.4 performance）', () => {
     expect(within(bodyRows()[1]).getByText('US Cashback DRAFT')).toBeInTheDocument();
   });
 
+  it('URL 为状态权威：初始 URL 的 sortBy/order 生效；应用筛选写回 URL（默认值从 URL 删除）；分页入 URL', async () => {
+    signInOwner();
+    overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
+    const { router } = renderApp(['/w/ws-1/analytics/performance?sortBy=clicks&order=asc']);
+    await screen.findByText('US Cashback DRAFT');
+
+    const bodyRows = () => screen.getAllByRole('row').slice(1);
+    // clicks 升序：CNY 800 在前
+    expect(within(bodyRows()[0]).getByText('UK Offer')).toBeInTheDocument();
+    expect(screen.getByLabelText('排序字段')).toHaveValue('clicks');
+    expect(screen.getByLabelText('排序顺序')).toHaveValue('asc');
+
+    // 应用 groupBy=offer + sortBy=cost（默认值）→ URL：groupBy=offer、sortBy 删除、order=asc 保留
+    fireEvent.change(screen.getByLabelText('维度'), { target: { value: 'offer' } });
+    fireEvent.change(screen.getByLabelText('排序字段'), { target: { value: 'cost' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toContain('groupBy=offer');
+    });
+    expect(router.state.location.search).not.toContain('sortBy=');
+    expect(router.state.location.search).toContain('order=asc');
+    expect(await screen.findByText('US Cashback')).toBeInTheDocument();
+
+    // 清回默认维度（campaign）→ groupBy 从 URL 删除
+    fireEvent.change(screen.getByLabelText('维度'), { target: { value: 'campaign' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    await waitFor(() => {
+      expect(router.state.location.search).not.toContain('groupBy=');
+    });
+  });
+
   it('接口 400 → 中文提示（ErrorState）', async () => {
     signInOwner();
     overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
