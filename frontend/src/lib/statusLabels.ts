@@ -26,6 +26,22 @@ export const STATUS_LABELS: Record<string, string> = {
   OK: '正常',
   PENDING: '待处理',
   RUNNING: '运行中',
+  APPROVED: '已批准',
+  REJECTED: '已拒绝',
+  REVERSED: '已冲正',
+  MATCHED: '已匹配',
+  UNMATCHED: '未匹配',
+  AMBIGUOUS: '待确认',
+  ATTRIBUTED: '已归因',
+  UNATTRIBUTED: '未归因',
+  COMPLETE: '完整',
+  PROVISIONAL: '暂定',
+  PARTIAL: '部分',
+  UNKNOWN: '未知',
+  FRESH: '最新',
+  STALE: '过期',
+  DISCONNECTED: '已断开',
+  FLAGGED: '已标记',
 };
 
 export function statusLabel(status: string): string {

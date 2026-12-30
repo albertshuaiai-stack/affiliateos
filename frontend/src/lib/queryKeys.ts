@@ -52,6 +52,16 @@ export const queryKeys = {
     placements: (workspaceId: string, campaignId: string) =>
       wsKey(workspaceId, 'campaigns', 'detail', campaignId, 'placements'),
   },
+  /** 4.6 Tracking（F4）——转化/对账（全部以 ['ws', workspaceId, 'tracking', ...] 开头） */
+  tracking: {
+    all: (workspaceId: string) => wsKey(workspaceId, 'tracking'),
+    conversions: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'tracking', 'conversions', 'list', params),
+    conversion: (workspaceId: string, conversionId: string) =>
+      wsKey(workspaceId, 'tracking', 'conversions', 'detail', conversionId),
+    reconciliation: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'tracking', 'reconciliation', 'list', params),
+  },
   trafficSources: (workspaceId: string) => wsKey(workspaceId, 'traffic-sources'),
   trafficSourceAccounts: (workspaceId: string) => wsKey(workspaceId, 'traffic-source-accounts'),
 } as const;

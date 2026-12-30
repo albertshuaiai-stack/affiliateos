@@ -11,6 +11,7 @@ export function SettingsPage() {
   const me = useWorkspaceMe();
   const canReadCampaigns = useCan('campaigns:read');
   const canManageCampaigns = useCan('campaigns:manage');
+  const canManageTracking = useCan('tracking:manage');
 
   return (
     <div className="space-y-4">
@@ -91,6 +92,26 @@ export function SettingsPage() {
                 流量源账号：需要管理权限（只读成员不可见）
               </span>
             )}
+          </CardContent>
+        </Card>
+      ) : null}
+      {canManageTracking ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2 className="text-base font-semibold">Webhook 回调</h2>
+            </CardTitle>
+            <CardDescription>
+              为联盟平台账号生成 / 轮换回调令牌（令牌仅显示一次）；吊销后该账号回调地址立即失效。
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="text-sm">
+            <Link
+              to={`/w/${ws}/settings/integrations#webhook-tokens`}
+              className="text-primary underline-offset-4 hover:underline"
+            >
+              Webhook 令牌（回调地址）
+            </Link>
           </CardContent>
         </Card>
       ) : null}

@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router';
 import { useCan } from '@/features/workspace/workspace-context';
 import { TrafficSourceAccountsPage } from './TrafficSourceAccountsPage';
 import { TrafficSourcesPage } from './TrafficSourcesPage';
+import { WebhookTokensSection } from './WebhookTokensSection';
 
 /**
  * 集成与流量源（`/w/:ws/settings/integrations`；小舍设置页 IA）：
@@ -48,6 +49,9 @@ export function IntegrationsPage() {
             流量源账号需要管理权限（只读成员不可见）。
           </p>
         )}
+      </section>
+      <section id="webhook-tokens" className="scroll-mt-4 space-y-4 border-t pt-4">
+        <WebhookTokensSection />
       </section>
     </div>
   );
