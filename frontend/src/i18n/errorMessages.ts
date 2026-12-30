@@ -33,6 +33,16 @@ export const errorMessages: Record<string, string> = {
   COMMISSION_RULE_NOT_FOUND: '佣金规则不存在或已无权访问',
   INVALID_AFFILIATE_STATE: '资源当前状态不允许该操作，请刷新后重试',
   COMMISSION_RULE_OVERLAP: '佣金规则的生效期间与现有 ACTIVE 规则重叠',
+  // 4.4 Campaign（F3）——状态类错误码（INVALID_CAMPAIGN_STATE 等）见上方 4.1–4.4 通用段
+  CAMPAIGN_NOT_FOUND: 'Campaign 不存在或已无权访问',
+  AD_GROUP_NOT_FOUND: '广告组不存在或已无权访问',
+  LAUNCH_TASK_NOT_FOUND: 'Launch Task 不存在或已无权访问',
+  TRACKING_LINK_NOT_FOUND: '追踪链接不存在或已无权访问',
+  PLACEMENT_NOT_FOUND: 'Placement 不存在或已无权访问',
+  TRAFFIC_SOURCE_ACCOUNT_NOT_FOUND: '流量源账号不存在或已无权访问',
+  TRAFFIC_SOURCE_NOT_FOUND: '流量源不存在或已不可用',
+  CAMPAIGN_MAPPING_CONFLICT: '该外部实体已映射到其他 Campaign',
+  LAUNCH_PAYLOAD_INCOMPLETE: 'Launch payload 不完整，无法创建任务',
 };
 
 export const genericStatusMessages: Record<number, string> = {

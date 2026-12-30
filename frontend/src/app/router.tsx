@@ -1,4 +1,4 @@
-import { Navigate, createBrowserRouter, type RouteObject } from 'react-router';
+import { Navigate, createBrowserRouter, useParams, type RouteObject } from 'react-router';
 
 // 注：main.tsx 用 `react-router/dom` 的 RouterProvider（浏览器集成）；测试用 `react-router` 的 RouterProvider
 //（同一模块实例，避免 node 条件解析到不同构建导致 Router context 丢失）。
@@ -16,6 +16,9 @@ import { OfferOverviewPage } from '@/pages/affiliate/OfferOverviewPage';
 import { OffersPage } from '@/pages/affiliate/OffersPage';
 import { ProgramDetailPage } from '@/pages/affiliate/ProgramDetailPage';
 import { ProgramsPage } from '@/pages/affiliate/ProgramsPage';
+import { CampaignCreatePage } from '@/pages/campaigns/CampaignCreatePage';
+import { CampaignLayout } from '@/pages/campaigns/CampaignLayout';
+import { CampaignsPage } from '@/pages/campaigns/CampaignsPage';
 import { ChooseWorkspacePage } from '@/pages/ChooseWorkspacePage';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
 import { LoginPage } from '@/pages/LoginPage';
@@ -23,18 +26,33 @@ import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { RegisterPage } from '@/pages/RegisterPage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { IntegrationsPage } from '@/pages/settings/IntegrationsPage';
 import { VerifyEmailPage } from '@/pages/VerifyEmailPage';
 import { WorkspaceHomePage } from '@/pages/WorkspaceHomePage';
 import { PublicOnly, RequireAuth } from './guards';
 import { HomeRedirect } from './HomeRedirect';
 import { RootLayout } from './RootLayout';
 
+/** 旧路径型 Tab 链接（兼容重定向）→ 设计 §4.2 的查询参数型 `?tab=`。 */
+function LegacyTabRedirect({ tab }: { tab: string }) {
+  const { ws = '', campaignId = '' } = useParams<{ ws: string; campaignId: string }>();
+  return <Navigate to={`/w/${ws}/campaigns/${campaignId}?tab=${tab}`} replace />;
+}
+
+/** 旧设置子路径 → 集成与流量源（带锚点；绝对路径，保证重定向目标稳定）。 */
+function LegacySettingsRedirect({ anchor }: { anchor: string }) {
+  const { ws = '' } = useParams<{ ws: string }>();
+  return <Navigate to={`/w/${ws}/settings/integrations#${anchor}`} replace />;
+}
+
 /**
  * 路由表（设计 §4.2 的 Phase A 子集）：
  * - 根布局：启动恢复会话（restoreSession）+ 会话结束全局处理；
  * - 匿名：/login、/register、/verify-email；其余重定向 /login?next=；
  * - 已登录：/choose-workspace、/w/:ws/**（权限上下文 + AppShell + 权限门控）；
- * - 未接入的模块为占位页（RequirePermission 门控，无权限 → 403）。
+ * - 首跑清单：`/w/:ws`（= Dashboard；`/w/:ws/dashboard` 同页）；
+ * - Campaign：`/campaigns`、`/campaigns/new`（campaigns:manage）、`/campaigns/:id?tab=`（路径型 Tab 仅兼容重定向）；
+ * - 设置：`/settings`、`/settings/integrations`（流量源与流量源账号；旧路径重定向带锚点）。
  */
 export const appRoutes: RouteObject[] = [
   {
@@ -79,6 +97,7 @@ export const appRoutes: RouteObject[] = [
             element: <AppShell />,
             children: [
               { index: true, element: <WorkspaceHomePage /> },
+              { path: 'dashboard', element: <WorkspaceHomePage /> },
               {
                 path: 'affiliate',
                 element: (
@@ -109,12 +128,46 @@ export const appRoutes: RouteObject[] = [
                 path: 'campaigns',
                 element: (
                   <RequirePermission permission="campaigns:read">
-                    <ModulePlaceholderPage
-                      title="Campaigns"
-                      description="Campaign 管理功能建设中，敬请期待。"
-                    />
+                    <CampaignsPage />
                   </RequirePermission>
                 ),
+              },
+              {
+                path: 'campaigns/new',
+                element: (
+                  <RequirePermission permission="campaigns:manage">
+                    <CampaignCreatePage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'campaigns/:campaignId',
+                element: (
+                  <RequirePermission permission="campaigns:read">
+                    <CampaignLayout />
+                  </RequirePermission>
+                ),
+              },
+              // 旧路径型 Tab 仅作兼容重定向（对外/首跑清单用 ?tab=）
+              {
+                path: 'campaigns/:campaignId/ad-groups',
+                element: <LegacyTabRedirect tab="ad-groups" />,
+              },
+              {
+                path: 'campaigns/:campaignId/launch-tasks',
+                element: <LegacyTabRedirect tab="launch-tasks" />,
+              },
+              {
+                path: 'campaigns/:campaignId/tracking-links',
+                element: <LegacyTabRedirect tab="tracking-links" />,
+              },
+              {
+                path: 'campaigns/:campaignId/placements',
+                element: <LegacyTabRedirect tab="placements" />,
+              },
+              {
+                path: 'campaigns/:campaignId/mappings',
+                element: <LegacyTabRedirect tab="mappings" />,
               },
               {
                 path: 'tracking',
@@ -150,6 +203,23 @@ export const appRoutes: RouteObject[] = [
                 ),
               },
               { path: 'settings', element: <SettingsPage /> },
+              {
+                path: 'settings/integrations',
+                element: (
+                  <RequirePermission permission="campaigns:read">
+                    <IntegrationsPage />
+                  </RequirePermission>
+                ),
+              },
+              // 旧设置子路径 → 集成与流量源（带锚点）
+              {
+                path: 'settings/traffic-sources',
+                element: <LegacySettingsRedirect anchor="traffic-sources" />,
+              },
+              {
+                path: 'settings/traffic-source-accounts',
+                element: <LegacySettingsRedirect anchor="traffic-source-accounts" />,
+              },
             ],
           },
         ],

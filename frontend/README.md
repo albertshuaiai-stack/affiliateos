@@ -4,7 +4,7 @@ AffiliateOS 内部运营控制台（Web Console）前端。技术栈按 ADR-009�
 **React 19 + TypeScript + Vite SPA**，与后端同仓库、独立构建（`npm run build` → `dist/` 静态文件，
 由 Nginx 同源托管 + `/api` 反代），运行时不依赖 Node。
 
-> 当前状态：**F1+F2 已合入 main（`9df388b`）**；F3（Campaign）进行中（本分支后续提交）。
+> 当前状态：**F3（4.4 Campaign 页面 + 首跑清单）已落地**；F1+F2 已合入 main（`9df388b`）；其后按 F4 → 成员/邀请/设置/审计 → F5。
 > F2 范围：平台目录、平台账号与凭证、Programs、Offers、佣金规则（含 tiers 表单）；剩余占位模块（Tracking/Commission/Analytics）见 F4/F5。
 > P1 反馈组件与文案规范：见「P1 修复」段（语义色 token、统一 StatusBadge、EmptyState/Toast/ErrorState、内部语言清理）。
 > 设计见 `docs/design/2026-12-30_16_前端_WebConsole_设计_v1.md`（v1.1，文档在工作区 `docs/`，不在本仓库）。
@@ -185,6 +185,40 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
 - **E2E（affiliate 流程，P2-1）**：新增 `e2e/affiliate.spec.ts`（Playwright `page.route` mock；登录 → 平台目录 → 平台账号创建 →
   详情写凭证（写-only：保存后清空、不回显、已配置）→ 刷新后仍已配置（refresh 恢复）→ 删除凭证确认 → 未配置）。E2E 共 7 条。
 - 说明：F2/F3 的 `FieldError` 尚未统一挂 `aria-describedby`、弹窗焦点陷阱与 SecretRevealDialog 基础组件为 F3 走查后续项（见下）。
+
+## F3 已落地（4.4 Campaign 页面 + 首跑清单）
+
+- **路由（设计 §4.2）**：`/w/:ws/campaigns`（列表）、`/w/:ws/campaigns/new`（独立新建页，需 `campaigns:manage`）、
+  `/w/:ws/campaigns/:id?tab=`（Tab 入 URL：`ad-groups` / `launch-tasks` / `tracking-links` / `placements` / `mappings`，无 tab = 概览）；
+  旧路径型 Tab（`/campaigns/:id/ad-groups` 等）仅作兼容重定向；`/w/:ws/dashboard` 与 `/w/:ws` 同页（首跑清单）。
+  设置：`/w/:ws/settings/integrations`（`#traffic-sources`、`#traffic-source-accounts`）；旧 `/settings/traffic-sources`、`/settings/traffic-source-accounts` 重定向到锚点。
+- **Campaign 列表**：分页/筛选（Offer/状态/Country/Tag/Google Ads Customer ID/包含已归档〔仅 manage〕）入 URL；筛选表单「应用筛选/清除筛选」；
+  行内 Offer 链接、预算/目标/标签展示；空态 CTA（仅 manage）。
+- **Campaign 新建独立页**：Offer（仅非归档，选中后展示并限制国家）、name/code/description/country/language/dailyBudget+budgetCurrency/
+  targetType+targetValue（NONE 时只读留空）/startDate/endDate/tags（≤20、小写去重）/adGroupName/trafficSourceCode；zod 镜像后端校验；
+  成功后进详情并提示「已自动关联 Offer、创建默认 Ad Group 与标签」。
+- **Campaign 详情**：头部（状态徽标中文、Offer 链接、流量源、国家、预算、目标、时间、标签）+ 状态动作（暂停/恢复/完成/归档；确认对话框；
+  无直接启用按钮；409 状态变更 → 刷新详情+提示；归档/完成说明「仅内部登记状态，不改 Google Ads 侧；归档保留历史归因」）。
+  - 概览：只读信息网格 + 编辑（PUT 部分更新；tags 整包替换；无变更禁用保存；COMPLETED/ARCHIVED 不可编辑并说明）。
+  - 广告组：列表/新建/行内改名与状态（ACTIVE↔PAUSED→ARCHIVED；草稿只能随 Launch 激活；重名提示；归档终态）。
+  - 投放任务（Launch Tasks）：列表（状态/动作/账号/attempt/lease/错误/时间；详情展开 payload/digest/审批未启用）+ 创建（仅草稿 Campaign + manage +
+    ACTIVE Google Ads 流量源账号；无账号引导 → 设置 › 集成与流量源；重复内容 409 → 提示已在执行/排队；不提供回调/回执模拟；手动刷新）。
+  - 追踪链接：列表（短码/短链路径/状态/目标地址/finalUrl/UTM）+ 创建（目标地址规则/UTM/版位/流量源；host 需属 Offer 的落地/追踪域名；
+    创建成功展示 shortPath + 短链 URL + finalUrl + 复制 + 打开短链）+ 行内编辑 + 禁用/启用/归档确认（仅启用中可跳转）。
+  - 版位（Placements）：列表/新建/行内编辑改名/外部ID/国家/状态/归档确认。
+  - 映射（Mappings）：只读（来自 Campaign 详情响应）；空态提示「投放任务成功后自动出现」。
+- **设置 › 集成与流量源**（`/settings/integrations`）：流量源目录只读（8 条 code 升序）+ 流量源账号（创建/轮换 token/吊销；token 仅创建/轮换时
+  一次性弹窗显示，不落存储；已吊销禁用轮换吊销；「广告推送开关」只读）；MEMBER 只见目录 + 「需管理权限」提示。
+- **首跑清单 5 步进度卡**（首页/Dashboard，小产 v0.3）：账号凭证 → Offer → Campaign → 流量源+投放任务 → 等回传/数据（未就绪显示「稍后开放」待定）；
+  只读现有接口判定（不新增 API/不写状态/不模拟回执）；过程进度条 + 当前步骤高亮 + 按钮按权限（MEMBER 只读「由管理员完成」）；
+  接口失败该步「暂时无法检查」+ 重试；显示数据截至时间；判定纯函数 `features/dashboard/firstRun.ts` 有单测。
+- **测试**：F3 新增 5 个测试文件（schemas/pages：列表+新建页、详情+广告组+映射+投放任务、追踪链接、版位、流量源账号/目录/设置入口）+ 首跑清单单测与页面测试；
+  MSW 内存 store（`test/msw/campaign-handlers.ts`，角色 fixture：ws-1=OWNER 可写、ws-2=MEMBER 只读；offer 复用 4.3 fixture）。
+  E2E：`e2e/affiliate.spec.ts`（P1 提交已加，7 条）；F3 未新增 E2E（首跑清单/投放任务 E2E 留待后续）。
+- **术语**：Tab 用中文（广告组 / 投放任务（Launch Tasks）/ 追踪链接 / 版位 / 映射）；字段名与部分说明保留英文业务名（见「未落地/后续」）。
+- **F3 走查 P1 未完全覆盖（后续 commit）**：FieldError 统一 `aria-describedby`、Dialog 基础组件（焦点陷阱/恢复/滚动锁，ConfirmDialog 与 SecretRevealDialog 复用）、
+  SecretRevealDialog（token 一次性弹窗抽取）、骨架屏（首屏/WorkspaceGate）、ConfirmDialog「高影响」分级（输入资源名/勾选）、未保存变更提醒、Pagination 跳页、axe 扫描；
+  页面内技术字段（payload/digest/字段名）保留英文原名。
 
 ## 未落地（F2 之后 / 待接口）
 

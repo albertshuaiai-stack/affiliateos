@@ -220,6 +220,9 @@ test.describe('F2 Affiliate 4.3 流程', () => {
     await expect(page).toHaveURL(/\/choose-workspace$/);
     await page.getByRole('button', { name: /Acme/ }).click();
     await expect(page).toHaveURL(/\/w\/ws-1$/);
+    // 首页（= Dashboard）显示首跑清单（无数据时 0/5；未接的模块不影响）
+    await expect(page.getByRole('heading', { name: '首跑清单' })).toBeVisible();
+    await expect(page.getByText('0/5 已完成')).toBeVisible();
 
     // 主导航 → Affiliate → 默认平台目录
     await page.getByRole('link', { name: 'Affiliate' }).click();

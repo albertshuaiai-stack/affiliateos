@@ -38,6 +38,8 @@ export default defineConfig({
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     restoreMocks: true,
+    // 并发/负载下长链路用例（多个 findBy/waitFor + 3s asyncUtilTimeout）可能超过默认 5s；放宽到 15s
+    testTimeout: 15000,
     include: ['src/**/*.test.{ts,tsx}'],
   },
 });

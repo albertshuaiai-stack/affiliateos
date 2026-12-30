@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { listWorkspaces } from '@/api/workspaces';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuthMe } from '@/features/auth/useAuthMe';
+import { FirstRunChecklist } from '@/features/dashboard/FirstRunChecklist';
 import { useCan, useWorkspaceMe } from '@/features/workspace/workspace-context';
 import { queryKeys } from '@/lib/queryKeys';
 import { statusLabel } from '@/lib/statusLabels';
@@ -41,6 +42,7 @@ export function WorkspaceHomePage() {
           <p className="text-xs">界面只控制可见性，实际权限以后端校验为准。</p>
         </CardContent>
       </Card>
+      <FirstRunChecklist />
       <Card>
         <CardHeader>
           <CardTitle>
