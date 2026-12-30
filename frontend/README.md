@@ -4,7 +4,8 @@ AffiliateOS 内部运营控制台（Web Console）前端。技术栈按 ADR-009�
 **React 19 + TypeScript + Vite SPA**，与后端同仓库、独立构建（`npm run build` → `dist/` 静态文件，
 由 Nginx 同源托管 + `/api` 反代），运行时不依赖 Node。
 
-> 当前状态：**F0 前端基础设施**（工程初始化 / API client 基础 / 路由骨架 / 测试基础 / Playwright 冒烟）。
+> 当前状态：**F0 前端基础设施**（工程初始化 / API client 基础 / 路由骨架 / 测试基础 / Playwright 冒烟；
+> F0 验收：typecheck / lint / 33 条单测 / build / 3 条 E2E 冒烟均通过，见 README 末尾「F0 已落地」）。
 > 登录、会话状态机、权限门控与业务页面在 F1–F5 分阶段接入；设计见
 > `docs/design/2026-12-30_16_前端_WebConsole_设计_v1.md`（v1.1，文档在工作区 `docs/`，不在本仓库）。
 
@@ -35,16 +36,19 @@ npm run dev            # http://localhost:5173；/api 代理到 http://127.0.0.1
 
 ### E2E 浏览器依赖
 
-Playwright 需要 Linux 版 Chromium：
+Playwright 需要 Linux 版 Chromium（Chrome for Testing + headless shell）：
 
 ```bash
 npx playwright install chromium            # 下载到 ~/.cache/ms-playwright
+# 官方 CDN 慢/受限时用镜像（2026-12-30 在 WSL 实测 27s 装完，约 208MB + 132MB）：
+PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright npx playwright install chromium
 # 若提示缺少系统库，需要管理员安装（WSL 里 sudo 由用户/运维执行，开发脚本不使用 sudo）：
 #   npx playwright install-deps chromium
 ```
 
-本机（WSL）是否已装好浏览器以 F0 交付说明为准；未装时 `npm run test:e2e` 会报
-`Executable doesn't exist`，安装后即可运行。
+2026-12-30 在 WSL（Ubuntu-24.04）已用镜像装好 Chromium Headless Shell 161.0.8219.4，未执行
+`install-deps`（现有系统库够用），`npm run test:e2e` **3 条冒烟全通过**。未装浏览器时
+`npm run test:e2e` 会报 `Executable doesn't exist`，按上面安装后即可运行。
 
 ## 环境变量
 
