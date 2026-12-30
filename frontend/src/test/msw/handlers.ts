@@ -3,6 +3,7 @@ import { affiliateHandlers } from './affiliate-handlers';
 import { API_BASE } from './base';
 import { campaignHandlers } from './campaign-handlers';
 import { trackingHandlers } from './tracking-handlers';
+import { settingsHandlers } from './settings-handlers';
 
 /** 契约测试 fixtures：按后端实际 DTO 形状构造（4.1 auth / workspaces / G1 workspaces/{ws}/me / 4.3 affiliate）。 */
 export { API_BASE } from './base';
@@ -192,4 +193,7 @@ export const handlers = [
 
   // 4.6 Tracking（F4）：conversions / status-history / rematch / reconciliation / webhook-token
   ...trackingHandlers,
+
+  // 4.1/4.2 成员 / 邀请 / 审计（F4 后）
+  ...settingsHandlers,
 ];

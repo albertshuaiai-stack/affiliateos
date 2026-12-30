@@ -71,8 +71,10 @@ describe('路由守卫与会话', () => {
 
   it('会话过期（refresh 失败）：清查询缓存 → /login?next=原路径 + “会话已过期”提示', async () => {
     signIn();
-    const { router, queryClient } = renderApp(['/w/ws-1/settings']);
+    // 直接打开设置子页（/settings → /settings/profile 的重定向在 profile-workspace.test 覆盖）
+    const { router, queryClient } = renderApp(['/w/ws-1/settings/profile']);
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '我的资料' })).toBeInTheDocument();
 
     act(() => {
       clearSession('refresh-failed');
@@ -81,7 +83,9 @@ describe('路由守卫与会话', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/login');
     });
-    expect(router.state.location.search).toBe(`?next=${encodeURIComponent('/w/ws-1/settings')}`);
+    expect(router.state.location.search).toBe(
+      `?next=${encodeURIComponent('/w/ws-1/settings/profile')}`,
+    );
     expect(await screen.findByText('会话已过期，请重新登录。')).toBeInTheDocument();
     expect(getSessionSnapshot().accessToken).toBeNull();
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
