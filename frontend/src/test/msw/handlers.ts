@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw';
 import { affiliateHandlers } from './affiliate-handlers';
 import { API_BASE } from './base';
 import { campaignHandlers } from './campaign-handlers';
+import { trackingHandlers } from './tracking-handlers';
 
 /** 契约测试 fixtures：按后端实际 DTO 形状构造（4.1 auth / workspaces / G1 workspaces/{ws}/me / 4.3 affiliate）。 */
 export { API_BASE } from './base';
@@ -188,4 +189,7 @@ export const handlers = [
 
   // 4.4 Campaign（F3）：campaigns / ad-groups / launch-tasks / tracking-links / placements / traffic-sources / traffic-source-accounts
   ...campaignHandlers,
+
+  // 4.6 Tracking（F4）：conversions / status-history / rematch / reconciliation / webhook-token
+  ...trackingHandlers,
 ];

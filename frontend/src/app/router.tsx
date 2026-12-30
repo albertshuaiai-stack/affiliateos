@@ -27,6 +27,11 @@ import { NotFoundPage } from '@/pages/NotFoundPage';
 import { RegisterPage } from '@/pages/RegisterPage';
 import { SettingsPage } from '@/pages/SettingsPage';
 import { IntegrationsPage } from '@/pages/settings/IntegrationsPage';
+import { ConversionDetailPage } from '@/pages/tracking/ConversionDetailPage';
+import { ConversionsPage } from '@/pages/tracking/ConversionsPage';
+import { ReconciliationPage } from '@/pages/tracking/ReconciliationPage';
+import { TrackingLayout } from '@/pages/tracking/TrackingLayout';
+import { TrackingSyncPage } from '@/pages/tracking/TrackingSyncPage';
 import { VerifyEmailPage } from '@/pages/VerifyEmailPage';
 import { WorkspaceHomePage } from '@/pages/WorkspaceHomePage';
 import { PublicOnly, RequireAuth } from './guards';
@@ -173,12 +178,16 @@ export const appRoutes: RouteObject[] = [
                 path: 'tracking',
                 element: (
                   <RequirePermission permission="tracking:read">
-                    <ModulePlaceholderPage
-                      title="Tracking"
-                      description="转化 / 同步状态 / 对账功能建设中，敬请期待。"
-                    />
+                    <TrackingLayout />
                   </RequirePermission>
                 ),
+                children: [
+                  { index: true, element: <Navigate to="conversions" replace /> },
+                  { path: 'conversions', element: <ConversionsPage /> },
+                  { path: 'conversions/:conversionId', element: <ConversionDetailPage /> },
+                  { path: 'reconciliation', element: <ReconciliationPage /> },
+                  { path: 'sync', element: <TrackingSyncPage /> },
+                ],
               },
               {
                 path: 'commission',
@@ -219,6 +228,10 @@ export const appRoutes: RouteObject[] = [
               {
                 path: 'settings/traffic-source-accounts',
                 element: <LegacySettingsRedirect anchor="traffic-source-accounts" />,
+              },
+              {
+                path: 'settings/webhook-tokens',
+                element: <LegacySettingsRedirect anchor="webhook-tokens" />,
               },
             ],
           },

@@ -1,0 +1,382 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router';
+import { useQuery } from '@tanstack/react-query';
+import { listOffers } from '@/api/affiliate';
+import { listCampaigns } from '@/api/campaigns';
+import { listReconciliation } from '@/api/tracking';
+import { isApiError } from '@/api/problem';
+import { EmptyState } from '@/components/feedback/EmptyState';
+import { ErrorState } from '@/components/feedback/ErrorState';
+import { LoadingState } from '@/components/feedback/LoadingState';
+import { StatusBadge } from '@/components/StatusBadge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Select } from '@/components/ui/select';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableEmpty,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableWrapper,
+} from '@/components/ui/table';
+import {
+  countText,
+  defaultDateRange,
+  formatInstant,
+  metricText,
+  moneyText,
+} from '@/features/tracking/options';
+import { queryKeys } from '@/lib/queryKeys';
+import { statusBadgeText } from '@/lib/statusLabels';
+import { useUrlQuery } from '@/lib/url-state';
+
+interface FilterDraft {
+  dateFrom: string;
+  dateTo: string;
+  offerId: string;
+  campaignId: string;
+  asOf: string;
+}
+
+/**
+ * 对账快照（4.6，`/tracking/reconciliation`，只读）：
+ * 按「日期范围」（必填，默认最近 7 天）+ 可选 Offer / Campaign / as_of 查询每日花费与佣金核对记录；
+ * 指标（ROAS/EPC/CPA/转化率）直接展示接口返回值，不在前端回算。
+ */
+export function ReconciliationPage() {
+  const { ws = '' } = useParams<{ ws: string }>();
+  const { params, setQuery } = useUrlQuery();
+  const defaults = defaultDateRange();
+  const dateFrom = params.get('dateFrom') ?? defaults.dateFrom;
+  const dateTo = params.get('dateTo') ?? defaults.dateTo;
+  const offerId = params.get('offerId') ?? '';
+  const campaignId = params.get('campaignId') ?? '';
+  const asOf = params.get('asOf') ?? '';
+
+  const [draft, setDraft] = useState<FilterDraft>({ dateFrom, dateTo, offerId, campaignId, asOf });
+  useEffect(() => {
+    setDraft({
+      dateFrom: params.get('dateFrom') ?? defaults.dateFrom,
+      dateTo: params.get('dateTo') ?? defaults.dateTo,
+      offerId: params.get('offerId') ?? '',
+      campaignId: params.get('campaignId') ?? '',
+      asOf: params.get('asOf') ?? '',
+    });
+    // 仅跟随 URL 参数变化
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+
+  const reconcileQuery = useQuery({
+    queryKey: queryKeys.tracking.reconciliation(ws, {
+      dateFrom,
+      dateTo,
+      offerId,
+      campaignId,
+      asOf,
+    }),
+    queryFn: () =>
+      listReconciliation(ws, {
+        dateFrom,
+        dateTo,
+        offerId: offerId || undefined,
+        campaignId: campaignId || undefined,
+        asOf: asOf || undefined,
+      }),
+    enabled: ws.length > 0 && dateFrom !== '' && dateTo !== '',
+  });
+
+  const offersQuery = useQuery({
+    queryKey: queryKeys.affiliate.offers(ws, { page: 0, size: 100, reconcilePicker: true }),
+    queryFn: () => listOffers(ws, { page: 0, size: 100 }),
+    enabled: ws.length > 0,
+    staleTime: 60_000,
+  });
+  const campaignsQuery = useQuery({
+    queryKey: queryKeys.campaigns.list(ws, { page: 0, size: 100, reconcilePicker: true }),
+    queryFn: () => listCampaigns(ws, { page: 0, size: 100 }),
+    enabled: ws.length > 0,
+    staleTime: 60_000,
+  });
+  const offers = offersQuery.data?.items ?? [];
+  const campaigns = campaignsQuery.data?.items ?? [];
+
+  const applyFilters = (event: FormEvent) => {
+    event.preventDefault();
+    setQuery({
+      dateFrom: draft.dateFrom || null,
+      dateTo: draft.dateTo || null,
+      offerId: draft.offerId || null,
+      campaignId: draft.campaignId || null,
+      asOf: draft.asOf.trim() || null,
+    });
+  };
+
+  const clearFilters = () => {
+    setQuery({
+      dateFrom: null,
+      dateTo: null,
+      offerId: null,
+      campaignId: null,
+      asOf: null,
+    });
+  };
+
+  const hasFilter =
+    params.get('dateFrom') !== null ||
+    params.get('dateTo') !== null ||
+    offerId !== '' ||
+    campaignId !== '' ||
+    asOf !== '';
+
+  const records = reconcileQuery.data;
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        对账快照为只读：显示每日花费、点击、转化计数与佣金核对；数值与口径以接口返回为准（不在前端回算）。
+      </p>
+
+      <Card>
+        <CardContent className="pt-6">
+          <form onSubmit={applyFilters} className="flex flex-wrap items-end gap-3">
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-muted-foreground">日期（起，必填）</span>
+              <Input
+                aria-label="对账日起"
+                type="date"
+                className="h-8 w-36"
+                value={draft.dateFrom}
+                onChange={(event) => setDraft({ ...draft, dateFrom: event.target.value })}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-muted-foreground">日期（止，必填）</span>
+              <Input
+                aria-label="对账日止"
+                type="date"
+                className="h-8 w-36"
+                value={draft.dateTo}
+                onChange={(event) => setDraft({ ...draft, dateTo: event.target.value })}
+              />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-muted-foreground">Offer</span>
+              <Select
+                aria-label="按 Offer 筛选"
+                className="h-8 w-48"
+                value={draft.offerId}
+                onChange={(event) => setDraft({ ...draft, offerId: event.target.value })}
+              >
+                <option value="">全部</option>
+                {offers.map((offer) => (
+                  <option key={offer.id} value={offer.id}>
+                    {offer.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-muted-foreground">Campaign</span>
+              <Select
+                aria-label="按 Campaign 筛选"
+                className="h-8 w-48"
+                value={draft.campaignId}
+                onChange={(event) => setDraft({ ...draft, campaignId: event.target.value })}
+              >
+                <option value="">全部</option>
+                {campaigns.map((campaign) => (
+                  <option key={campaign.id} value={campaign.id}>
+                    {campaign.name}
+                  </option>
+                ))}
+              </Select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs text-muted-foreground">截至时间（可选）</span>
+              <Input
+                aria-label="截至时间"
+                className="h-8 w-56"
+                placeholder="如 2026-12-30T00:00:00Z"
+                value={draft.asOf}
+                onChange={(event) => setDraft({ ...draft, asOf: event.target.value })}
+              />
+            </label>
+            <Button type="submit" size="sm">
+              应用筛选
+            </Button>
+            {hasFilter ? (
+              <Button type="button" size="sm" variant="outline" onClick={clearFilters}>
+                清除筛选
+              </Button>
+            ) : null}
+          </form>
+        </CardContent>
+      </Card>
+
+      {reconcileQuery.isPending ? (
+        <LoadingState label="正在加载对账记录…" />
+      ) : reconcileQuery.isError ? (
+        <ErrorState
+          message={
+            isApiError(reconcileQuery.error) ? reconcileQuery.error.message : '加载对账记录失败'
+          }
+          code={isApiError(reconcileQuery.error) ? reconcileQuery.error.code : undefined}
+          onRetry={() => {
+            void reconcileQuery.refetch();
+          }}
+        />
+      ) : (
+        <>
+          <TableWrapper>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>日期</TableHead>
+                  <TableHead>账户 / 活动</TableHead>
+                  <TableHead>Campaign / Offer</TableHead>
+                  <TableHead>花费</TableHead>
+                  <TableHead>点击 / 展示</TableHead>
+                  <TableHead>转化（批准 / 待处理 / 拒绝 / 冲正）</TableHead>
+                  <TableHead>佣金（已批准）</TableHead>
+                  <TableHead>ROAS / EPC / CPA / 转化率</TableHead>
+                  <TableHead>状态</TableHead>
+                  <TableHead>标记</TableHead>
+                  <TableHead>截至</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {records && records.length > 0 ? (
+                  records.map((item, index) => (
+                    <TableRow
+                      key={`${item.reportDate}-${item.externalCampaignId ?? 'none'}-${item.offerId ?? index}`}
+                    >
+                      <TableCell className="whitespace-nowrap">{item.reportDate}</TableCell>
+                      <TableCell>
+                        <div>{item.externalAccountId ?? '—'}</div>
+                        <div className="text-xs text-muted-foreground">
+                          {item.externalCampaignId ?? '—'}
+                          {item.externalAdGroupId ? ` / ${item.externalAdGroupId}` : ''}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-0.5">
+                          {item.campaignId ? (
+                            <Link
+                              to={`/w/${ws}/campaigns/${item.campaignId}`}
+                              className="text-primary underline-offset-4 hover:underline"
+                            >
+                              {item.campaignId}
+                            </Link>
+                          ) : (
+                            <span className="text-muted-foreground">—</span>
+                          )}
+                          {item.offerId ? (
+                            <Link
+                              to={`/w/${ws}/affiliate/offers/${item.offerId}`}
+                              className="text-xs text-primary underline-offset-4 hover:underline"
+                            >
+                              {item.offerId}
+                            </Link>
+                          ) : null}
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {moneyText(item.costAmount, item.costCurrency)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {countText(item.clicks)} / {countText(item.impressions)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {item.conversionsApproved} / {item.conversionsPending} /{' '}
+                        {item.conversionsRejected} / {item.conversionsReversed}
+                      </TableCell>
+                      <TableCell
+                        className="whitespace-nowrap"
+                        title={`统一口径 ${textMoney(item.commissionApprovedNormalized)}；汇率 ${
+                          item.fxRate ?? '—'
+                        }（${item.fxSource ?? '—'}）`}
+                      >
+                        {moneyText(item.commissionApproved, item.commissionCurrency)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {metricText(item.roas)} / {metricText(item.epc)} / {metricText(item.cpa)} /{' '}
+                        {metricText(item.conversionRate)}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-0.5">
+                          <StatusBadge status={item.status} />
+                          <span className="text-xs text-muted-foreground">
+                            数据 {statusBadgeText(item.dataState)}
+                            {item.completeness
+                              ? ` / 完整性 ${statusBadgeText(item.completeness)}`
+                              : ''}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        {item.flags.length === 0 && item.qualityFlags.length === 0 ? (
+                          <span className="text-muted-foreground">—</span>
+                        ) : (
+                          <span
+                            className="text-xs"
+                            title={`业务标记：${item.flags.join(', ') || '—'}；质量标记：${
+                              item.qualityFlags.join(', ') || '—'
+                            }`}
+                          >
+                            {[...item.flags, ...item.qualityFlags].length} 项
+                          </span>
+                        )}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {formatInstant(item.asOf)}
+                      </TableCell>
+                    </TableRow>
+                  ))
+                ) : (
+                  <TableEmpty colSpan={11}>
+                    {hasFilter ? (
+                      <EmptyState
+                        title="没有匹配的对账记录"
+                        description="可以调整日期范围或清除筛选后重试。"
+                        action={
+                          <Button size="sm" variant="outline" onClick={clearFilters}>
+                            清除筛选
+                          </Button>
+                        }
+                      />
+                    ) : (
+                      <EmptyState
+                        title="该日期范围内暂无对账记录"
+                        description="对账记录由后台任务按日生成；生成后会出现在这里，可稍后刷新查看。"
+                      />
+                    )}
+                  </TableEmpty>
+                )}
+              </TableBody>
+            </Table>
+          </TableWrapper>
+          <div className="flex justify-end">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                void reconcileQuery.refetch();
+              }}
+            >
+              刷新
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function textMoney(value: string | number | null): string {
+  if (value === null || value === undefined || value === '') return '—';
+  return String(value);
+}

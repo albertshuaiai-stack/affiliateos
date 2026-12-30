@@ -4,7 +4,7 @@ AffiliateOS 内部运营控制台（Web Console）前端。技术栈按 ADR-009�
 **React 19 + TypeScript + Vite SPA**，与后端同仓库、独立构建（`npm run build` → `dist/` 静态文件，
 由 Nginx 同源托管 + `/api` 反代），运行时不依赖 Node。
 
-> 当前状态：**F3（4.4 Campaign 页面 + 首跑清单）+ F3 走查 P1 已落地**（`origin/feat/frontend@2321fea`）；F1+F2 已合入 main（`9df388b`）；其后按 F4 → 成员/邀请/设置/审计 → F5。
+> 当前状态：**F4（4.6 Tracking：转化 / 归因 / 对账 / Webhook 令牌）进行中**；F1–F3 已合入 main（F3 = `816d0da`）；其后按 4.1/4.2 设置页与成员/邀请/审计 → F5（等 4.7/4.10）。
 > F2 范围：平台目录、平台账号与凭证、Programs、Offers、佣金规则（含 tiers 表单）；剩余占位模块（Tracking/Commission/Analytics）见 F4/F5。
 > P1 反馈组件与文案规范：见「P1 修复」段（语义色 token、统一 StatusBadge、EmptyState/Toast/ErrorState、内部语言清理）。
 > 设计见 `docs/design/2026-12-30_16_前端_WebConsole_设计_v1.md`（v1.1，文档在工作区 `docs/`，不在本仓库）。
@@ -222,6 +222,29 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
   （Campaign 新建/概览/投放任务/广告组/追踪链接/版位/流量源账号；新建页 language / budgetCurrency / adGroupName 三字段无 aria-invalid 暂未接 describedby）；文案清理（确认说明去状态箭头/内部表名、
   选择占位、`已归档（不可恢复）`、`已吊销（不可再次操作）`、payload 包进「技术信息」折叠、设置/首页角色中文化、权限码列表移除、F2 残留英文状态机/OWNER 文案）。
 - **仍未覆盖（后续 commit）**：上述 3 字段 describedby；骨架屏；未保存变更提醒；Pagination 跳页；axe；部分字段名/术语仍英文。
+
+## F4 已落地（4.6 Tracking：转化 / 归因 / 对账 / Webhook 令牌）
+
+- **路由**：`/w/:ws/tracking` → 重定向 `conversions`；`/tracking/conversions`（转化列表，`tracking:read`）、`/tracking/conversions/:conversionId`（详情）、
+  `/tracking/reconciliation`（对账）、`/tracking/sync`（同步与数据质量：接口未提供，占位空态）；`/settings/webhook-tokens` → 重定向 `/settings/integrations#webhook-tokens`（`tracking:manage` 可见操作区）。
+- **转化列表**：筛选（归因日 from/to 默认最近 7 天、状态、匹配状态、Offer、Campaign、测试数据〔排除（默认）/仅测试/全部〕）入 URL + 应用/清除；
+  分页（后端 `page` 0 起，`size` 1–100）；列：归因日、转化时间、订单/转化 ID（+测试标记）、平台/账号、状态徽标、匹配/归因级别、Campaign/Offer 链接、佣金、金额、
+  归因版本、更新时间、查看详情；空态（有筛选 → 清除筛选；无数据 → 回传到来说明）；错误重试；刷新按钮。
+- **转化详情**：基本信息（含技术信息折叠：内部 ID/事件 ID/归因方式）、当前归因（版本/级别/状态/方式/窗口/模型/规则/匹配时间 + 技术信息折叠：归因记录 ID / 原始 subid / 外部标识；
+  UNMATCHED 显示「暂无归因记录」）、状态历史表；`重新归因`（`tracking:manage`；低影响确认 → POST rematch `{conversionIds:[id]}` → 结果 toast + 失效查询；失败保留对话框显示错误）。
+- **对账快照**：日期范围（必填，默认最近 7 天）+ Offer/Campaign/asOf 筛选入 URL；列：日期、账户/活动、Campaign/Offer 链接、花费、点击/展示、转化计数（批准/待处理/拒绝/冲正）、
+  佣金（已批准；title 含统一口径与汇率）、ROAS/EPC/CPA/转化率（直接展示接口值，不回算）、状态+数据状态+完整性、标记数量（title 列出 flags/qualityFlags）、截至时间；
+  空态/错误/刷新；只读。
+- **Webhook 令牌**（integrations `#webhook-tokens`）：选择平台账号（`GET /network-accounts`）→「创建 / 轮换令牌」（高影响确认 + 勾选 → POST，`SecretRevealDialog` 一次性显示
+  token + 回调地址 `origin + webhookPath`）→「吊销令牌」（确认 + 勾选 → DELETE 204）；**无查询当前令牌/状态的接口**，页面不展示当前令牌（提示丢失后请轮换）。
+- **API 对齐（4.6.4 as-built）**：`GET /conversions`（Spring Data 形状 → `Page<T>` 适配）、`GET /conversions/{id}`、`GET /conversions/{id}/status-history`、
+  `POST /conversions/rematch`、`GET /reconciliation`（dateFrom/dateTo 必填）、`POST/DELETE /network-accounts/{accountId}/webhook-token`。
+- **测试**：`features/tracking/options.ts`（标签/金额/日期辅助）；`test/msw/tracking-handlers.ts`（转化 5 条含测试/UNMATCHED、详情归因与历史、对账 3 条、令牌创建/轮换/吊销；
+  ws-1 OWNER 可读可写，ws-2 MEMBER 无 tracking:read → 403）；页面测试：`tracking/conversions.test.tsx`、`conversion-detail.test.tsx`、`reconciliation.test.tsx`、`settings/webhook-tokens.test.tsx`。
+- **未覆盖/待接口**：`/tracking/sync`（日完整性/新鲜度/质量事件无读接口，占位）；对账 runs 列表无接口（仅 records）；对账 groupBy 未做筛选（后端参数透传保留）；归因历史多版本展示仅当前（详情接口只给 currentAttribution）；
+  rematch「全部/按日期」入口未做（详情页单条）；首页首跑清单第 5 步数据接口仍 4.10 待接。
+  **Known limitation（小稽台账 M-22，不阻塞 Phase A）**：`/tracking/sync` 占位（4.6.4 as-built 无 sync/质量事件读接口；reconciliation 仅 records 无 runs）；后续接口就绪后按本页结构接入。
+- **负载下测试稳定性**：`test/setup.ts` `asyncUtilTimeout` 3s→5s、`vite.config.ts` `testTimeout` 15s（主队列重负载下长链路用例首屏/多查询偶发超时；小稽已认可）。
 
 ## 未落地（F2 之后 / 待接口）
 
