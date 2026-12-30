@@ -276,6 +276,21 @@ class CampaignDomainTests {
         assertEquals(LaunchTask.MAX_ATTEMPTS, exhausted.getAttempt());
         assertNotNull(exhausted.getFinishedAt());
 
+        LaunchTask capped = LaunchTask.create(WS, CAMPAIGN, null, null, "GOOGLE_ADS", accountId,
+                LaunchTaskAction.PAUSE, Map.of(), "9".repeat(64), null);
+        capped.claim("c1", t0.plusSeconds(60), t0);
+        capped.claim("c2", t0.plusSeconds(180), t0.plusSeconds(120));
+        capped.claim("c3", t0.plusSeconds(300), t0.plusSeconds(240));
+        assertEquals(3, capped.getAttempt());
+        assertThrows(IllegalStateException.class,
+                () -> capped.claim("c4", t0.plusSeconds(420), t0.plusSeconds(360)));
+        assertEquals(3, capped.getAttempt());
+        capped.markDeadOnLeaseExpired("TIMEOUT", "TIMEOUT", "lease expired after max attempts", t0.plusSeconds(360));
+        assertEquals(LaunchTaskStatus.DEAD, capped.getStatus());
+        assertNull(capped.getClaimToken());
+        assertThrows(IllegalStateException.class,
+                () -> capped.claim("c5", t0.plusSeconds(500), t0.plusSeconds(400)));
+
         LaunchTask cancellable = LaunchTask.create(WS, CAMPAIGN, null, null, "GOOGLE_ADS", accountId,
                 LaunchTaskAction.PAUSE, Map.of(), "0".repeat(64), null);
         cancellable.cancel(t0);

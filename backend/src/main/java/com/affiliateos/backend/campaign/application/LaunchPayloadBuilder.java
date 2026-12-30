@@ -171,9 +171,31 @@ public class LaunchPayloadBuilder {
 
     public String digest(Map<String, Object> payload) {
         try {
-            return IntegrationTokens.sha256Hex(jsonMapper.writeValueAsString(payload));
+            return IntegrationTokens.sha256Hex(jsonMapper.writeValueAsString(canonicalize(payload)));
         } catch (RuntimeException exception) {
             throw new IllegalStateException("Unable to serialize launch payload", exception);
         }
+    }
+
+    /**
+     * Canonical form: object keys sorted lexicographically at every nesting level
+     * (array order preserved), so the digest does not depend on map insertion order.
+     */
+    private static Object canonicalize(Object value) {
+        if (value instanceof Map<?, ?> map) {
+            java.util.Map<String, Object> sorted = new java.util.TreeMap<>();
+            for (Map.Entry<?, ?> entry : map.entrySet()) {
+                sorted.put(String.valueOf(entry.getKey()), canonicalize(entry.getValue()));
+            }
+            return sorted;
+        }
+        if (value instanceof java.util.List<?> list) {
+            java.util.List<Object> sorted = new java.util.ArrayList<>();
+            for (Object item : list) {
+                sorted.add(canonicalize(item));
+            }
+            return sorted;
+        }
+        return value;
     }
 }

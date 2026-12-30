@@ -145,9 +145,10 @@ public class LaunchTask {
      * rotates the claim token (the single lease token required on the callback).
      */
     public void claim(String newClaimToken, Instant leaseUntil, Instant now) {
+        boolean leaseExpired = (status == LaunchTaskStatus.CLAIMED || status == LaunchTaskStatus.EXECUTING)
+                && this.leaseUntil != null && this.leaseUntil.isBefore(now);
         boolean claimable = status == LaunchTaskStatus.QUEUED
-                || ((status == LaunchTaskStatus.CLAIMED || status == LaunchTaskStatus.EXECUTING)
-                    && this.leaseUntil != null && this.leaseUntil.isBefore(now));
+                || (leaseExpired && attempt < MAX_ATTEMPTS);
         if (!claimable) {
             throw new IllegalStateException("Launch task cannot be claimed in status " + status);
         }
@@ -169,6 +170,23 @@ public class LaunchTask {
             throw new IllegalStateException("Launch task cannot start executing in status " + status);
         }
         this.status = LaunchTaskStatus.EXECUTING;
+    }
+
+    /**
+     * Lease expired after MAX_ATTEMPTS claims: the task is spent and must become
+     * DEAD instead of being claimed again (P1-1; no attempt 4).
+     */
+    public void markDeadOnLeaseExpired(String categoryCode, String code, String summary, Instant now) {
+        if (status != LaunchTaskStatus.CLAIMED && status != LaunchTaskStatus.EXECUTING) {
+            throw new IllegalStateException("Launch task cannot expire in status " + status);
+        }
+        this.errorCategory = truncate(categoryCode, 30);
+        this.errorCode = truncate(code, MAX_ERROR_CODE);
+        this.errorSummary = truncate(summary, MAX_ERROR_SUMMARY);
+        this.claimToken = null;
+        this.leaseUntil = null;
+        this.status = LaunchTaskStatus.DEAD;
+        this.finishedAt = now;
     }
 
     public void markSucceeded(String claimToken, Instant now) {

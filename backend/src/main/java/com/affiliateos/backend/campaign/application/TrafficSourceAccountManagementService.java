@@ -129,7 +129,7 @@ public class TrafficSourceAccountManagementService {
 
     @Transactional(readOnly = true)
     public List<TrafficSourceAccountView> listAccounts(UUID workspaceId, UUID actorUserId) {
-        authorizationService.requirePermission(actorUserId, workspaceId, CampaignPermissions.READ);
+        authorizationService.requirePermission(actorUserId, workspaceId, CampaignPermissions.MANAGE);
         return accountRepository.findAllByWorkspaceIdOrderByCreatedAtAsc(workspaceId).stream()
                 .map(TrafficSourceAccountView::from).toList();
     }

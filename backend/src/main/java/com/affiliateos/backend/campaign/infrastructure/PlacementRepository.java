@@ -24,6 +24,9 @@ public interface PlacementRepository extends Repository<Placement, UUID> {
 
     boolean existsByWorkspaceIdAndCampaignIdAndName(UUID workspaceId, UUID campaignId, String name);
 
+    boolean existsByWorkspaceIdAndCampaignIdAndNameAndIdNot(
+            UUID workspaceId, UUID campaignId, String name, UUID id);
+
     Placement save(Placement placement);
 
     Placement saveAndFlush(Placement placement);

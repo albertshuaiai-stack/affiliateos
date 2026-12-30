@@ -2,6 +2,8 @@ package com.affiliateos.backend.campaign.web;
 
 import com.affiliateos.backend.campaign.application.TrafficSourceAccountView;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+
 import java.time.Instant;
 import java.util.UUID;
 
@@ -17,6 +19,7 @@ public record TrafficSourceAccountResponse(
         boolean adsPushEnabled,
         int tokenVersion,
         Instant lastPushAt,
+        @JsonInclude(JsonInclude.Include.NON_NULL)
         String token,
         Instant createdAt,
         Instant updatedAt

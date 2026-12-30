@@ -172,6 +172,9 @@ class CampaignLaunchPostgresIntegrationTests {
         assertEquals(CUSTOMER, CUSTOMER);
 
         mockMvc.perform(get(ACCOUNTS, workspace.getId()).header(HttpHeaders.AUTHORIZATION, bearerToken(member)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+        mockMvc.perform(get(ACCOUNTS, workspace.getId()).header(HttpHeaders.AUTHORIZATION, bearerToken(owner)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1))
                 .andExpect(jsonPath("$[0].token").doesNotExist());
@@ -504,6 +507,29 @@ class CampaignLaunchPostgresIntegrationTests {
                 .andExpect(jsonPath("$.code").value("CAMPAIGN_MAPPING_CONFLICT"));
         assertEquals("DRAFT", stringQuery("SELECT status FROM campaigns WHERE id = ?", fifthCampaignId));
         assertEquals(0, count("SELECT COUNT(*) FROM launch_task_results WHERE task_id = ?", fifthTaskId));
+
+        // P1-1: lease expiry after MAX_ATTEMPTS=3 marks the task DEAD (no attempt 4)
+        String sixth = createCampaign(owner, workspace, offer);
+        UUID sixthCampaignId = UUID.fromString(JsonPath.read(sixth, "$.id"));
+        UUID sixthTaskId = createTask(owner, workspace, sixthCampaignId, accountId);
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            mockMvc.perform(post(MACHINE + "/{taskId}/claim", sixthTaskId).header(TOKEN_HEADER, token))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.attempt").value(attempt));
+            jdbcTemplate.update("UPDATE launch_tasks SET lease_until = now() - interval '1 minute' WHERE id = ?",
+                    sixthTaskId);
+        }
+        mockMvc.perform(post(MACHINE + "/{taskId}/claim", sixthTaskId).header(TOKEN_HEADER, token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_LAUNCH_TASK_STATE"));
+        assertEquals("DEAD", stringQuery("SELECT status FROM launch_tasks WHERE id = ?", sixthTaskId));
+        assertEquals(1, count("SELECT COUNT(*) FROM launch_task_results WHERE task_id = ?", sixthTaskId));
+        assertEquals(3, jdbcTemplate.queryForObject(
+                "SELECT attempt FROM launch_tasks WHERE id = ?", Integer.class, sixthTaskId));
+        mockMvc.perform(post(MACHINE + "/{taskId}/claim", sixthTaskId).header(TOKEN_HEADER, token))
+                .andExpect(status().isConflict());
+        assertEquals("DEAD", stringQuery("SELECT status FROM launch_tasks WHERE id = ?", sixthTaskId));
+        assertEquals(1, count("SELECT COUNT(*) FROM launch_task_results WHERE task_id = ?", sixthTaskId));
 
         // cross-workspace isolation for machine API
         Workspace otherWorkspace = createWorkspace("launch-other");

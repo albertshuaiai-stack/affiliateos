@@ -23,6 +23,8 @@ import com.affiliateos.backend.campaign.infrastructure.TrafficSourceAccountRepos
 import com.affiliateos.backend.workspace.api.WorkspaceLookup;
 
 import org.springframework.stereotype.Service;
+
+import tools.jackson.databind.json.JsonMapper;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
@@ -52,6 +54,8 @@ public class AdsFrontIntegrationService {
     private static final Pattern EXTERNAL_ACCOUNT = Pattern.compile("^[0-9]{4,33}$");
     private static final int MAX_ERROR_CODE = 60;
     private static final int MAX_ERROR_SUMMARY = 500;
+    private static final int MAX_LIST_TASKS = 100;
+    private static final int MAX_SUMMARY_BYTES = 16 * 1024;
 
     public record ClaimResult(LaunchTaskView task, String claimToken) {
     }
@@ -66,6 +70,7 @@ public class AdsFrontIntegrationService {
     private final WorkspaceLookup workspaceLookup;
     private final AuditLogService auditLogService;
     private final LaunchPayloadBuilder payloadBuilder;
+    private final JsonMapper jsonMapper;
 
     public AdsFrontIntegrationService(
             TrafficSourceAccountRepository accountRepository,
@@ -77,7 +82,8 @@ public class AdsFrontIntegrationService {
             CampaignAdMappingRepository mappingRepository,
             WorkspaceLookup workspaceLookup,
             AuditLogService auditLogService,
-            LaunchPayloadBuilder payloadBuilder
+            LaunchPayloadBuilder payloadBuilder,
+            JsonMapper jsonMapper
     ) {
         this.accountRepository = accountRepository;
         this.launchTaskRepository = launchTaskRepository;
@@ -89,6 +95,7 @@ public class AdsFrontIntegrationService {
         this.workspaceLookup = workspaceLookup;
         this.auditLogService = auditLogService;
         this.payloadBuilder = payloadBuilder;
+        this.jsonMapper = jsonMapper;
     }
 
     @Transactional(readOnly = true)
@@ -109,21 +116,33 @@ public class AdsFrontIntegrationService {
                         account.getWorkspaceId(), account.getId(), statuses)
                 .stream()
                 .filter(task -> campaignId == null || campaignId.equals(task.getCampaignId()))
+                .limit(MAX_LIST_TASKS)
                 .map(LaunchTaskView::from)
                 .toList();
     }
 
-    @Transactional
+    @Transactional(noRollbackFor = InvalidLaunchTaskStateException.class)
     public ClaimResult claim(String rawToken, UUID taskId) {
         TrafficSourceAccount account = authenticate(rawToken);
         workspaceLookup.lockForUpdate(account.getWorkspaceId())
                 .orElseThrow(WorkspaceAccessDeniedException::new);
         LaunchTask task = ownedTaskForUpdate(account, taskId);
+        Instant now = Instant.now();
+        if (task.isLeaseExpired(now) && task.getAttempt() >= LaunchTask.MAX_ATTEMPTS) {
+            // P1-1: exhausted lease -> DEAD + immutable error result, never claimable again.
+            task.markDeadOnLeaseExpired("TIMEOUT", "TIMEOUT",
+                    "Launch task lease expired after max attempts", now);
+            launchTaskRepository.saveAndFlush(task);
+            resultRepository.save(LaunchTaskResult.create(
+                    account.getWorkspaceId(), task.getId(), account.getExternalAccountId(), null,
+                    List.of(), List.of(), null, null, null, null, null,
+                    "TIMEOUT", "TIMEOUT", null, task.getStartedAt(), now));
+            throw new InvalidLaunchTaskStateException();
+        }
         if (task.isTerminal()) {
             throw new InvalidLaunchTaskStateException();
         }
         String claimToken = IntegrationTokens.generate();
-        Instant now = Instant.now();
         try {
             task.claim(claimToken, now.plus(CLAIM_LEASE), now);
         } catch (IllegalStateException exception) {
@@ -156,6 +175,7 @@ public class AdsFrontIntegrationService {
         if (command.success() == null) {
             throw new CampaignValidationException("success is required.");
         }
+        validateCallbackPayload(command);
         Instant now = Instant.now();
         if (Boolean.TRUE.equals(command.success())) {
             applySuccess(account, task, command, now);
@@ -230,6 +250,10 @@ public class AdsFrontIntegrationService {
             if (!group.getCampaignId().equals(campaign.getId())) {
                 throw new AdGroupNotFoundException();
             }
+            if (group.getStatus() != com.affiliateos.backend.campaign.domain.AdGroupStatus.DRAFT
+                    && group.getStatus() != com.affiliateos.backend.campaign.domain.AdGroupStatus.ACTIVE) {
+                throw new InvalidAdGroupStateException();
+            }
         }
         if (!groupBindings.keySet().containsAll(payloadGroupIds)) {
             throw new CampaignValidationException("externalAdGroups must cover every ad group in the launch payload.");
@@ -259,6 +283,10 @@ public class AdsFrontIntegrationService {
                         .orElseThrow(CampaignNotFoundException::new);
                 if (!ad.getCampaignId().equals(campaign.getId()) || !groupBindings.containsKey(ad.getAdgroupId())) {
                     throw new CampaignValidationException("externalAds references an ad outside the launch payload.");
+                }
+                if (ad.getStatus() != com.affiliateos.backend.campaign.domain.AdStatus.DRAFT
+                        && ad.getStatus() != com.affiliateos.backend.campaign.domain.AdStatus.ACTIVE) {
+                    throw new CampaignValidationException("ad cannot be activated in its current status.");
                 }
                 if (adExternalByInternal.put(ad.getId(), binding.externalAdId().trim()) != null) {
                     throw new CampaignValidationException("externalAds contains duplicate ads.");
@@ -301,17 +329,29 @@ public class AdsFrontIntegrationService {
                 command.requestSummary(), command.responseSummary(), command.httpStatus(),
                 null, null, command.rawHash(), startedAt, finishedAt));
 
-        campaign.activateOnLaunchResult();
+        try {
+            campaign.activateOnLaunchResult();
+        } catch (IllegalStateException exception) {
+            throw new InvalidCampaignStateException();
+        }
         campaignRepository.saveAndFlush(campaign);
         for (UUID groupId : groupBindings.keySet()) {
             AdGroup group = adGroupRepository.findByIdAndWorkspaceId(groupId, account.getWorkspaceId())
                     .orElseThrow(AdGroupNotFoundException::new);
-            group.activateOnLaunchResult();
+            try {
+                group.activateOnLaunchResult();
+            } catch (IllegalStateException exception) {
+                throw new InvalidAdGroupStateException();
+            }
             adGroupRepository.saveAndFlush(group);
         }
         for (UUID adId : adExternalByInternal.keySet()) {
             Ad ad = adRepository.findByIdAndWorkspaceId(adId, account.getWorkspaceId()).orElseThrow();
-            ad.activateOnLaunchResult();
+            try {
+                ad.activateOnLaunchResult();
+            } catch (IllegalStateException exception) {
+                throw new CampaignValidationException("ad cannot be activated in its current status.");
+            }
             adRepository.saveAndFlush(ad);
         }
         task.markSucceeded(command.claimToken(), now);
@@ -411,6 +451,34 @@ public class AdsFrontIntegrationService {
                 account.getWorkspaceId(), "GOOGLE_ADS", account.getExternalAccountId(),
                 externalCampaignId, externalAdgroupId, externalAdId,
                 campaign.getId(), adgroupId, adId, campaign.getOfferId(), campaign.getCountry()));
+    }
+
+    private void validateCallbackPayload(LaunchResultCommand command) {
+        if (command.httpStatus() != null && (command.httpStatus() < 100 || command.httpStatus() > 599)) {
+            throw new CampaignValidationException("httpStatus must be between 100 and 599.");
+        }
+        if (command.rawHash() != null && !command.rawHash().isBlank()
+                && !command.rawHash().trim().matches("^[0-9a-fA-F]{64}$")) {
+            throw new CampaignValidationException("rawHash must be a 64-character hex digest.");
+        }
+        validateSummary(command.requestSummary(), "requestSummary");
+        validateSummary(command.responseSummary(), "responseSummary");
+    }
+
+    private void validateSummary(Map<String, Object> summary, String field) {
+        if (summary == null) {
+            return;
+        }
+        try {
+            String json = jsonMapper.writeValueAsString(summary);
+            if (json.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_SUMMARY_BYTES) {
+                throw new CampaignValidationException(field + " exceeds 16 KB.");
+            }
+        } catch (CampaignValidationException exception) {
+            throw exception;
+        } catch (RuntimeException exception) {
+            throw new CampaignValidationException(field + " must be a JSON object.");
+        }
     }
 
     private LaunchTask ownedTaskForUpdate(TrafficSourceAccount account, UUID taskId) {

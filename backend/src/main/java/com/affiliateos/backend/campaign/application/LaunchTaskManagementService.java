@@ -98,11 +98,7 @@ public class LaunchTaskManagementService {
             throw new CampaignValidationException("traffic source account is revoked.");
         }
         if (adGroupId != null) {
-            AdGroup group = adGroupRepository.findByIdAndWorkspaceId(adGroupId, workspaceId)
-                    .orElseThrow(AdGroupNotFoundException::new);
-            if (!group.getCampaignId().equals(campaignId)) {
-                throw new AdGroupNotFoundException();
-            }
+            throw new CampaignValidationException("adGroupId is not applicable to CREATE_CAMPAIGN.");
         }
         AffiliateOfferLookup.OfferSnapshot offer = offerLookup.findOffer(workspaceId, campaign.getOfferId())
                 .orElseThrow(CampaignOfferNotFoundException::new);
