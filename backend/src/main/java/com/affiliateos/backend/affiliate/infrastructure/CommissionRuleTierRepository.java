@@ -3,6 +3,7 @@ package com.affiliateos.backend.affiliate.infrastructure;
 import com.affiliateos.backend.affiliate.domain.CommissionRuleTier;
 import org.springframework.data.repository.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.UUID;
 
@@ -15,6 +16,11 @@ public interface CommissionRuleTierRepository extends Repository<CommissionRuleT
     List<CommissionRuleTier> findAllByWorkspaceIdAndRuleIdOrderByTierOrderAsc(
             UUID workspaceId,
             UUID ruleId
+    );
+
+    List<CommissionRuleTier> findAllByWorkspaceIdAndRuleIdInOrderByRuleIdAscTierOrderAsc(
+            UUID workspaceId,
+            Collection<UUID> ruleIds
     );
 
     void deleteAllByWorkspaceIdAndRuleId(UUID workspaceId, UUID ruleId);
