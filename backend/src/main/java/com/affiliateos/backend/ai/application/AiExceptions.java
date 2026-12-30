@@ -1,0 +1,281 @@
+package com.affiliateos.backend.ai.application;
+
+import com.affiliateos.backend.platform.exception.ErrorCodeCarrier;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+
+/**
+ * Stable error contracts for the 4.8 control plane (design 4.8 §4.2). Each
+ * exception implements ErrorCodeCarrier so the platform ApiExceptionHandler
+ * renders ProblemDetail + code + no-store consistently.
+ */
+public final class AiExceptions {
+
+    private AiExceptions() {
+    }
+
+    public static class AgentNotFoundException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentNotFoundException() {
+            super("The agent was not found.");
+        }
+
+        @Override
+        public String code() {
+            return "AGENT_NOT_FOUND";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.NOT_FOUND;
+        }
+
+        @Override
+        public String title() {
+            return "Agent not found";
+        }
+    }
+
+    public static class AgentVersionNotFoundException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentVersionNotFoundException() {
+            super("The agent version was not found.");
+        }
+
+        @Override
+        public String code() {
+            return "AGENT_VERSION_NOT_FOUND";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.NOT_FOUND;
+        }
+
+        @Override
+        public String title() {
+            return "Agent version not found";
+        }
+    }
+
+    public static class AgentTaskNotFoundException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentTaskNotFoundException() {
+            super("The agent task was not found.");
+        }
+
+        @Override
+        public String code() {
+            return "AGENT_TASK_NOT_FOUND";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.NOT_FOUND;
+        }
+
+        @Override
+        public String title() {
+            return "Agent task not found";
+        }
+    }
+
+    public static class AgentRunNotFoundException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentRunNotFoundException() {
+            super("The agent run was not found.");
+        }
+
+        @Override
+        public String code() {
+            return "AGENT_RUN_NOT_FOUND";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.NOT_FOUND;
+        }
+
+        @Override
+        public String title() {
+            return "Agent run not found";
+        }
+    }
+
+    public static class AgentApprovalNotFoundException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentApprovalNotFoundException() {
+            super("The agent approval was not found.");
+        }
+
+        @Override
+        public String code() {
+            return "AGENT_APPROVAL_NOT_FOUND";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.NOT_FOUND;
+        }
+
+        @Override
+        public String title() {
+            return "Agent approval not found";
+        }
+    }
+
+    public static class PromptVersionNotFoundException extends RuntimeException implements ErrorCodeCarrier {
+        public PromptVersionNotFoundException() {
+            super("The prompt version was not found.");
+        }
+
+        @Override
+        public String code() {
+            return "PROMPT_VERSION_NOT_FOUND";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.NOT_FOUND;
+        }
+
+        @Override
+        public String title() {
+            return "Prompt version not found";
+        }
+    }
+
+    public static class InvalidAgentStateException extends RuntimeException implements ErrorCodeCarrier {
+        public InvalidAgentStateException(String message) {
+            super(message);
+        }
+
+        @Override
+        public String code() {
+            return "INVALID_AGENT_STATE";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.CONFLICT;
+        }
+
+        @Override
+        public String title() {
+            return "Invalid agent state";
+        }
+    }
+
+    public static class InvalidAgentTaskStateException extends RuntimeException implements ErrorCodeCarrier {
+        public InvalidAgentTaskStateException(String message) {
+            super(message);
+        }
+
+        @Override
+        public String code() {
+            return "INVALID_AGENT_TASK_STATE";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.CONFLICT;
+        }
+
+        @Override
+        public String title() {
+            return "Invalid agent task state";
+        }
+    }
+
+    public static class AgentApprovalNotAvailableException extends RuntimeException implements ErrorCodeCarrier {
+        private final String code;
+
+        public AgentApprovalNotAvailableException(String code, String message) {
+            super(message);
+            this.code = code;
+        }
+
+        public static AgentApprovalNotAvailableException expired() {
+            return new AgentApprovalNotAvailableException(
+                    "AGENT_APPROVAL_EXPIRED", "The approval has expired.");
+        }
+
+        public static AgentApprovalNotAvailableException notAvailable(String message) {
+            return new AgentApprovalNotAvailableException("AGENT_APPROVAL_NOT_AVAILABLE", message);
+        }
+
+        @Override
+        public String code() {
+            return code;
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.CONFLICT;
+        }
+
+        @Override
+        public String title() {
+            return "Approval not available";
+        }
+    }
+
+    public static class AgentValidationException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentValidationException(String message) {
+            super(message);
+        }
+
+        @Override
+        public String code() {
+            return "VALIDATION_FAILED";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.BAD_REQUEST;
+        }
+
+        @Override
+        public String title() {
+            return "Validation failed";
+        }
+    }
+
+    public static class AgentDataConflictException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentDataConflictException(String message) {
+            super(message);
+        }
+
+        @Override
+        public String code() {
+            return "DATA_CONFLICT";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.CONFLICT;
+        }
+
+        @Override
+        public String title() {
+            return "Data conflict";
+        }
+    }
+
+    public static class IdempotencyKeyConflictException extends RuntimeException implements ErrorCodeCarrier {
+        public IdempotencyKeyConflictException() {
+            super("The idempotency key was already used with a different payload.");
+        }
+
+        @Override
+        public String code() {
+            return "IDEMPOTENCY_KEY_CONFLICT";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.CONFLICT;
+        }
+
+        @Override
+        public String title() {
+            return "Idempotency key conflict";
+        }
+    }
+}
