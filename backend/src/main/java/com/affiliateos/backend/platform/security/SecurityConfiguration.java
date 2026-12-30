@@ -53,6 +53,15 @@ public class SecurityConfiguration {
                 ).permitAll()
 
                 .requestMatchers(
+                    "/api/v1/integrations/ads-front/**"
+                ).permitAll()
+
+                .requestMatchers(
+                    HttpMethod.GET,
+                    "/api/v1/t/**"
+                ).permitAll()
+
+                .requestMatchers(
                     HttpMethod.GET,
                     "/actuator/health",
                     "/actuator/health/**"
