@@ -387,6 +387,13 @@ BEGIN
         END IF;
     END LOOP;
 
+    -- Analytics exports (4.10.6): export_jobs SELECT/INSERT/UPDATE (worker updates
+    -- state/file metadata; no DELETE - job metadata is kept).
+    IF to_regclass('public.export_jobs') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.export_jobs
+            TO affiliateos_app;
+    END IF;
+
     -- Flyway schema history: SELECT only.
     IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
         EXECUTE

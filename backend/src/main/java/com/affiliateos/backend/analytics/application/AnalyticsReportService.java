@@ -10,7 +10,6 @@ import com.affiliateos.backend.analytics.infrastructure.CampaignMetricRepository
 import com.affiliateos.backend.analytics.infrastructure.DailyMetricRepository;
 import com.affiliateos.backend.analytics.infrastructure.MetricRefreshRunRepository;
 import com.affiliateos.backend.analytics.infrastructure.ReportingSettingsRepository;
-import com.affiliateos.backend.analytics.infrastructure.TrackingFactsQuery;
 import com.affiliateos.backend.authorization.application.WorkspaceAuthorizationService;
 
 import org.springframework.stereotype.Service;
@@ -79,8 +78,7 @@ public class AnalyticsReportService {
     private final CampaignMetricRepository campaignMetricRepository;
     private final MetricRefreshRunRepository runRepository;
     private final ReportingSettingsRepository settingsRepository;
-    private final TrackingFactsQuery factsQuery;
-    private final AnalyticsProperties properties;
+    private final AnalyticsDataStateEvaluator dataStateEvaluator;
 
     public AnalyticsReportService(
             WorkspaceAuthorizationService authorizationService,
@@ -88,16 +86,14 @@ public class AnalyticsReportService {
             CampaignMetricRepository campaignMetricRepository,
             MetricRefreshRunRepository runRepository,
             ReportingSettingsRepository settingsRepository,
-            TrackingFactsQuery factsQuery,
-            AnalyticsProperties properties
+            AnalyticsDataStateEvaluator dataStateEvaluator
     ) {
         this.authorizationService = authorizationService;
         this.dailyMetricRepository = dailyMetricRepository;
         this.campaignMetricRepository = campaignMetricRepository;
         this.runRepository = runRepository;
         this.settingsRepository = settingsRepository;
-        this.factsQuery = factsQuery;
-        this.properties = properties;
+        this.dataStateEvaluator = dataStateEvaluator;
     }
 
     // ------------------------------------------------------------------ overview
@@ -652,78 +648,14 @@ public class AnalyticsReportService {
         String displayTimezone = settingsRepository.findById(workspaceId)
                 .map(ReportingSettings::getDisplayTimezone)
                 .orElse(ReportingSettings.DEFAULT_TIMEZONE);
-        String dataState = dataState(workspaceId, flags, hasRows, dataDays, pendingConversions);
+        String dataState = dataStateEvaluator.evaluate(
+                workspaceId, flags, hasRows, dataDays, pendingConversions);
         return new AnalyticsReportViews.Meta(
                 range.from(), range.to(), currency, now, freshness,
                 AnalyticsFormulaVersion.CURRENT,
                 "metric_date = source account-local date; display=" + displayTimezone,
                 dataState, new ArrayList<>(flags),
-                disclosure(range, currency, dataState, flags));
-    }
-
-    /**
-     * Data state per 词典 v1 / 4.6.4 FINAL rule (review 4.10.4 P1-2):
-     * UNKNOWN when the window has no rows; PROVISIONAL when any row carries a
-     * quality flag (FX_MISSING / MULTI_CURRENCY / MISSING_MAPPING /
-     * MISSING_METRICS / NO_COST_CURRENCY / UNMATCHED_EXCLUDED), when pending
-     * conversions exist in the window, or when any data day is newer than
-     * today (UTC) - 92 days (affiliateos.analytics.final-cutoff-days,
-     * conservative UTC instead of the account time zone); otherwise FINAL only
-     * when every data day is COMPLETE in 4.6 metric_day_state, PARTIAL when
-     * only some data days are COMPLETE. STATUS_RESTATED is not emitted by 4.10
-     * in Phase A.
-     */
-    private String dataState(
-            UUID workspaceId,
-            Set<String> flags,
-            boolean hasRows,
-            Set<LocalDate> dataDays,
-            long pendingConversions
-    ) {
-        if (!hasRows) {
-            return "UNKNOWN";
-        }
-        if (!flags.isEmpty() || pendingConversions > 0) {
-            return "PROVISIONAL";
-        }
-        LocalDate cutoff = LocalDate.now(ZoneOffset.UTC).minusDays(properties.getFinalCutoffDays());
-        for (LocalDate day : dataDays) {
-            if (day.isAfter(cutoff)) {
-                return "PROVISIONAL";
-            }
-        }
-        if (dataDays.isEmpty()) {
-            return "PROVISIONAL";
-        }
-        Map<LocalDate, int[]> states = factsQuery.metricDayStates(
-                workspaceId, dataDays.iterator().next(), dataDays.stream().max(LocalDate::compareTo).orElseThrow());
-        int completeDays = 0;
-        for (LocalDate day : dataDays) {
-            int[] counts = states.get(day);
-            if (counts != null && counts[0] > 0 && counts[1] == counts[0]) {
-                completeDays++;
-            }
-        }
-        if (completeDays == dataDays.size()) {
-            return "FINAL";
-        }
-        return completeDays > 0 ? "PARTIAL" : "PROVISIONAL";
-    }
-
-    private static String disclosure(
-            DateRange range,
-            String currency,
-            String dataState,
-            Set<String> flags
-    ) {
-        String scope = currency == null ? "按币种分列" : currency;
-        String flagText = flags.isEmpty() ? "无" : String.join(",", flags);
-        String fx = flags.contains("FX_MISSING") || flags.contains("MULTI_CURRENCY")
-                ? "未含 FX" : "见行内 fx_rate_avg";
-        return "本报表为可归因贡献毛利（估算）/贡献利润，不是净利润；未含其他成本（内容、工具/软件、人工、退款/税、其他渠道投放等）。"
-                + "时间窗 " + range.from() + "–" + range.to() + "（源账户本地日）｜币种 " + scope
-                + "｜数据状态：" + dataState + " " + flagText
-                + "｜公式 v2｜佣金折算：" + fx + "。";
+                AnalyticsDisclosure.build(range.from(), range.to(), currency, dataState, flags));
     }
 
     private static String fmt(BigDecimal value) {
