@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getOffer, updateOffer, type Offer } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { MissingResource } from '@/components/feedback/MissingResource';
 import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
@@ -125,10 +125,11 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
               id="offer-edit-name"
               maxLength={200}
               aria-invalid={errors.name ? true : undefined}
+              aria-describedby={errors.name ? 'offer-edit-name-error' : undefined}
               {...register('name')}
             />
             {errors.name ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="offer-edit-name-error" role="alert" className="text-xs text-destructive">
                 {errors.name.message}
               </p>
             ) : null}
@@ -154,12 +155,13 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
             <Label htmlFor="offer-edit-currency">币种</Label>
             <Input
               id="offer-edit-currency"
+              aria-describedby={errors.currency ? 'offer-edit-currency-error' : undefined}
               maxLength={3}
               placeholder="USD"
               {...register('currency')}
             />
             {errors.currency ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="offer-edit-currency-error" role="alert" className="text-xs text-destructive">
                 {errors.currency.message}
               </p>
             ) : null}
@@ -170,10 +172,11 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
               id="offer-edit-landing"
               maxLength={2048}
               aria-invalid={errors.landingUrl ? true : undefined}
+              aria-describedby={errors.landingUrl ? 'offer-edit-landing-error' : undefined}
               {...register('landingUrl')}
             />
             {errors.landingUrl ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="offer-edit-landing-error" role="alert" className="text-xs text-destructive">
                 {errors.landingUrl.message}
               </p>
             ) : null}
@@ -184,10 +187,11 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
               id="offer-edit-tracking"
               maxLength={2048}
               aria-invalid={errors.trackingUrl ? true : undefined}
+              aria-describedby={errors.trackingUrl ? 'offer-edit-tracking-error' : undefined}
               {...register('trackingUrl')}
             />
             {errors.trackingUrl ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="offer-edit-tracking-error" role="alert" className="text-xs text-destructive">
                 {errors.trackingUrl.message}
               </p>
             ) : null}
@@ -198,10 +202,11 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
               id="offer-edit-terms"
               maxLength={2048}
               aria-invalid={errors.termsUrl ? true : undefined}
+              aria-describedby={errors.termsUrl ? 'offer-edit-terms-error' : undefined}
               {...register('termsUrl')}
             />
             {errors.termsUrl ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="offer-edit-terms-error" role="alert" className="text-xs text-destructive">
                 {errors.termsUrl.message}
               </p>
             ) : null}
@@ -212,10 +217,11 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
               id="offer-edit-countries"
               maxLength={200}
               aria-invalid={errors.countries ? true : undefined}
+              aria-describedby={errors.countries ? 'offer-edit-countries-error' : undefined}
               {...register('countries')}
             />
             {errors.countries ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="offer-edit-countries-error" role="alert" className="text-xs text-destructive">
                 {errors.countries.message}
               </p>
             ) : null}
@@ -294,7 +300,7 @@ export function OfferOverviewPage() {
     queryFn: () => getOffer(ws, offerId),
   });
 
-  if (query.isPending) return <LoadingState label="正在加载 Offer…" />;
+  if (query.isPending) return <PageSkeleton label="正在加载 Offer…" />;
   if (query.isError) {
     const error = query.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {

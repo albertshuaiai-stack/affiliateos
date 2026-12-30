@@ -5,7 +5,7 @@ import { listAuditLogs, type AuditLog } from '@/api/members';
 import { isApiError } from '@/api/problem';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -248,7 +248,7 @@ export function AuditPage() {
       </Card>
 
       {listQuery.isPending ? (
-        <LoadingState label="正在加载审计日志…" />
+        <PageSkeleton label="正在加载审计日志…" />
       ) : listQuery.isError ? (
         <ErrorState
           message={isApiError(listQuery.error) ? listQuery.error.message : '加载审计日志失败'}

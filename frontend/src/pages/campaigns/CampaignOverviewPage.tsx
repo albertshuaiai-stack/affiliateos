@@ -27,6 +27,7 @@ import {
   formatBudget,
   formatTarget,
 } from '@/features/campaigns/options';
+import { UnsavedChangesGuard } from '@/features/campaigns/UnsavedChangesGuard';
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime, textOrDash } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
@@ -329,6 +330,7 @@ export function CampaignOverviewPage() {
           )}
         </CardContent>
       </Card>
+      <UnsavedChangesGuard when={isDirty} />
     </div>
   );
 }

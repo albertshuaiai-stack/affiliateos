@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isApiError } from '@/api/problem';
 import { createWorkspace, listWorkspaces, type WorkspaceSummary } from '@/api/workspaces';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -79,7 +79,7 @@ export function ChooseWorkspacePage() {
           <CardDescription>点击进入；可访问的工作区列表由后端按成员返回。</CardDescription>
         </CardHeader>
         <CardContent>
-          {query.isPending ? <LoadingState label="正在加载工作区…" /> : null}
+          {query.isPending ? <PageSkeleton label="正在加载工作区…" /> : null}
           {query.isError ? (
             <ErrorState
               message={isApiError(query.error) ? query.error.message : '加载工作区失败'}

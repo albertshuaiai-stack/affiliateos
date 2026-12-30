@@ -4,7 +4,7 @@ import { listTrafficSources } from '@/api/campaigns';
 import { isApiError } from '@/api/problem';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
   Table,
@@ -52,7 +52,7 @@ export function TrafficSourcesPage() {
         </CardHeader>
         <CardContent>
           {query.isPending ? (
-            <LoadingState label="正在加载流量源…" />
+            <PageSkeleton label="正在加载流量源…" />
           ) : query.isError ? (
             <ErrorState
               message={isApiError(query.error) ? query.error.message : '加载流量源失败'}

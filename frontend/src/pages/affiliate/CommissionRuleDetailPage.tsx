@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { archiveCommissionRule, getCommissionRule } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { MissingResource } from '@/components/feedback/MissingResource';
 import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
@@ -32,7 +32,7 @@ export function CommissionRuleDetailPage() {
   const [archiving, setArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
 
-  if (query.isPending) return <LoadingState label="正在加载佣金规则…" />;
+  if (query.isPending) return <PageSkeleton label="正在加载佣金规则…" />;
   if (query.isError) {
     const error = query.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {

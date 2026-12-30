@@ -140,10 +140,11 @@ export function RuleForm({
               inputMode="decimal"
               placeholder={ruleType === 'PERCENTAGE' ? '例如 12.5' : '例如 25'}
               aria-invalid={errors.rate ? true : undefined}
+              aria-describedby={errors.rate ? 'rule-rate-error' : undefined}
               {...register('rate')}
             />
             {errors.rate ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="rule-rate-error" role="alert" className="text-xs text-destructive">
                 {errors.rate.message}
               </p>
             ) : null}
@@ -156,10 +157,11 @@ export function RuleForm({
             maxLength={3}
             placeholder="USD"
             aria-invalid={errors.currency ? true : undefined}
+            aria-describedby={errors.currency ? 'rule-currency-error' : undefined}
             {...register('currency')}
           />
           {errors.currency ? (
-            <p role="alert" className="text-xs text-destructive">
+            <p id="rule-currency-error" role="alert" className="text-xs text-destructive">
               {errors.currency.message}
             </p>
           ) : null}
@@ -170,10 +172,11 @@ export function RuleForm({
             id="rule-effective-from"
             type="date"
             aria-invalid={errors.effectiveFrom ? true : undefined}
+            aria-describedby={errors.effectiveFrom ? 'rule-effective-from-error' : undefined}
             {...register('effectiveFrom')}
           />
           {errors.effectiveFrom ? (
-            <p role="alert" className="text-xs text-destructive">
+            <p id="rule-effective-from-error" role="alert" className="text-xs text-destructive">
               {errors.effectiveFrom.message}
             </p>
           ) : null}
@@ -184,10 +187,11 @@ export function RuleForm({
             id="rule-effective-to"
             type="date"
             aria-invalid={errors.effectiveTo ? true : undefined}
+            aria-describedby={errors.effectiveTo ? 'rule-effective-to-error' : undefined}
             {...register('effectiveTo')}
           />
           {errors.effectiveTo ? (
-            <p role="alert" className="text-xs text-destructive">
+            <p id="rule-effective-to-error" role="alert" className="text-xs text-destructive">
               {errors.effectiveTo.message}
             </p>
           ) : null}

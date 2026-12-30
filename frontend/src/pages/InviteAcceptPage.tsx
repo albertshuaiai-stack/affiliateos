@@ -5,7 +5,7 @@ import { authApi } from '@/api/auth';
 import { acceptInvitation } from '@/api/members';
 import { isApiError } from '@/api/problem';
 import { useSession } from '@/app/useSession';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -85,7 +85,7 @@ export function InviteAcceptPage() {
     );
   }
 
-  if (authMe.isPending) return <LoadingState label="正在确认登录信息…" />;
+  if (authMe.isPending) return <PageSkeleton label="正在确认登录信息…" />;
 
   const accept = async () => {
     setPending(true);

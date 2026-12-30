@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { listWorkspaces } from '@/api/workspaces';
 import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { queryKeys } from '@/lib/queryKeys';
@@ -16,7 +16,7 @@ export function WorkspacePage() {
   const { ws = '' } = useParams<{ ws: string }>();
   const query = useQuery({ queryKey: queryKeys.workspaces(), queryFn: listWorkspaces });
 
-  if (query.isPending) return <LoadingState label="正在加载工作区…" />;
+  if (query.isPending) return <PageSkeleton label="正在加载工作区…" />;
   if (query.isError) {
     return (
       <ErrorState

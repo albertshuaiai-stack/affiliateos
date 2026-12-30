@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getConversion, rematchConversions } from '@/api/tracking';
 import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { MissingResource } from '@/components/feedback/MissingResource';
 import { useToast } from '@/components/feedback/Toast';
 import { StatusBadge } from '@/components/StatusBadge';
@@ -42,7 +42,7 @@ export function ConversionDetailPage() {
     enabled: ws.length > 0 && conversionId.length > 0,
   });
 
-  if (query.isPending) return <LoadingState label="正在加载转化…" />;
+  if (query.isPending) return <PageSkeleton label="正在加载转化…" />;
   if (query.isError) {
     const error = query.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {
