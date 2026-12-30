@@ -22,13 +22,12 @@ import {
   TableWrapper,
 } from '@/components/ui/table';
 import {
-  ReportDisclosure,
-  ReportMetaBar,
   formatCount,
   formatMoney,
   formatRatio,
   formatRatioPercent,
-} from '@/features/analytics/report';
+} from '@/features/analytics/format';
+import { ReportDisclosure, ReportMetaBar } from '@/features/analytics/report';
 import { queryKeys } from '@/lib/queryKeys';
 
 const GROUP_OPTIONS = [
@@ -36,6 +35,23 @@ const GROUP_OPTIONS = [
   { value: 'offer', label: '按 Offer' },
   { value: 'channel', label: '按渠道' },
   { value: 'content', label: '按内容' },
+] as const;
+
+/** 后端 sortBy 白名单（AnalyticsReportService.SORT_FIELDS；默认 cost；desc 默认 true；NULL 排最后）。 */
+const SORT_OPTIONS = [
+  { value: 'cost', label: '花费' },
+  { value: 'clicks', label: '点击' },
+  { value: 'impressions', label: '展示' },
+  { value: 'conversions_approved', label: '已批准转化' },
+  { value: 'conversions_pending', label: '待处理转化' },
+  { value: 'commission_approved', label: '已批准佣金' },
+  { value: 'commission_pending', label: '待处理佣金' },
+  { value: 'roas', label: 'ROAS' },
+  { value: 'epc', label: 'EPC' },
+  { value: 'cpa', label: 'CPA' },
+  { value: 'cvr', label: 'CVR' },
+  { value: 'ctr', label: 'CTR' },
+  { value: 'contributionMargin', label: '贡献毛利（估算）' },
 ] as const;
 
 /**
@@ -49,11 +65,15 @@ export function AnalyticsPerformancePage() {
   const [dateFrom, setDateFrom] = useState('');
   const [dateTo, setDateTo] = useState('');
   const [currency, setCurrency] = useState('');
+  const [sortBy, setSortBy] = useState('cost');
+  const [order, setOrder] = useState<'desc' | 'asc'>('desc');
   const [applied, setApplied] = useState({
     groupBy: 'campaign',
     dateFrom: '',
     dateTo: '',
     currency: '',
+    sortBy: 'cost',
+    order: 'desc' as 'desc' | 'asc',
   });
   const [applyError, setApplyError] = useState<string | null>(null);
   const [page, setPage] = useState(0);
@@ -67,6 +87,8 @@ export function AnalyticsPerformancePage() {
         dateFrom: applied.dateFrom || undefined,
         dateTo: applied.dateTo || undefined,
         currency: applied.currency || undefined,
+        sortBy: applied.sortBy,
+        desc: applied.order === 'desc',
         page,
         size,
       }),
@@ -79,7 +101,14 @@ export function AnalyticsPerformancePage() {
       return;
     }
     setApplyError(null);
-    setApplied({ groupBy, dateFrom, dateTo, currency: currency.trim().toUpperCase() });
+    setApplied({
+      groupBy,
+      dateFrom,
+      dateTo,
+      currency: currency.trim().toUpperCase(),
+      sortBy,
+      order,
+    });
     setPage(0);
   };
 
@@ -144,6 +173,33 @@ export function AnalyticsPerformancePage() {
               value={currency}
               onChange={(event) => setCurrency(event.target.value)}
             />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pf-sort-by">排序字段</Label>
+            <Select
+              id="pf-sort-by"
+              className="w-44"
+              value={sortBy}
+              onChange={(event) => setSortBy(event.target.value)}
+            >
+              {SORT_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="pf-order">排序顺序</Label>
+            <Select
+              id="pf-order"
+              className="w-28"
+              value={order}
+              onChange={(event) => setOrder(event.target.value === 'asc' ? 'asc' : 'desc')}
+            >
+              <option value="desc">降序</option>
+              <option value="asc">升序</option>
+            </Select>
           </div>
           <Button type="submit">应用筛选</Button>
         </form>

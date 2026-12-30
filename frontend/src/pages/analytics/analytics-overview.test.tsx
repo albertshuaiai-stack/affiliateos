@@ -189,4 +189,21 @@ describe('F5 · 核心指标（4.10.4 overview：dataState/flags/disclosure；by
     fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
     expect(await screen.findByText('开始日期不能晚于结束日期。')).toBeInTheDocument();
   });
+
+  it('接口 400 → 中文提示（ErrorState）', async () => {
+    signInOwner();
+    overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
+    server.use(
+      http.get(`${API_BASE}/workspaces/:ws/analytics/overview`, () =>
+        HttpResponse.json(
+          { status: 400, title: 'Bad Request', code: 'INVALID_ANALYTICS_REQUEST' },
+          { status: 400 },
+        ),
+      ),
+    );
+    renderApp(['/w/ws-1/analytics/overview']);
+    expect(
+      await screen.findByText('查询参数无效（日期范围不合法或超过 366 天）。'),
+    ).toBeInTheDocument();
+  });
 });
