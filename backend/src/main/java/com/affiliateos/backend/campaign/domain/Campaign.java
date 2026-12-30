@@ -29,7 +29,7 @@ public class Campaign {
     private static final Pattern CURRENCY = Pattern.compile("^[A-Z]{3}$");
     private static final BigDecimal MAX_AMOUNT = new BigDecimal("1000000000000");
     private static final Map<CampaignStatus, Set<CampaignStatus>> ALLOWED = Map.of(
-            CampaignStatus.DRAFT, Set.of(CampaignStatus.ACTIVE, CampaignStatus.ARCHIVED),
+            CampaignStatus.DRAFT, Set.of(CampaignStatus.ARCHIVED),
             CampaignStatus.ACTIVE, Set.of(CampaignStatus.PAUSED, CampaignStatus.COMPLETED, CampaignStatus.ARCHIVED),
             CampaignStatus.PAUSED, Set.of(CampaignStatus.ACTIVE, CampaignStatus.COMPLETED, CampaignStatus.ARCHIVED),
             CampaignStatus.COMPLETED, Set.of(CampaignStatus.ARCHIVED),
@@ -160,6 +160,9 @@ public class Campaign {
             LocalDate newStartDate,
             LocalDate newEndDate
     ) {
+        if (status == CampaignStatus.ARCHIVED || status == CampaignStatus.COMPLETED) {
+            throw new IllegalStateException("Campaign cannot be edited in status " + status);
+        }
         TargetType nextTargetType = newTargetType == null ? this.targetType : newTargetType;
         String nextName = newName == null ? this.name : normalizeName(newName);
         String nextDescription = newDescription == null ? this.description : normalizeDescription(newDescription);

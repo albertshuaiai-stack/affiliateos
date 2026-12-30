@@ -49,24 +49,29 @@ class CampaignDomainTests {
     @Test
     void campaignStatusMachine() {
         Campaign campaign = campaign();
-        campaign.changeStatus(CampaignStatus.ACTIVE);
+        assertThrows(IllegalStateException.class, () -> campaign.changeStatus(CampaignStatus.ACTIVE));
+        assertThrows(IllegalStateException.class, () -> campaign.changeStatus(CampaignStatus.PAUSED));
+        campaign.activateOnLaunchResult();
+        assertEquals(CampaignStatus.ACTIVE, campaign.getStatus());
+        campaign.activateOnLaunchResult();
+        assertEquals(CampaignStatus.ACTIVE, campaign.getStatus());
         campaign.changeStatus(CampaignStatus.PAUSED);
         campaign.changeStatus(CampaignStatus.ACTIVE);
         campaign.changeStatus(CampaignStatus.COMPLETED);
         campaign.changeStatus(CampaignStatus.ARCHIVED);
         assertThrows(IllegalStateException.class, () -> campaign.changeStatus(CampaignStatus.ACTIVE));
+
         Campaign draft = campaign();
         draft.changeStatus(CampaignStatus.ARCHIVED);
         assertThrows(IllegalStateException.class, () -> draft.changeStatus(CampaignStatus.DRAFT));
-        Campaign registering = campaign();
-        registering.activateOnLaunchResult();
-        assertEquals(CampaignStatus.ACTIVE, registering.getStatus());
-        registering.activateOnLaunchResult();
-        assertEquals(CampaignStatus.ACTIVE, registering.getStatus());
+        Campaign archived = campaign();
+        archived.changeStatus(CampaignStatus.ARCHIVED);
+        assertThrows(IllegalStateException.class, archived::activateOnLaunchResult);
         Campaign paused = campaign();
-        paused.changeStatus(CampaignStatus.ACTIVE);
+        paused.activateOnLaunchResult();
         paused.changeStatus(CampaignStatus.PAUSED);
         assertThrows(IllegalStateException.class, paused::activateOnLaunchResult);
+
         Campaign updating = campaign();
         updating.updateDetails("New name", "", new BigDecimal("10"), "eur", TargetType.CPA, new BigDecimal("20"),
                 null, null);
@@ -79,6 +84,17 @@ class CampaignDomainTests {
         assertNull(updating.getTargetValue());
         assertThrows(IllegalArgumentException.class, () -> updating.updateDetails(null, null, null, null,
                 TargetType.CPA, null, null, null));
+        updating.activateOnLaunchResult();
+        updating.changeStatus(CampaignStatus.PAUSED);
+        updating.updateDetails("Paused rename", null, null, null, null, null, null, null);
+        assertEquals("Paused rename", updating.getName());
+        updating.changeStatus(CampaignStatus.COMPLETED);
+        assertThrows(IllegalStateException.class,
+                () -> updating.updateDetails("Too late", null, null, null, null, null, null, null));
+        Campaign archivedEdit = campaign();
+        archivedEdit.changeStatus(CampaignStatus.ARCHIVED);
+        assertThrows(IllegalStateException.class,
+                () -> archivedEdit.updateDetails("No", null, null, null, null, null, null, null));
     }
 
     @Test
@@ -86,7 +102,11 @@ class CampaignDomainTests {
         AdGroup group = AdGroup.create(WS, CAMPAIGN, " Main group ");
         assertEquals("Main group", group.getName());
         group.rename("Renamed");
-        group.changeStatus(AdGroupStatus.ACTIVE);
+        assertThrows(IllegalStateException.class, () -> group.changeStatus(AdGroupStatus.ACTIVE));
+        assertThrows(IllegalStateException.class, () -> group.changeStatus(AdGroupStatus.PAUSED));
+        group.activateOnLaunchResult();
+        assertEquals(AdGroupStatus.ACTIVE, group.getStatus());
+        group.activateOnLaunchResult();
         group.changeStatus(AdGroupStatus.PAUSED);
         group.changeStatus(AdGroupStatus.ACTIVE);
         group.changeStatus(AdGroupStatus.ARCHIVED);
@@ -94,13 +114,22 @@ class CampaignDomainTests {
         AdGroup directArchived = AdGroup.create(WS, CAMPAIGN, "Other");
         directArchived.changeStatus(AdGroupStatus.ARCHIVED);
         assertThrows(IllegalStateException.class, () -> directArchived.changeStatus(AdGroupStatus.ACTIVE));
+        assertThrows(IllegalStateException.class, directArchived::activateOnLaunchResult);
+        AdGroup pausedGroup = AdGroup.create(WS, CAMPAIGN, "Paused group");
+        pausedGroup.activateOnLaunchResult();
+        pausedGroup.changeStatus(AdGroupStatus.PAUSED);
+        assertThrows(IllegalStateException.class, pausedGroup::activateOnLaunchResult);
 
         Ad ad = Ad.create(WS, CAMPAIGN, UUID.randomUUID(), "Ad one", null);
         assertEquals(AdStatus.DRAFT, ad.getStatus());
-        ad.changeStatus(AdStatus.ACTIVE);
+        assertThrows(IllegalStateException.class, () -> ad.changeStatus(AdStatus.ACTIVE));
+        ad.activateOnLaunchResult();
+        assertEquals(AdStatus.ACTIVE, ad.getStatus());
+        ad.activateOnLaunchResult();
         ad.changeStatus(AdStatus.PAUSED);
         ad.changeStatus(AdStatus.ARCHIVED);
         assertThrows(IllegalStateException.class, () -> ad.changeStatus(AdStatus.PAUSED));
+        assertThrows(IllegalStateException.class, ad::activateOnLaunchResult);
 
         CampaignOffer link = CampaignOffer.createPrimary(WS, CAMPAIGN, OFFER, "us");
         assertEquals(CampaignOfferRole.PRIMARY, link.getRole());
@@ -134,6 +163,14 @@ class CampaignDomainTests {
         assertEquals(TrafficSourceAccountStatus.REVOKED, account.getStatus());
         assertNull(account.getPushTokenHash());
         assertThrows(IllegalStateException.class, () -> account.rotateToken("c".repeat(64)));
+
+        TrafficSourceAccount bing = TrafficSourceAccount.create(WS, "BING_ADS", "Acc-123", "Bing",
+                "USD", "UTC", null, null);
+        assertEquals("Acc-123", bing.getExternalAccountId());
+        assertNull(bing.getPushTokenHash());
+        TrafficSourceAccount blankHash = TrafficSourceAccount.create(WS, "GOOGLE_ADS",
+                "1234567890", "x", "USD", "UTC", "   ", null);
+        assertNull(blankHash.getPushTokenHash());
     }
 
     @Test
@@ -201,7 +238,8 @@ class CampaignDomainTests {
         assertThrows(IllegalStateException.class, () -> task.markExecuting("wrong-token"));
         task.markExecuting("token-1");
         assertEquals(LaunchTaskStatus.EXECUTING, task.getStatus());
-        task.markSucceeded(t0.plusSeconds(5));
+        assertThrows(IllegalStateException.class, () -> task.markSucceeded("wrong-token", t0.plusSeconds(5)));
+        task.markSucceeded("token-1", t0.plusSeconds(5));
         assertEquals(LaunchTaskStatus.SUCCEEDED, task.getStatus());
         assertNotNull(task.getFinishedAt());
         assertThrows(IllegalStateException.class, () -> task.cancel(t0.plusSeconds(6)));
@@ -209,7 +247,9 @@ class CampaignDomainTests {
         LaunchTask retry = LaunchTask.create(WS, CAMPAIGN, null, null, "GOOGLE_ADS", accountId,
                 LaunchTaskAction.PAUSE, Map.of(), "d".repeat(64), null);
         retry.claim("t1", t0.plusSeconds(60), t0);
-        retry.markFailure("PROVIDER_ERROR", "PROVIDER_ERROR", "provider 500", true, t0.plusSeconds(1));
+        assertThrows(IllegalStateException.class,
+                () -> retry.markFailure("wrong", "PROVIDER_ERROR", "PROVIDER_ERROR", "provider 500", true, t0));
+        retry.markFailure("t1", "PROVIDER_ERROR", "PROVIDER_ERROR", "provider 500", true, t0.plusSeconds(1));
         assertEquals(LaunchTaskStatus.QUEUED, retry.getStatus());
         assertEquals(1, retry.getAttempt());
         assertNull(retry.getClaimToken());
@@ -222,7 +262,7 @@ class CampaignDomainTests {
         lease.claim("new", t0.plusSeconds(65), t0.plusSeconds(6));
         assertEquals(2, lease.getAttempt());
         assertEquals("new", lease.getClaimToken());
-        lease.markFailure("PERMANENT_FAILURE", "PERMANENT_FAILURE", "removed", false, t0.plusSeconds(7));
+        lease.markFailure("new", "PERMANENT_FAILURE", "PERMANENT_FAILURE", "removed", false, t0.plusSeconds(7));
         assertEquals(LaunchTaskStatus.FAILED, lease.getStatus());
         assertNotNull(lease.getFinishedAt());
 
@@ -230,7 +270,7 @@ class CampaignDomainTests {
                 LaunchTaskAction.PAUSE, Map.of(), "f".repeat(64), null);
         for (int attempt = 1; attempt <= LaunchTask.MAX_ATTEMPTS; attempt++) {
             exhausted.claim("token-" + attempt, t0.plusSeconds(60), t0);
-            exhausted.markFailure("TRANSIENT_FAILURE", "TRANSIENT_FAILURE", "flaky", true, t0);
+            exhausted.markFailure("token-" + attempt, "TRANSIENT_FAILURE", "TRANSIENT_FAILURE", "flaky", true, t0);
         }
         assertEquals(LaunchTaskStatus.DEAD, exhausted.getStatus());
         assertEquals(LaunchTask.MAX_ATTEMPTS, exhausted.getAttempt());

@@ -3,15 +3,15 @@ package com.affiliateos.backend.campaign.infrastructure;
 import com.affiliateos.backend.campaign.domain.CampaignAdMapping;
 import com.affiliateos.backend.campaign.domain.MappingStatus;
 
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.repository.Repository;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 public interface CampaignAdMappingRepository
-        extends JpaRepository<CampaignAdMapping, UUID>, JpaSpecificationExecutor<CampaignAdMapping> {
+        extends Repository<CampaignAdMapping, UUID>, JpaSpecificationExecutor<CampaignAdMapping> {
 
     Optional<CampaignAdMapping> findByIdAndWorkspaceId(UUID id, UUID workspaceId);
 
@@ -38,4 +38,10 @@ public interface CampaignAdMappingRepository
             String externalAdId,
             UUID campaignId
     );
+
+    CampaignAdMapping save(CampaignAdMapping mapping);
+
+    CampaignAdMapping saveAndFlush(CampaignAdMapping mapping);
+
+    void flush();
 }

@@ -21,7 +21,7 @@ import java.util.UUID;
 public class Ad {
 
     private static final Map<AdStatus, Set<AdStatus>> ALLOWED = Map.of(
-            AdStatus.DRAFT, Set.of(AdStatus.ACTIVE, AdStatus.ARCHIVED),
+            AdStatus.DRAFT, Set.of(AdStatus.ARCHIVED),
             AdStatus.ACTIVE, Set.of(AdStatus.PAUSED, AdStatus.ARCHIVED),
             AdStatus.PAUSED, Set.of(AdStatus.ACTIVE, AdStatus.ARCHIVED),
             AdStatus.ARCHIVED, Set.of()
@@ -97,6 +97,10 @@ public class Ad {
     public void activateOnLaunchResult() {
         if (status == AdStatus.DRAFT) {
             this.status = AdStatus.ACTIVE;
+            return;
+        }
+        if (status != AdStatus.ACTIVE) {
+            throw new IllegalStateException("Ad cannot be activated in status " + status);
         }
     }
 

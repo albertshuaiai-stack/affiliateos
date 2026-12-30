@@ -4,13 +4,13 @@ import com.affiliateos.backend.campaign.domain.CampaignOffer;
 import com.affiliateos.backend.campaign.domain.CampaignOfferRole;
 import com.affiliateos.backend.campaign.domain.CampaignOfferStatus;
 
-import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.repository.Repository;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface CampaignOfferRepository extends JpaRepository<CampaignOffer, UUID> {
+public interface CampaignOfferRepository extends Repository<CampaignOffer, UUID> {
 
     List<CampaignOffer> findAllByWorkspaceIdAndCampaignIdOrderByCreatedAtAsc(UUID workspaceId, UUID campaignId);
 
@@ -18,4 +18,10 @@ public interface CampaignOfferRepository extends JpaRepository<CampaignOffer, UU
 
     Optional<CampaignOffer> findByWorkspaceIdAndCampaignIdAndRoleAndStatus(
             UUID workspaceId, UUID campaignId, CampaignOfferRole role, CampaignOfferStatus status);
+
+    CampaignOffer save(CampaignOffer offer);
+
+    CampaignOffer saveAndFlush(CampaignOffer offer);
+
+    void flush();
 }

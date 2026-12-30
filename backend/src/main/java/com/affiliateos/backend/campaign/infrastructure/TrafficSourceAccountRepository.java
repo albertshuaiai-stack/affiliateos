@@ -4,15 +4,15 @@ import com.affiliateos.backend.campaign.domain.TrafficSourceAccount;
 
 import jakarta.persistence.LockModeType;
 
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
 
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface TrafficSourceAccountRepository extends JpaRepository<TrafficSourceAccount, UUID> {
+public interface TrafficSourceAccountRepository extends Repository<TrafficSourceAccount, UUID> {
 
     Optional<TrafficSourceAccount> findByIdAndWorkspaceId(UUID id, UUID workspaceId);
 
@@ -26,4 +26,10 @@ public interface TrafficSourceAccountRepository extends JpaRepository<TrafficSou
             UUID workspaceId, String trafficSource, String externalAccountId);
 
     List<TrafficSourceAccount> findAllByWorkspaceIdOrderByCreatedAtAsc(UUID workspaceId);
+
+    TrafficSourceAccount save(TrafficSourceAccount account);
+
+    TrafficSourceAccount saveAndFlush(TrafficSourceAccount account);
+
+    void flush();
 }

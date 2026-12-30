@@ -21,7 +21,7 @@ import java.util.UUID;
 public class AdGroup {
 
     private static final Map<AdGroupStatus, Set<AdGroupStatus>> ALLOWED = Map.of(
-            AdGroupStatus.DRAFT, Set.of(AdGroupStatus.ACTIVE, AdGroupStatus.ARCHIVED),
+            AdGroupStatus.DRAFT, Set.of(AdGroupStatus.ARCHIVED),
             AdGroupStatus.ACTIVE, Set.of(AdGroupStatus.PAUSED, AdGroupStatus.ARCHIVED),
             AdGroupStatus.PAUSED, Set.of(AdGroupStatus.ACTIVE, AdGroupStatus.ARCHIVED),
             AdGroupStatus.ARCHIVED, Set.of()
@@ -83,6 +83,10 @@ public class AdGroup {
     public void activateOnLaunchResult() {
         if (status == AdGroupStatus.DRAFT) {
             this.status = AdGroupStatus.ACTIVE;
+            return;
+        }
+        if (status != AdGroupStatus.ACTIVE) {
+            throw new IllegalStateException("Ad group cannot be activated in status " + status);
         }
     }
 

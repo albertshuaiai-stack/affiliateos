@@ -201,8 +201,8 @@ class CampaignFoundationPostgresIntegrationTests {
                 "https://brand.example/landing", "google", "cpc", "brand-us", null, null, "Ab12Cd34", null));
         assertEquals("Ab12Cd34", link.getShortCode());
 
-        tagRepository.saveAndFlush(CampaignTag.create(workspace.getId(), campaign.getId(), "Brand"));
-        tagRepository.saveAndFlush(CampaignTag.create(workspace.getId(), campaign.getId(), "us"));
+        tagRepository.save(CampaignTag.create(workspace.getId(), campaign.getId(), "Brand"));
+        tagRepository.save(CampaignTag.create(workspace.getId(), campaign.getId(), "us"));
 
         CampaignAdMapping campaignMapping = mappingRepository.saveAndFlush(CampaignAdMapping.create(
                 workspace.getId(), "GOOGLE_ADS", "1234567890", "111", "", "", campaign.getId(), null, null,
@@ -226,7 +226,7 @@ class CampaignFoundationPostgresIntegrationTests {
         assertNull(task.getApprovalId());
         assertNull(task.getDecisionId());
 
-        LaunchTaskResult result = launchTaskResultRepository.saveAndFlush(LaunchTaskResult.create(
+        LaunchTaskResult result = launchTaskResultRepository.save(LaunchTaskResult.create(
                 workspace.getId(), task.getId(), "1234567890", "111",
                 List.of(Map.of("adGroupId", mainGroup.getId().toString(), "externalAdGroupId", "222")),
                 List.of(Map.of("adId", ad.getId().toString(), "externalAdId", "333")),
@@ -234,14 +234,14 @@ class CampaignFoundationPostgresIntegrationTests {
                 "https://www.bonusarrive.com/link?ad=1&c=2&subid={campaignid}_1234567890&sub2id={adgroupid}_{gclid}&url={lpurl}",
                 Map.of("action", "CREATE_CAMPAIGN"), Map.of("httpStatus", 200), 200, null, null, "e".repeat(64),
                 Instant.parse("2026-01-01T00:00:00Z"), Instant.parse("2026-01-01T00:00:02Z")));
-        LaunchTaskResult loaded = launchTaskResultRepository.findById(result.getId()).orElseThrow();
+        LaunchTaskResult loaded = launchTaskResultRepository.findByWorkspaceIdAndTaskId(workspace.getId(), task.getId()).orElseThrow();
         assertEquals(1, loaded.getExternalAdgroupIds().size());
         assertEquals("111", loaded.getExternalCampaignId());
         assertEquals(200, loaded.getHttpStatus());
         assertTrue(loaded.getTrackingTemplate().contains("subid={campaignid}_1234567890"));
         assertFalse(loaded.getTrackingTemplate().contains("{customerId}"));
 
-        Campaign reloaded = campaignRepository.findById(campaign.getId()).orElseThrow();
+        Campaign reloaded = campaignRepository.findByIdAndWorkspaceId(campaign.getId(), workspace.getId()).orElseThrow();
         assertEquals("brand-us", reloaded.getCode());
         assertEquals(CampaignStatus.DRAFT, reloaded.getStatus());
         assertNotNull(campaignMapping.getId());
@@ -313,6 +313,25 @@ class CampaignFoundationPostgresIntegrationTests {
                     external_campaign_id, external_adgroup_id, campaign_id, adgroup_id, offer_id, country)
                 VALUES (?, 'GOOGLE_ADS', '1234567890', '111', '222', ?, ?, ?, 'US')
                 """, workspace.getId(), campaign.getId(), group.getId(), otherOffer.getId()));
+        // ad must belong to an adgroup of the same campaign (V18 composite FK)
+        AdGroup otherGroup = adGroupRepository.saveAndFlush(
+                AdGroup.create(workspace.getId(), campaign.getId(), "Other group"));
+        assertThrows(DataAccessException.class, () -> jdbcTemplate.update("""
+                INSERT INTO ads (workspace_id, campaign_id, adgroup_id, name)
+                VALUES (?, ?, ?, 'Cross campaign ad')
+                """, workspace.getId(), otherCampaign.getId(), otherGroup.getId()));
+        // ad-level mapping requires an adgroup-level mapping (V18 CHECK)
+        assertThrows(DataAccessException.class, () -> jdbcTemplate.update("""
+                INSERT INTO campaign_ad_mappings (workspace_id, traffic_source, external_account_id,
+                    external_campaign_id, external_adgroup_id, external_ad_id, campaign_id, offer_id, country)
+                VALUES (?, 'GOOGLE_ADS', '1234567890', '111', '', '333', ?, ?, 'US')
+                """, workspace.getId(), campaign.getId(), offer.getId()));
+        // GOOGLE_ADS external account must be digits (V18 CHECK)
+        assertThrows(DataAccessException.class, () -> jdbcTemplate.update("""
+                INSERT INTO campaign_ad_mappings (workspace_id, traffic_source, external_account_id,
+                    external_campaign_id, external_adgroup_id, campaign_id, offer_id, country)
+                VALUES (?, 'GOOGLE_ADS', 'abc-123', '111', '', ?, ?, 'US')
+                """, workspace.getId(), campaign.getId(), offer.getId()));
 
         TrafficSourceAccount otherAccount = newAccount(otherWorkspace);
         assertThrows(DataAccessException.class, () -> jdbcTemplate.update("""
@@ -336,7 +355,7 @@ class CampaignFoundationPostgresIntegrationTests {
         LaunchTask task = launchTaskRepository.saveAndFlush(LaunchTask.create(
                 workspace.getId(), campaign.getId(), null, null, "GOOGLE_ADS", account.getId(),
                 LaunchTaskAction.CREATE_CAMPAIGN, Map.of(), "1".repeat(64), null));
-        launchTaskResultRepository.saveAndFlush(LaunchTaskResult.create(
+        launchTaskResultRepository.save(LaunchTaskResult.create(
                 workspace.getId(), task.getId(), account.getExternalAccountId(), "111", List.of(), List.of(),
                 "https://brand.example/landing", "https://www.bonusarrive.com/link?ad=1&c=2",
                 Map.of(), Map.of(), 200, null, null, null, null, null));

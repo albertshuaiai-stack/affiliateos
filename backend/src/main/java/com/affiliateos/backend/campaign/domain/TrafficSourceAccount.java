@@ -108,7 +108,7 @@ public class TrafficSourceAccount {
             throw new IllegalArgumentException("timezone must be a valid IANA zone");
         }
         account.timezone = normalizedTimezone;
-        account.pushTokenHash = normalizeTokenHash(pushTokenHash);
+        account.pushTokenHash = normalizeTokenHash(pushTokenHash, true);
         account.tokenVersion = 1;
         account.adsPushEnabled = true;
         account.status = TrafficSourceAccountStatus.ACTIVE;
@@ -123,7 +123,7 @@ public class TrafficSourceAccount {
         if (status != TrafficSourceAccountStatus.ACTIVE) {
             throw new IllegalStateException("Only an ACTIVE traffic source account can rotate its token");
         }
-        this.pushTokenHash = normalizeTokenHash(newTokenHash);
+        this.pushTokenHash = normalizeTokenHash(newTokenHash, false);
         this.tokenVersion = tokenVersion + 1;
     }
 
@@ -144,19 +144,25 @@ public class TrafficSourceAccount {
     }
 
     static String normalizeExternalAccountId(String trafficSource, String externalAccountId) {
-        String normalized = requireNonBlank(externalAccountId, "externalAccountId").replace("-", "").trim();
+        String raw = requireNonBlank(externalAccountId, "externalAccountId");
         if ("GOOGLE_ADS".equals(trafficSource)) {
+            String normalized = raw.replace("-", "").trim();
             if (!GOOGLE_ACCOUNT.matcher(normalized).matches()) {
                 throw new IllegalArgumentException("Google Ads customer id must be 4-33 digits (dashes are stripped)");
             }
-        } else if (!GENERIC_ACCOUNT.matcher(normalized).matches()) {
+            return normalized;
+        }
+        if (!GENERIC_ACCOUNT.matcher(raw).matches()) {
             throw new IllegalArgumentException("externalAccountId is invalid");
         }
-        return normalized;
+        return raw;
     }
 
-    private static String normalizeTokenHash(String hash) {
+    private static String normalizeTokenHash(String hash, boolean allowNull) {
         if (hash == null || hash.isBlank()) {
+            if (allowNull) {
+                return null;
+            }
             throw new IllegalArgumentException("pushTokenHash is required");
         }
         String normalized = hash.trim().toLowerCase(java.util.Locale.ROOT);

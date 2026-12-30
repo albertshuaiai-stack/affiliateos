@@ -327,6 +327,41 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "campaigns", "UPDATE", true);
             assertPrivilege(statement, "campaigns", "DELETE", false);
 
+            assertPrivilege(statement, "campaign_offers", "SELECT", true);
+            assertPrivilege(statement, "campaign_offers", "INSERT", true);
+            assertPrivilege(statement, "campaign_offers", "UPDATE", true);
+            assertPrivilege(statement, "campaign_offers", "DELETE", false);
+
+            assertPrivilege(statement, "ad_groups", "SELECT", true);
+            assertPrivilege(statement, "ad_groups", "INSERT", true);
+            assertPrivilege(statement, "ad_groups", "UPDATE", true);
+            assertPrivilege(statement, "ad_groups", "DELETE", false);
+
+            assertPrivilege(statement, "ads", "SELECT", true);
+            assertPrivilege(statement, "ads", "INSERT", true);
+            assertPrivilege(statement, "ads", "UPDATE", true);
+            assertPrivilege(statement, "ads", "DELETE", false);
+
+            assertPrivilege(statement, "campaign_ad_mappings", "SELECT", true);
+            assertPrivilege(statement, "campaign_ad_mappings", "INSERT", true);
+            assertPrivilege(statement, "campaign_ad_mappings", "UPDATE", true);
+            assertPrivilege(statement, "campaign_ad_mappings", "DELETE", false);
+
+            assertPrivilege(statement, "placements", "SELECT", true);
+            assertPrivilege(statement, "placements", "INSERT", true);
+            assertPrivilege(statement, "placements", "UPDATE", true);
+            assertPrivilege(statement, "placements", "DELETE", false);
+
+            assertPrivilege(statement, "tracking_links", "SELECT", true);
+            assertPrivilege(statement, "tracking_links", "INSERT", true);
+            assertPrivilege(statement, "tracking_links", "UPDATE", true);
+            assertPrivilege(statement, "tracking_links", "DELETE", false);
+
+            assertPrivilege(statement, "launch_tasks", "SELECT", true);
+            assertPrivilege(statement, "launch_tasks", "INSERT", true);
+            assertPrivilege(statement, "launch_tasks", "UPDATE", true);
+            assertPrivilege(statement, "launch_tasks", "DELETE", false);
+
             assertPrivilege(statement, "campaign_tags", "SELECT", true);
             assertPrivilege(statement, "campaign_tags", "INSERT", true);
             assertPrivilege(statement, "campaign_tags", "UPDATE", true);

@@ -171,7 +171,8 @@ public class LaunchTask {
         this.status = LaunchTaskStatus.EXECUTING;
     }
 
-    public void markSucceeded(Instant now) {
+    public void markSucceeded(String claimToken, Instant now) {
+        requireClaimToken(claimToken);
         if (status != LaunchTaskStatus.CLAIMED && status != LaunchTaskStatus.EXECUTING) {
             throw new IllegalStateException("Launch task cannot succeed in status " + status);
         }
@@ -190,12 +191,14 @@ public class LaunchTask {
      * non-retryable failures become FAILED.
      */
     public void markFailure(
+            String claimToken,
             String categoryCode,
             String code,
             String summary,
             boolean retryable,
             Instant now
     ) {
+        requireClaimToken(claimToken);
         if (status != LaunchTaskStatus.CLAIMED && status != LaunchTaskStatus.EXECUTING) {
             throw new IllegalStateException("Launch task cannot fail in status " + status);
         }
