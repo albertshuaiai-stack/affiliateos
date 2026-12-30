@@ -28,6 +28,13 @@ import java.util.UUID;
  * ({@code affiliateos.integration.credentials-encryption.key}) and never
  * stored in the database or logs. This class deliberately does not read the
  * environment itself.</p>
+ *
+ * <p>Key rotation (Phase 1, review P2-4): a single key/key_version is loaded at
+ * startup and every stored credential records the key_version it was encrypted
+ * with. Rotating to a new key requires re-encrypting existing credentials with
+ * the new key (retaining the previous key only for the duration of that
+ * migration); the multi-key decrypt path is a later phase. A ciphertext whose
+ * key_version differs from the configured one cannot be decrypted.</p>
  */
 public final class IntegrationCredentialEncryptor {
 

@@ -151,7 +151,8 @@ class IntegrationHubPostgresIntegrationTests {
                 .andExpect(jsonPath("$[0].name").value("Google Ads"))
                 .andExpect(jsonPath("$[0].kind").value("AD_PLATFORM"))
                 .andExpect(jsonPath("$[0].authTypes[0]").value("OAUTH2"))
-                .andExpect(jsonPath("$[0].capabilities.testConnection").value(true));
+                .andExpect(jsonPath("$[0].capabilities.testConnection").value(true))
+                .andExpect(jsonPath("$[0].capabilities.sync").value(false));
 
         mockMvc.perform(get(PROVIDERS, workspace.getId()))
                 .andExpect(status().isUnauthorized())

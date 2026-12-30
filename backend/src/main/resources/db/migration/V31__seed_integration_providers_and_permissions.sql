@@ -42,6 +42,9 @@ ON CONFLICT DO NOTHING;
 
 -- Phase 1 first provider: google_ads (skeleton adapter; OAuth flow and real pull
 -- are enabled in a later phase; Google Ads data in Phase A flows through 4.4 push).
+-- P2-2: capabilities.sync is false in Phase 1 because the adapter's sync reports
+-- UNSUPPORTED until the real pull is enabled; manual POST .../sync still records a
+-- FAILED UNSUPPORTED run for diagnostics. OAuth/webhook tables stay empty in Phase 1.
 INSERT INTO integration_providers (
     id, code, name, kind, status, auth_types, capabilities,
     rate_limit_per_minute, rate_limit_per_day,
@@ -51,7 +54,7 @@ INSERT INTO integration_providers (
 VALUES (
     gen_random_uuid(), 'google_ads', 'Google Ads', 'AD_PLATFORM', 'ACTIVE',
     '["OAUTH2"]'::jsonb,
-    '{"sync": true, "testConnection": true, "webhook": false, "publish": false}'::jsonb,
+    '{"sync": false, "testConnection": true, "webhook": false, "publish": false}'::jsonb,
     60, NULL,
     3, 1, 60,
     5000, 15000, 'NONE'
