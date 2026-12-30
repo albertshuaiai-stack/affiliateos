@@ -38,6 +38,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import java.util.Map;
+
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
@@ -382,6 +384,10 @@ public class ApiExceptionHandler {
     public ResponseEntity<ProblemDetail> handleUnexpectedException(
             Exception exception
     ) {
+        if (exception instanceof ErrorCodeCarrier carrier) {
+            return handleErrorCodeCarrier(exception, carrier);
+        }
+
         if (exception instanceof ErrorResponse errorResponse) {
             return frameworkErrorResponse(errorResponse);
         }
@@ -389,6 +395,49 @@ public class ApiExceptionHandler {
         log.error("Unexpected server error", exception);
 
         return internalServerErrorResponse();
+    }
+
+    private ResponseEntity<ProblemDetail> handleErrorCodeCarrier(
+            Exception exception,
+            ErrorCodeCarrier carrier
+    ) {
+        HttpStatusCode status = carrier.status();
+        if (status == null) {
+            return internalServerErrorResponse();
+        }
+
+        String detail = exception.getMessage();
+        if (detail == null || detail.isBlank()) {
+            detail = "The request could not be processed.";
+        }
+
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, detail);
+
+        String title = carrier.title();
+        if (title == null || title.isBlank()) {
+            title = status instanceof HttpStatus httpStatus
+                    ? httpStatus.getReasonPhrase()
+                    : "Request error";
+        }
+        problem.setTitle(title);
+        problem.setProperty("code", carrier.code());
+
+        carrier.properties().forEach((key, value) -> {
+            if (key != null && !key.isBlank() && !"code".equals(key) && value != null) {
+                problem.setProperty(key, value);
+            }
+        });
+
+        if (status.is5xxServerError()) {
+            log.error("Request failed: code={}", carrier.code());
+        } else {
+            log.warn("Request rejected: code={}", carrier.code());
+        }
+
+        return ResponseEntity.status(status)
+                .header("Cache-Control", "no-store")
+                .header("Pragma", "no-cache")
+                .body(problem);
     }
 
     private ResponseEntity<ProblemDetail> frameworkErrorResponse(
