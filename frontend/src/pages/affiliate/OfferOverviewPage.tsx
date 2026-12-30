@@ -155,12 +155,13 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
             <Label htmlFor="offer-edit-currency">币种</Label>
             <Input
               id="offer-edit-currency"
+              aria-describedby={errors.currency ? 'offer-edit-currency-error' : undefined}
               maxLength={3}
               placeholder="USD"
               {...register('currency')}
             />
             {errors.currency ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="offer-edit-currency-error" role="alert" className="text-xs text-destructive">
                 {errors.currency.message}
               </p>
             ) : null}
