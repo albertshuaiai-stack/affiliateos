@@ -4,10 +4,13 @@ import com.affiliateos.backend.tracking.domain.Conversion;
 
 import jakarta.persistence.LockModeType;
 
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -41,4 +44,17 @@ public interface ConversionRepository extends Repository<Conversion, UUID> {
             UUID networkAccountId, String externalConversionId);
 
     boolean existsByNetworkAccountIdAndExternalConversionId(UUID networkAccountId, String externalConversionId);
+
+    @Query("select c from Conversion c where c.workspaceId = :workspaceId "
+            + "and c.campaignLocalDate between :from and :to "
+            + "order by c.campaignLocalDate asc, c.id asc")
+    List<Conversion> findPageByCampaignLocalDate(
+            UUID workspaceId, LocalDate from, LocalDate to, Pageable pageable);
+
+    @Query("select c from Conversion c where c.workspaceId = :workspaceId "
+            + "and c.campaignLocalDate between :from and :to "
+            + "and (c.campaignLocalDate > :afterDate or (c.campaignLocalDate = :afterDate and c.id > :afterId)) "
+            + "order by c.campaignLocalDate asc, c.id asc")
+    List<Conversion> findPageByCampaignLocalDateAfter(
+            UUID workspaceId, LocalDate from, LocalDate to, LocalDate afterDate, UUID afterId, Pageable pageable);
 }

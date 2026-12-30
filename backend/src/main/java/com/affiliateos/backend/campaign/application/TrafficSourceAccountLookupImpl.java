@@ -27,6 +27,15 @@ public class TrafficSourceAccountLookupImpl implements TrafficSourceAccountLooku
                 .map(TrafficSourceAccountLookupImpl::snapshot);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<AccountSnapshot> findByPushTokenHash(String pushTokenHash) {
+        if (pushTokenHash == null || pushTokenHash.isBlank()) {
+            return Optional.empty();
+        }
+        return accountRepository.findByPushTokenHash(pushTokenHash).map(TrafficSourceAccountLookupImpl::snapshot);
+    }
+
     private static AccountSnapshot snapshot(TrafficSourceAccount account) {
         return new AccountSnapshot(
                 account.getId(),
@@ -35,6 +44,7 @@ public class TrafficSourceAccountLookupImpl implements TrafficSourceAccountLooku
                 account.getExternalAccountId(),
                 account.getStatus().name(),
                 account.getCurrency(),
-                account.getTimezone());
+                account.getTimezone(),
+                account.isAdsPushEnabled());
     }
 }

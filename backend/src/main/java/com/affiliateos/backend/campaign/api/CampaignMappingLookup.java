@@ -34,6 +34,12 @@ public interface CampaignMappingLookup {
             String externalAdgroupId,
             String externalAccountId);
 
+    /** ACTIVE mappings of one account (metric completeness expected cells; read-only). */
+    List<MappingSnapshot> findActiveMappingsForAccount(
+            UUID workspaceId,
+            String trafficSource,
+            String externalAccountId);
+
     record MappingSnapshot(
             UUID mappingId,
             UUID workspaceId,

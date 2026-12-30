@@ -61,6 +61,10 @@ public class SecurityConfiguration {
                 ).permitAll()
 
                 .requestMatchers(
+                    "/api/v1/integrations/google-ads/**"
+                ).permitAll()
+
+                .requestMatchers(
                     HttpMethod.GET,
                     "/api/v1/t/**"
                 ).permitAll()

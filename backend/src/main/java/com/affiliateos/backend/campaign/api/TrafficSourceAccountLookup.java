@@ -8,6 +8,9 @@ public interface TrafficSourceAccountLookup {
 
     Optional<AccountSnapshot> findAccount(UUID workspaceId, String trafficSource, String externalAccountId);
 
+    /** Integration-token lookup (SHA-256 hex of the account push token); global unique hash. */
+    Optional<AccountSnapshot> findByPushTokenHash(String pushTokenHash);
+
     record AccountSnapshot(
             UUID accountId,
             UUID workspaceId,
@@ -15,7 +18,8 @@ public interface TrafficSourceAccountLookup {
             String externalAccountId,
             String status,
             String currency,
-            String timezone
+            String timezone,
+            boolean adsPushEnabled
     ) {
     }
 }

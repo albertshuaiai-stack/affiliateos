@@ -61,6 +61,16 @@ class AttributionResolverTests {
             }
             return false;
         }
+        @Override
+        public List<MappingSnapshot> findActiveMappingsForAccount(UUID workspaceId, String trafficSource, String externalAccountId) {
+            List<MappingSnapshot> result = new ArrayList<>();
+            for (Map.Entry<String, List<MappingSnapshot>> entry : rows.entrySet()) {
+                if (entry.getKey().startsWith(externalAccountId + "|")) {
+                    result.addAll(entry.getValue());
+                }
+            }
+            return result;
+        }
     }
 
     private static final class StubAccounts implements TrafficSourceAccountLookup {
@@ -68,7 +78,12 @@ class AttributionResolverTests {
 
         void add(String customer, String status, String timezone) {
             accounts.put(customer, new AccountSnapshot(UUID.randomUUID(), WS, "GOOGLE_ADS", customer, status,
-                    "USD", timezone));
+                    "USD", timezone, true));
+        }
+
+        @Override
+        public Optional<AccountSnapshot> findByPushTokenHash(String pushTokenHash) {
+            return Optional.empty();
         }
 
         @Override

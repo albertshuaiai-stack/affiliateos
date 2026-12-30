@@ -26,6 +26,13 @@ public interface CampaignAdMappingRepository
 
     List<CampaignAdMapping> findAllByWorkspaceIdAndCampaignIdOrderByCreatedAtAsc(UUID workspaceId, UUID campaignId);
 
+    List<CampaignAdMapping> findAllByWorkspaceIdAndTrafficSourceAndExternalAccountIdAndMappingStatusOrderByCreatedAtAsc(
+            UUID workspaceId,
+            String trafficSource,
+            String externalAccountId,
+            MappingStatus mappingStatus
+    );
+
     List<CampaignAdMapping> findAllByWorkspaceIdAndTrafficSourceAndExternalAccountIdAndExternalCampaignIdAndExternalAdgroupIdOrderByCreatedAtAsc(
             UUID workspaceId,
             String trafficSource,
