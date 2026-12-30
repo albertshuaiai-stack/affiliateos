@@ -4,7 +4,7 @@ AffiliateOS 内部运营控制台（Web Console）前端。技术栈按 ADR-009�
 **React 19 + TypeScript + Vite SPA**，与后端同仓库、独立构建（`npm run build` → `dist/` 静态文件，
 由 Nginx 同源托管 + `/api` 反代），运行时不依赖 Node。
 
-> 当前状态：**F3（4.4 Campaign 页面 + 首跑清单）已落地**；F1+F2 已合入 main（`9df388b`）；其后按 F4 → 成员/邀请/设置/审计 → F5。
+> 当前状态：**F3（4.4 Campaign 页面 + 首跑清单）+ F3 走查 P1 已落地**（`origin/feat/frontend@2321fea`）；F1+F2 已合入 main（`9df388b`）；其后按 F4 → 成员/邀请/设置/审计 → F5。
 > F2 范围：平台目录、平台账号与凭证、Programs、Offers、佣金规则（含 tiers 表单）；剩余占位模块（Tracking/Commission/Analytics）见 F4/F5。
 > P1 反馈组件与文案规范：见「P1 修复」段（语义色 token、统一 StatusBadge、EmptyState/Toast/ErrorState、内部语言清理）。
 > 设计见 `docs/design/2026-12-30_16_前端_WebConsole_设计_v1.md`（v1.1，文档在工作区 `docs/`，不在本仓库）。
