@@ -8,6 +8,7 @@ import {
   type CommissionRule,
 } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
+import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { Pagination } from '@/components/Pagination';
@@ -184,18 +185,33 @@ export function CommissionRulesPage() {
               <TableBody>
                 {listQuery.data.items.length === 0 ? (
                   <TableEmpty colSpan={8}>
-                    <div className="space-y-2">
-                      <p>{includeArchived ? '没有符合条件的结果。' : '还没有佣金规则。'}</p>
-                      {includeArchived ? (
-                        <Button
-                          variant="link"
-                          size="sm"
-                          onClick={() => setQuery({ includeArchived: null, page: null })}
-                        >
-                          清除筛选
-                        </Button>
-                      ) : null}
-                    </div>
+                    {includeArchived ? (
+                      <EmptyState
+                        title="没有符合条件的结果"
+                        description="可以清除「包含已归档」后重试。"
+                        action={
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setQuery({ includeArchived: null, page: null })}
+                          >
+                            清除筛选
+                          </Button>
+                        }
+                      />
+                    ) : (
+                      <EmptyState
+                        title="还没有佣金规则"
+                        description="为这个 Offer 添加第一条佣金规则（百分比 / 固定金额 / 阶梯百分比）。"
+                        action={
+                          canManage ? (
+                            <Button size="sm" onClick={() => setShowCreate(true)}>
+                              新建规则
+                            </Button>
+                          ) : undefined
+                        }
+                      />
+                    )}
                   </TableEmpty>
                 ) : (
                   listQuery.data.items.map((rule) => (
@@ -265,7 +281,7 @@ export function CommissionRulesPage() {
       <ConfirmDialog
         open={archiveTarget !== null}
         title="归档佣金规则？"
-        description="归档后该规则进入终态（不可恢复），不再参与后续计算；历史数据仍保留。"
+        description="归档后该规则不可恢复，不再参与后续计算；历史数据仍保留。"
         confirmLabel="归档"
         pending={archiving}
         error={archiveError}

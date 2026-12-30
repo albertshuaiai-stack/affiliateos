@@ -69,21 +69,20 @@ describe('F2 · Programs', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '归档 Program' }));
     const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '我已了解后果' }));
     fireEvent.click(within(dialog).getByRole('button', { name: '归档' }));
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: '归档 Program' })).toBeNull();
     });
     expect(screen.getByText('已归档。')).toBeInTheDocument();
-    expect(screen.getByText('已归档（终态，不可回退）。')).toBeInTheDocument();
+    expect(screen.getByText('已归档（不可恢复）。')).toBeInTheDocument();
   });
 
   it('MEMBER：只读（无保存/归档按钮）', async () => {
     signInOwner();
     renderApp(['/w/ws-2/affiliate/programs/prog-1']);
     expect(await screen.findByRole('heading', { name: 'BonusArrive US' })).toBeInTheDocument();
-    expect(
-      screen.getByText('只读：你没有 affiliate:manage 权限，不能编辑该 Program。'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('只读：你没有修改权限，不能编辑该 Program。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
     expect(screen.queryByRole('button', { name: '归档 Program' })).toBeNull();
   });

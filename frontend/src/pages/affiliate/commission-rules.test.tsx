@@ -91,6 +91,7 @@ describe('F2 · 佣金规则（Offer 详情 Tab）', () => {
     fireEvent.click(screen.getAllByRole('button', { name: '归档' })[0]);
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('归档佣金规则？')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '我已了解后果' }));
     fireEvent.click(within(dialog).getByRole('button', { name: '归档' }));
 
     await waitFor(() => {
@@ -123,10 +124,11 @@ describe('F2 · 佣金规则（Offer 详情 Tab）', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '归档规则' }));
     const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '我已了解后果' }));
     fireEvent.click(within(dialog).getByRole('button', { name: '归档' }));
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: '归档规则' })).toBeNull();
     });
-    expect(screen.getByText('已归档（终态，不可编辑/恢复）。')).toBeInTheDocument();
+    expect(screen.getByText('已归档（不可编辑、不可恢复）。')).toBeInTheDocument();
   });
 });

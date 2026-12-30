@@ -8,6 +8,7 @@ import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { MissingResource } from '@/components/feedback/MissingResource';
+import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardGrid, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -24,6 +25,7 @@ import {
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime, textOrDash } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 
 function offerToFormValues(offer: Offer): OfferUpdateValues {
   return {
@@ -42,8 +44,8 @@ function offerToFormValues(offer: Offer): OfferUpdateValues {
 
 function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Offer }) {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -62,7 +64,6 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitting(true);
-    setNotice(null);
     setSubmitError(null);
     try {
       const saved = await updateOffer(workspaceId, offer.id, {
@@ -79,7 +80,7 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
       });
       reset(offerToFormValues(saved));
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
-      setNotice('已保存。');
+      toast.success('已保存。');
     } catch (error) {
       setSubmitError(isApiError(error) ? error.message : '保存失败，请稍后重试');
     } finally {
@@ -95,7 +96,7 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
       reset(offerToFormValues(saved));
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
       setConfirmOpen(false);
-      setNotice('已归档。');
+      toast.success('已归档。');
     } catch (error) {
       setArchiveError(isApiError(error) ? error.message : '归档失败，请稍后重试');
     } finally {
@@ -137,12 +138,12 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
             <Select id="offer-edit-status" {...register('status')}>
               {options.map((option) => (
                 <option key={option} value={option}>
-                  {option}
+                  {statusLabel(option)}
                 </option>
               ))}
             </Select>
             <p className="text-xs text-muted-foreground">
-              状态机：ACTIVE→PAUSED/EXPIRED/ARCHIVED；ARCHIVED 为终态，不能回退。
+              状态说明：启用中的 Offer 可更新为暂停 / 已过期 / 已归档；已归档为最终状态，不能回退。
             </p>
           </div>
           <div className="space-y-1.5">
@@ -240,11 +241,6 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
               {submitError}
             </p>
           ) : null}
-          {notice ? (
-            <p role="status" className="text-sm text-muted-foreground sm:col-span-2">
-              {notice}
-            </p>
-          ) : null}
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
             <Button type="submit" loading={submitting}>
               保存
@@ -262,7 +258,7 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
               </Button>
             ) : (
               <span className="text-xs text-muted-foreground">
-                已归档（终态，不可回退；不能用于新建 Campaign）。
+                已归档（不可恢复；不能用于新建 Campaign）。
               </span>
             )}
           </div>
@@ -271,7 +267,7 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
       <ConfirmDialog
         open={confirmOpen}
         title="归档 Offer？"
-        description="归档后 Offer 进入终态（不可恢复）；已归档的 Offer 不能用于新建 Campaign，既有 Campaign/Mapping 的归因数据仍保留。"
+        description="归档后 Offer 不可恢复；已归档的 Offer 不能用于新建 Campaign，既有 Campaign/Mapping 的归因数据仍保留。"
         confirmLabel="归档"
         pending={archiving}
         error={archiveError}
@@ -392,9 +388,7 @@ export function OfferOverviewPage() {
       {canManage ? (
         <OfferEditCard workspaceId={ws} offer={offer} />
       ) : (
-        <p className="text-sm text-muted-foreground">
-          只读：你没有 affiliate:manage 权限，不能编辑该 Offer。
-        </p>
+        <p className="text-sm text-muted-foreground">只读：你没有修改权限，不能编辑该 Offer。</p>
       )}
     </div>
   );

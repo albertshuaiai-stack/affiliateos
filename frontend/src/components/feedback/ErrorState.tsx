@@ -2,11 +2,13 @@ import { Button } from '@/components/ui/button';
 
 interface ErrorStateProps {
   message: string;
+  /** 稳定错误码（可选；仅收进「技术详情」折叠区，不放在主文案里） */
+  code?: string;
   onRetry?: () => void;
 }
 
-/** 错误态（不显示堆栈/内部细节；可重试按钮由调用方提供）。 */
-export function ErrorState({ message, onRetry }: ErrorStateProps) {
+/** 错误态（设计 §4.3 / §7.5：主文案给用户看；错误码/细节折叠，不显示堆栈）。 */
+export function ErrorState({ message, code, onRetry }: ErrorStateProps) {
   return (
     <div className="flex justify-center py-10">
       <div
@@ -15,6 +17,12 @@ export function ErrorState({ message, onRetry }: ErrorStateProps) {
       >
         <p className="text-base font-semibold">出错了</p>
         <p className="mt-2 text-sm text-muted-foreground">{message}</p>
+        {code ? (
+          <details className="mt-3 text-left text-xs text-muted-foreground">
+            <summary className="cursor-pointer text-center">技术详情</summary>
+            <p className="mt-1 font-mono break-all">错误码：{code}</p>
+          </details>
+        ) : null}
         {onRetry ? (
           <Button className="mt-4" variant="outline" onClick={onRetry}>
             重试

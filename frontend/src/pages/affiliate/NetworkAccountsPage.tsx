@@ -10,6 +10,7 @@ import {
   type AffiliateNetwork,
 } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
+import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { Pagination } from '@/components/Pagination';
@@ -41,6 +42,7 @@ import { StatusBadge } from '@/features/affiliate/StatusBadge';
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 import { readPageParams, useUrlQuery } from '@/lib/url-state';
 
 interface CreateAccountFormProps {
@@ -92,7 +94,7 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
       <CardContent>
         {activeNetworks.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            没有 ACTIVE 平台可选，请先在平台目录确认平台状态。
+            没有启用中的平台可选，请先在平台目录确认平台状态。
           </p>
         ) : (
           <form
@@ -253,7 +255,7 @@ export function NetworkAccountsPage() {
             <option value="">全部</option>
             {ACCOUNT_STATUSES.map((option) => (
               <option key={option} value={option}>
-                {option}
+                {statusLabel(option)}
               </option>
             ))}
           </Select>
@@ -298,18 +300,33 @@ export function NetworkAccountsPage() {
               <TableBody>
                 {listQuery.data.items.length === 0 ? (
                   <TableEmpty colSpan={columnCount}>
-                    <div className="space-y-2">
-                      <p>{hasFilter ? '没有符合条件的结果。' : '还没有平台账号。'}</p>
-                      {hasFilter ? (
-                        <Button
-                          variant="link"
-                          size="sm"
-                          onClick={() => setQuery({ networkId: null, status: null, page: null })}
-                        >
-                          清除筛选
-                        </Button>
-                      ) : null}
-                    </div>
+                    {hasFilter ? (
+                      <EmptyState
+                        title="没有符合条件的结果"
+                        description="可以调整或清除筛选条件。"
+                        action={
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setQuery({ networkId: null, status: null, page: null })}
+                          >
+                            清除筛选
+                          </Button>
+                        }
+                      />
+                    ) : (
+                      <EmptyState
+                        title="还没有平台账号"
+                        description="先建一个联盟平台账号并写入凭证（凭证只有所有者可写）。"
+                        action={
+                          canManage ? (
+                            <Button size="sm" onClick={() => setShowCreate(true)}>
+                              新建账号
+                            </Button>
+                          ) : undefined
+                        }
+                      />
+                    )}
                   </TableEmpty>
                 ) : (
                   listQuery.data.items.map((account) => (

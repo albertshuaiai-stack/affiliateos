@@ -38,4 +38,20 @@ export const queryKeys = {
     commissionRule: (workspaceId: string, ruleId: string) =>
       wsKey(workspaceId, 'affiliate', 'commission-rules', 'detail', ruleId),
   },
+  /** 4.4 Campaign（F3）——全部以 ['ws', workspaceId, 'campaigns' | 'traffic-sources' | 'traffic-source-accounts', ...] 开头 */
+  campaigns: {
+    all: (workspaceId: string) => wsKey(workspaceId, 'campaigns'),
+    list: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'campaigns', 'list', params),
+    detail: (workspaceId: string, campaignId: string) =>
+      wsKey(workspaceId, 'campaigns', 'detail', campaignId),
+    launchTasks: (workspaceId: string, campaignId: string) =>
+      wsKey(workspaceId, 'campaigns', 'detail', campaignId, 'launch-tasks'),
+    trackingLinks: (workspaceId: string, campaignId: string) =>
+      wsKey(workspaceId, 'campaigns', 'detail', campaignId, 'tracking-links'),
+    placements: (workspaceId: string, campaignId: string) =>
+      wsKey(workspaceId, 'campaigns', 'detail', campaignId, 'placements'),
+  },
+  trafficSources: (workspaceId: string) => wsKey(workspaceId, 'traffic-sources'),
+  trafficSourceAccounts: (workspaceId: string) => wsKey(workspaceId, 'traffic-source-accounts'),
 } as const;

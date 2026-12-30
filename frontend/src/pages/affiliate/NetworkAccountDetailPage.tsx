@@ -14,6 +14,7 @@ import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { MissingResource } from '@/components/feedback/MissingResource';
+import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardGrid, CardHeader, CardTitle } from '@/components/ui/card';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -35,6 +36,7 @@ import { StatusBadge } from '@/features/affiliate/StatusBadge';
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 
 function AccountEditForm({
   workspaceId,
@@ -44,8 +46,8 @@ function AccountEditForm({
   account: NetworkAccount;
 }) {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const {
     register,
@@ -64,7 +66,6 @@ function AccountEditForm({
 
   const onSubmit = handleSubmit(async (values) => {
     setSubmitting(true);
-    setNotice(null);
     setSubmitError(null);
     try {
       const saved = await updateNetworkAccount(workspaceId, account.id, {
@@ -79,7 +80,7 @@ function AccountEditForm({
         status: saved.status as NetworkAccountUpdateValues['status'],
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
-      setNotice('已保存。');
+      toast.success('已保存。');
     } catch (error) {
       setSubmitError(isApiError(error) ? error.message : '保存失败，请稍后重试');
     } finally {
@@ -135,7 +136,7 @@ function AccountEditForm({
             <Select id="edit-account-status" {...register('status')}>
               {options.map((option) => (
                 <option key={option} value={option}>
-                  {option}
+                  {statusLabel(option)}
                 </option>
               ))}
             </Select>
@@ -151,11 +152,6 @@ function AccountEditForm({
               className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive sm:col-span-3"
             >
               {submitError}
-            </p>
-          ) : null}
-          {notice ? (
-            <p role="status" className="text-sm text-muted-foreground sm:col-span-3">
-              {notice}
             </p>
           ) : null}
           <div className="sm:col-span-3">
@@ -177,10 +173,10 @@ function CredentialsPanel({
   account: NetworkAccount;
 }) {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [rows, setRows] = useState<CredentialRow[]>([{ key: '', value: '' }]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -189,7 +185,6 @@ function CredentialsPanel({
   useEffect(() => {
     setRows([{ key: '', value: '' }]);
     setError(null);
-    setNotice(null);
     setDeleteError(null);
     setConfirmOpen(false);
   }, [account.id]);
@@ -202,7 +197,6 @@ function CredentialsPanel({
 
   async function handleSave(): Promise<void> {
     setError(null);
-    setNotice(null);
     const built = buildCredentialsPayload(rows);
     if (!built.ok) {
       setError(built.error);
@@ -214,7 +208,7 @@ function CredentialsPanel({
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
       // 提交后立即清空输入（永不回显/不保留在内存里）
       setRows([{ key: '', value: '' }]);
-      setNotice(
+      toast.success(
         `凭证已保存（版本 v${result.credentialVersion}，状态 ${credentialStatusLabel(result.credentialStatus)}）；输入已清空，不回显。`,
       );
     } catch (saveError) {
@@ -231,7 +225,7 @@ function CredentialsPanel({
       await deleteNetworkAccountCredentials(workspaceId, account.id);
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
       setConfirmOpen(false);
-      setNotice('凭证已删除（状态：未配置）。');
+      toast.success('凭证已删除（状态：未配置）。');
     } catch (deleteFailure) {
       setDeleteError(
         isApiError(deleteFailure) ? deleteFailure.message : '删除凭证失败，请稍后重试',
@@ -247,7 +241,7 @@ function CredentialsPanel({
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">凭证（仅 OWNER 可见/可写）</h2>
+          <h2 className="text-base font-semibold">凭证（仅所有者可见/可写）</h2>
         </CardTitle>
         <p className="text-sm text-muted-foreground">
           当前状态：
@@ -342,11 +336,6 @@ function CredentialsPanel({
             className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
           >
             {error}
-          </p>
-        ) : null}
-        {notice ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            {notice}
           </p>
         ) : null}
       </CardContent>
@@ -477,9 +466,7 @@ export function NetworkAccountDetailPage() {
       {canManage ? (
         <AccountEditForm workspaceId={ws} account={account} />
       ) : (
-        <p className="text-sm text-muted-foreground">
-          只读：你没有 affiliate:manage 权限，不能编辑该账号。
-        </p>
+        <p className="text-sm text-muted-foreground">只读：你没有修改权限，不能编辑该账号。</p>
       )}
 
       {canCredentials ? <CredentialsPanel workspaceId={ws} account={account} /> : null}

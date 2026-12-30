@@ -1,11 +1,16 @@
+import { Link, useParams } from 'react-router';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuthMe } from '@/features/auth/useAuthMe';
-import { useWorkspaceMe } from '@/features/workspace/workspace-context';
+import { useCan, useWorkspaceMe } from '@/features/workspace/workspace-context';
+import { roleLabel, statusLabel } from '@/lib/statusLabels';
 
-/** 设置（F1 只读占位）：个人资料只读（改密/改资料 API 暂未开放）+ 当前工作区权限上下文（G1）。 */
+/** 设置：个人资料只读（改密/改资料 API 暂未开放）+ 当前工作区权限概览 + 集成与流量源入口。 */
 export function SettingsPage() {
+  const { ws = '' } = useParams<{ ws: string }>();
   const authMe = useAuthMe();
   const me = useWorkspaceMe();
+  const canReadCampaigns = useCan('campaigns:read');
+  const canManageCampaigns = useCan('campaigns:manage');
 
   return (
     <div className="space-y-4">
@@ -36,7 +41,7 @@ export function SettingsPage() {
             <h2 className="text-base font-semibold">当前工作区权限</h2>
           </CardTitle>
           <CardDescription>
-            来自 G1 权限上下文（GET /workspaces/&#123;ws&#125;/me；只是 UI 门控，后端为最终授权者）
+            按你在当前工作区的权限显示（仅影响界面可见性；实际权限以后端校验为准）
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
@@ -44,14 +49,51 @@ export function SettingsPage() {
             工作区 ID：<span className="font-mono text-xs">{me.workspaceId}</span>
           </p>
           <p>
-            成员状态：{me.membershipStatus}；角色：{me.roleCodes.join('、') || '—'}
+            成员状态：{statusLabel(me.membershipStatus)}；角色：
+            {me.roleCodes.map(roleLabel).join('、') || '—'}
           </p>
           <p>
-            权限码（{me.permissions.length}）：
-            <span className="font-mono text-xs">{me.permissions.join(', ') || '—'}</span>
+            可用权限：共 {me.permissions.length}{' '}
+            项（左侧导航只显示你有权限的功能；实际权限以后端校验为准）。
+          </p>
+          <p className="text-xs text-muted-foreground">
+            权限由工作区管理员分配；需要调整请联系管理员。
           </p>
         </CardContent>
       </Card>
+      {canReadCampaigns ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              <h2 className="text-base font-semibold">Campaign 资源</h2>
+            </CardTitle>
+            <CardDescription>
+              流量源目录只读；流量源账号（创建 / 轮换密钥 /
+              吊销，密钥一次性显示）需要管理权限；与「平台账号」是两类不同资源。
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-4 text-sm">
+            <Link
+              to={`/w/${ws}/settings/integrations#traffic-sources`}
+              className="text-primary underline-offset-4 hover:underline"
+            >
+              流量源（只读）
+            </Link>
+            {canManageCampaigns ? (
+              <Link
+                to={`/w/${ws}/settings/integrations#traffic-source-accounts`}
+                className="text-primary underline-offset-4 hover:underline"
+              >
+                流量源账号（创建 / 轮换 token / 吊销）
+              </Link>
+            ) : (
+              <span className="text-muted-foreground">
+                流量源账号：需要管理权限（只读成员不可见）
+              </span>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

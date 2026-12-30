@@ -24,6 +24,16 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  /* 语义色（P1-1：--success/--warning/--info 之前只写在 :root，未映射到 Tailwind v4 主题 → bg-success/10 等无样式） */
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-foreground: var(--success-foreground);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-info-foreground: var(--info-foreground);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -63,8 +73,14 @@
   --destructive: #dc2626;
   --destructive-foreground: #ffffff;
   --success: #16a34a;
+  --success-soft: #dcfce7;
+  --success-foreground: #166534;
   --warning: #d97706;
+  --warning-soft: #fef3c7;
+  --warning-foreground: #92400e;
   --info: #0891b2;
+  --info-soft: #cffafe;
+  --info-foreground: #155e75;
 }
 
 @layer base {

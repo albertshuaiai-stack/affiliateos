@@ -10,6 +10,7 @@ import {
   type NetworkAccount,
 } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
+import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { LoadingState } from '@/components/feedback/LoadingState';
 import { Pagination } from '@/components/Pagination';
@@ -33,6 +34,7 @@ import { StatusBadge } from '@/features/affiliate/StatusBadge';
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 import { readPageParams, useUrlQuery } from '@/lib/url-state';
 
 const PROGRAM_LIST_STATUSES = ['ACTIVE', 'PAUSED', 'ENDED'] as const;
@@ -94,7 +96,7 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
       <CardContent>
         {activeAccounts.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            没有 ACTIVE 平台账号可选，请先创建/启用平台账号。
+            没有启用中的平台账号可选，请先创建/启用平台账号。
           </p>
         ) : (
           <form
@@ -276,7 +278,7 @@ export function ProgramsPage() {
             <option value="">全部</option>
             {PROGRAM_LIST_STATUSES.map((option) => (
               <option key={option} value={option}>
-                {option}
+                {statusLabel(option)}
               </option>
             ))}
           </Select>
@@ -338,25 +340,40 @@ export function ProgramsPage() {
               <TableBody>
                 {listQuery.data.items.length === 0 ? (
                   <TableEmpty colSpan={7}>
-                    <div className="space-y-2">
-                      <p>{hasFilter ? '没有符合条件的结果。' : '还没有 Program。'}</p>
-                      {hasFilter ? (
-                        <Button
-                          variant="link"
-                          size="sm"
-                          onClick={() =>
-                            setQuery({
-                              networkAccountId: null,
-                              status: null,
-                              includeArchived: null,
-                              page: null,
-                            })
-                          }
-                        >
-                          清除筛选
-                        </Button>
-                      ) : null}
-                    </div>
+                    {hasFilter ? (
+                      <EmptyState
+                        title="没有符合条件的结果"
+                        description="可以调整或清除筛选条件。"
+                        action={
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              setQuery({
+                                networkAccountId: null,
+                                status: null,
+                                includeArchived: null,
+                                page: null,
+                              })
+                            }
+                          >
+                            清除筛选
+                          </Button>
+                        }
+                      />
+                    ) : (
+                      <EmptyState
+                        title="还没有 Program"
+                        description="Program 属于某个平台账号；先创建平台账号，再在这里新建 Program。"
+                        action={
+                          canManage ? (
+                            <Button size="sm" onClick={() => setShowCreate(true)}>
+                              新建 Program
+                            </Button>
+                          ) : undefined
+                        }
+                      />
+                    )}
                   </TableEmpty>
                 ) : (
                   listQuery.data.items.map((program) => (

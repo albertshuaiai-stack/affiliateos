@@ -4,6 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
 import { createCommissionRule, updateCommissionRule, type CommissionRule } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
+import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -49,9 +50,9 @@ export function RuleForm({
   onCancel,
 }: RuleFormProps) {
   const queryClient = useQueryClient();
+  const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const {
     register,
     handleSubmit,
@@ -83,7 +84,6 @@ export function RuleForm({
   const onSubmit = handleSubmit(async (values) => {
     setSubmitting(true);
     setSubmitError(null);
-    setNotice(null);
     try {
       const payload = buildRulePayload(values);
       const saved = ruleId
@@ -92,10 +92,10 @@ export function RuleForm({
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
       if (ruleId) {
         reset(toRuleFormValues(saved));
-        setNotice('已保存。');
+        toast.success('已保存。');
       } else {
         reset(defaultValues);
-        setNotice(`已创建（${ruleTypeLabel(saved.ruleType)}）。`);
+        toast.success(`已创建（${ruleTypeLabel(saved.ruleType)}）。`);
       }
       onSaved?.(saved);
     } catch (error) {
@@ -282,11 +282,6 @@ export function RuleForm({
           className="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
         >
           {submitError}
-        </p>
-      ) : null}
-      {notice ? (
-        <p role="status" className="text-sm text-muted-foreground">
-          {notice}
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">

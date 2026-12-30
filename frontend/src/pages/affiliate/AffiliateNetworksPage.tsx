@@ -19,6 +19,7 @@ import {
 import { NETWORK_STATUSES } from '@/features/affiliate/options';
 import { StatusBadge } from '@/features/affiliate/StatusBadge';
 import { queryKeys } from '@/lib/queryKeys';
+import { statusLabel } from '@/lib/statusLabels';
 import { useUrlQuery } from '@/lib/url-state';
 
 /** 平台目录（4.3 只读）：GET /affiliate-networks（数组，status 过滤；无凭证/密钥内容）。 */
@@ -51,7 +52,7 @@ export function AffiliateNetworksPage() {
             <option value="">全部</option>
             {NETWORK_STATUSES.map((option) => (
               <option key={option} value={option}>
-                {option}
+                {statusLabel(option)}
               </option>
             ))}
           </Select>

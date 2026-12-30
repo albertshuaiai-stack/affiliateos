@@ -22,7 +22,7 @@ describe('F2 · 平台账号详情 / 凭证', () => {
   it('OWNER：凭证写-only（保存后清空输入、不回显）+ 删除需确认', async () => {
     signInOwner();
     renderApp(['/w/ws-1/affiliate/accounts/acc-1']);
-    await screen.findByRole('heading', { name: '凭证（仅 OWNER 可见/可写）' });
+    await screen.findByRole('heading', { name: '凭证（仅所有者可见/可写）' });
     expect(screen.getAllByText('已配置').length).toBeGreaterThan(0);
 
     const secret = 'super-secret-value-123';
@@ -39,6 +39,7 @@ describe('F2 · 平台账号详情 / 凭证', () => {
     fireEvent.click(screen.getByRole('button', { name: '删除凭证' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('删除凭证？')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '我已了解后果' }));
     fireEvent.click(within(dialog).getByRole('button', { name: '删除凭证' }));
 
     await waitFor(() => {
@@ -55,7 +56,7 @@ describe('F2 · 平台账号详情 / 凭证', () => {
     signInOwner();
     renderApp(['/w/ws-1/affiliate/accounts/acc-1']);
     expect(await screen.findByRole('heading', { name: 'bonus-main' })).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: '凭证（仅 OWNER 可见/可写）' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: '凭证（仅所有者可见/可写）' })).toBeNull();
     expect(screen.queryByRole('button', { name: '保存凭证' })).toBeNull();
     expect(screen.getByRole('button', { name: '保存' })).toBeInTheDocument();
   });
@@ -64,10 +65,8 @@ describe('F2 · 平台账号详情 / 凭证', () => {
     signInOwner();
     renderApp(['/w/ws-2/affiliate/accounts/acc-1']);
     expect(await screen.findByRole('heading', { name: 'bonus-main' })).toBeInTheDocument();
-    expect(
-      screen.getByText('只读：你没有 affiliate:manage 权限，不能编辑该账号。'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('只读：你没有修改权限，不能编辑该账号。')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '保存' })).toBeNull();
-    expect(screen.queryByRole('heading', { name: '凭证（仅 OWNER 可见/可写）' })).toBeNull();
+    expect(screen.queryByRole('heading', { name: '凭证（仅所有者可见/可写）' })).toBeNull();
   });
 });

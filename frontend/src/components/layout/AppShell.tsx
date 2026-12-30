@@ -91,7 +91,7 @@ export function AppShell() {
             </ul>
           </nav>
           <p className="mt-4 px-3 text-xs leading-5 text-muted-foreground">
-            导航按权限上下文（G1）渲染；业务页面在 F2–F5 接入。
+            导航按你的权限显示；没有权限的模块不会出现。
           </p>
         </aside>
         <main id="main-content" className="min-w-0 flex-1 p-6">
