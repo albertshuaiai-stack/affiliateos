@@ -251,6 +251,61 @@ BEGIN
         END IF;
     END LOOP;
 
+    -- Integration Hub (4.11): provider catalog read-only; tenant tables SELECT/INSERT/UPDATE.
+    IF to_regclass('public.integration_providers') IS NOT NULL THEN
+        GRANT SELECT ON TABLE public.integration_providers TO affiliateos_app;
+    END IF;
+
+    FOREACH table_name IN ARRAY ARRAY[
+        'integration_connections',
+        'integration_credentials',
+        'integration_oauth_states',
+        'integration_sync_runs',
+        'integration_webhook_endpoints',
+        'integration_webhook_deliveries'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    -- Audit (4.12): append-only (SELECT, INSERT); no UPDATE/DELETE.
+    IF to_regclass('public.audit_logs') IS NOT NULL THEN
+        GRANT SELECT, INSERT ON TABLE public.audit_logs TO affiliateos_app;
+    END IF;
+
+    -- Notifications / usage (4.12): tenant tables SELECT/INSERT/UPDATE; templates catalog read-only.
+    IF to_regclass('public.notification_templates') IS NOT NULL THEN
+        GRANT SELECT ON TABLE public.notification_templates TO affiliateos_app;
+    END IF;
+
+    IF to_regclass('public.notification_preferences') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.notification_preferences
+            TO affiliateos_app;
+    END IF;
+
+    IF to_regclass('public.usage_records') IS NOT NULL THEN
+        GRANT SELECT, INSERT ON TABLE public.usage_records TO affiliateos_app;
+    END IF;
+
+    FOREACH table_name IN ARRAY ARRAY[
+        'notifications',
+        'notification_deliveries',
+        'system_alert_channels'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
     -- Flyway schema history: SELECT only.
     IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
         EXECUTE
@@ -260,8 +315,7 @@ BEGIN
 END
 $$;
 
--- Intentionally no application grants on:
---   audit_logs
+-- audit_logs is append-only for the application (SELECT, INSERT).
 -- Affiliate notes: affiliate_networks is SELECT-only; credentials and rule tiers
 -- additionally receive DELETE (credential delete / tier replacement).
 -- flyway_schema_history is SELECT-only for affiliateos_app.

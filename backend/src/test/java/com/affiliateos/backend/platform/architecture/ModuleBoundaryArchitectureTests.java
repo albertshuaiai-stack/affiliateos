@@ -119,6 +119,8 @@ class ModuleBoundaryArchitectureTests {
         expected.put("platform.security.JwtKeyConfiguration", Set.of("identity.application."));
         expected.put("integration.application.IntegrationOutboxPublisher", Set.of("automation.api."));
         expected.put("integration.application.IntegrationSyncRequestedSubscriber", Set.of("automation.api."));
+        expected.put("notification.application.NotificationRecipientDirectory", Set.of("identity.domain.", "identity.infrastructure."));
+        expected.put("usage.application.UsageQuotaAlertService", Set.of("notification.application."));
         assertEquals(expected, allowlist());
     }
 

@@ -18,3 +18,5 @@ platform.exception.ApiExceptionHandler -> authorization.application., identity.a
 platform.security.JwtKeyConfiguration -> identity.application.
 integration.application.IntegrationOutboxPublisher -> automation.api.
 integration.application.IntegrationSyncRequestedSubscriber -> automation.api.
+notification.application.NotificationRecipientDirectory -> identity.domain., identity.infrastructure.
+usage.application.UsageQuotaAlertService -> notification.application.
