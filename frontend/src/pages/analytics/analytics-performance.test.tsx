@@ -138,6 +138,54 @@ describe('F5 · Analytics 表现报表（4.10.4 performance）', () => {
     });
   });
 
+  it('边界：size 非法/负页码回退默认（20/0）；currency 小写按大写处理；输入小写应用后写回大写', async () => {
+    signInOwner();
+    overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
+    const { router } = renderApp(['/w/ws-1/analytics/performance?size=999&page=-3&currency=usd']);
+    await screen.findByText('US Cashback DRAFT');
+
+    // size 999 不在 20/50/100 → 20；page=-3 → 0
+    expect(screen.getByLabelText('每页条数')).toHaveValue('20');
+    // currency=usd 按 USD 处理 → 仅 USD 行、单币种
+    expect(screen.queryByText('UK Offer')).toBeNull();
+    expect(screen.getByText('币种：USD')).toBeInTheDocument();
+    expect(screen.getByText(/共 1 条/)).toBeInTheDocument();
+    expect(screen.getByLabelText('币种（可选）')).toHaveValue('USD');
+
+    // 输入小写 usd → 应用后 URL 写回大写
+    fireEvent.change(screen.getByLabelText('币种（可选）'), { target: { value: 'usd' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toContain('currency=USD');
+    });
+    expect(router.state.location.search).not.toContain('currency=usd');
+  });
+
+  it('边界：单边日期（只填开始 / 只填结束）不报错、入 URL 并查询（另一边按服务端默认）', async () => {
+    signInOwner();
+    overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
+    const { router } = renderApp(['/w/ws-1/analytics/performance']);
+    await screen.findByText('US Cashback DRAFT');
+
+    fireEvent.change(screen.getByLabelText('开始日期'), { target: { value: '2026-12-20' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toContain('dateFrom=2026-12-20');
+    });
+    expect(router.state.location.search).not.toContain('dateTo=');
+    expect(screen.queryByText('开始日期不能晚于结束日期。')).toBeNull();
+    expect(await screen.findByText('时间窗：2026-12-20 ~ 2026-12-30')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('开始日期'), { target: { value: '' } });
+    fireEvent.change(screen.getByLabelText('结束日期'), { target: { value: '2026-12-25' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    await waitFor(() => {
+      expect(router.state.location.search).toContain('dateTo=2026-12-25');
+    });
+    expect(router.state.location.search).not.toContain('dateFrom=');
+    expect(await screen.findByText('时间窗：2026-12-01 ~ 2026-12-25')).toBeInTheDocument();
+  });
+
   it('接口 400 → 中文提示（ErrorState）', async () => {
     signInOwner();
     overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
