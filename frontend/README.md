@@ -270,6 +270,23 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
   既有测试同步：settings 入口断言改子导航（TSA/webhook）、routing 会话过期 next → `/settings/profile`、LaunchTasks 无账号引导链接 → `/settings/integrations#traffic-source-accounts`。
 - **术语/动线**：角色中文（所有者/管理员/成员）；成员/邀请/工作区/审计日志；设置入口保持 AppShell 侧栏单入口「设置」；首跑清单第 ④ 步 `/settings/integrations#traffic-source-accounts` 不变。
 - **未做/后续**：邀请列表/重发（无接口，G9）；工作区改名/删除/转让（无接口，G8/G9）；改密/改 displayName（用户拍板 Phase A 不做）；通知设置 Phase B；403 页「可折叠所需权限码」为 P2（当前 403 组件行为见 F1）。
+- **P2 关闭/核对（小审 `docs/review/2026-12-30_前端设置页_代码审核.md`，P0 0/P1 0/P2 4）**：
+  - P2-2 self-leave：核对 4-C 实现 —— self-leave = **同一端点 `POST /members/{userId}/remove`（userId == actor）**（`docs/feature/2026-12-29_RBAC与Workspace_成员_审计_功能总览.md` L35、`docs/usage/2026-12-29_API使用速查.md` L57/63、4-C 设计摘要 v2 L62/L97）：免 `members:manage`、须本人 membership ACTIVE、末位保护（409 `LAST_OWNER_PROTECTION`）、审计 `WORKSPACE_MEMBER_LEFT`。前端 `removeMember(ws, myUserId)` **与之一致（不升 P1）**；并补：无 `members:manage` 的本人行（ACTIVE）也显示「离开工作区」（self-leave 免 manage）。
+  - P2-4 审计 IP/UA 口径：仅 `audit:read`（OWNER/ADMIN）可见，且只在详情展开行（默认折叠）出现；Phase A 内部接受，后续可按角色/脱敏收紧。
+  - P2-1 G9（Known limitation）：邀请列表/重发/撤销接口缺（页面已注明）；验收手册由小产/小稽改，README 记入 Known limitation。
+  - P2-3 邀请接受页负向（改 ws / 改 token / 过期 / 已用）待联调验证；错误映射已覆盖 404/409/403。
+
+## P2 清理（小舍组件规范 / 小稽本轮 P2；commit 见下）
+
+- **骨架屏**（`components/feedback/PageSkeleton.tsx`）：页面级首次加载（列表/详情/首屏/WorkspaceGate/RootLayout 会话恢复）由 `LoadingState` 换为 `PageSkeleton`
+  （`role="status" aria-busy="true"` + `sr-only` 文案 + `aria-hidden` 占位脉冲）；`LoadingState` 仅保留用于行内/按钮旁（组件本身保留）。
+- **未保存变更提醒**（`features/campaigns/UnsavedChangesGuard.tsx`）：基于 `useBlocker` + `beforeunload`；表单 `isDirty` 时路由内跳转（含切 Tab/返回/侧栏）弹确认
+  「放弃未保存的更改？」（放弃并离开 / 继续编辑；低影响不勾选），刷新/关闭标签页触发浏览器提示；已接入 `CampaignOverviewPage`（编辑）与 `CampaignCreateForm`（新建独立页）。
+- **复制降级**（`CampaignTrackingLinksPage` 的 CopyButton）：剪贴板不可用/失败时不再静默 → toast「复制失败，请手动选择文本后按 Ctrl+C 复制。」（SecretRevealDialog 已有选中降级）。
+- **首跑清单 E2E**：`e2e/first-run.spec.ts`（page.route mock）：① 数据齐 → 4/5 已完成 + 进度条 aria-valuenow=4 + 第 5 步「稍后开放」+ 三个下一步链接（`/settings/integrations#traffic-source-accounts`、`/campaigns/camp-1?tab=launch-tasks`、`/campaigns/new`）；
+  ② 接口 500 → 该步「暂时无法检查」+「重试未加载的步骤」→ 恢复 4/5。E2E 共 9 条。
+- **axe 扫描**：未做（需新增 `@axe-core/playwright` 依赖，等依赖准入/确认后补；当前 a11y 靠组件规范人工走查 + 语义属性/焦点管理测试覆盖）。
+- 既有 P2 已关闭：F2 表单 `aria-describedby`（24 字段）、self-leave 核对 4-C（不升 P1）、Pagination 页码跳转、审计 IP/UA 口径、G9 Known limitation（见上）。
 
 ## 未落地（F2 之后 / 待接口）
 

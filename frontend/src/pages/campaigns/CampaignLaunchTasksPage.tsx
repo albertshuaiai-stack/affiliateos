@@ -10,7 +10,7 @@ import {
 import { isApiError } from '@/api/problem';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -171,7 +171,7 @@ export function CampaignLaunchTasksPage() {
       );
     }
     if (accountsQuery.isPending) {
-      return <LoadingState label="正在加载流量源账号…" />;
+      return <PageSkeleton label="正在加载流量源账号…" />;
     }
     if (accountsQuery.isError) {
       return (
@@ -243,7 +243,7 @@ export function CampaignLaunchTasksPage() {
       </Card>
 
       {tasksQuery.isPending ? (
-        <LoadingState label="正在加载 Launch Tasks…" />
+        <PageSkeleton label="正在加载 Launch Tasks…" />
       ) : tasksQuery.isError ? (
         <ErrorState
           message={

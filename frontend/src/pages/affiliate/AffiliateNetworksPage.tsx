@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { listAffiliateNetworks } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { Button } from '@/components/ui/button';
 import { Select } from '@/components/ui/select';
 import {
@@ -59,7 +59,7 @@ export function AffiliateNetworksPage() {
         </label>
       </div>
 
-      {query.isPending ? <LoadingState label="正在加载平台目录…" /> : null}
+      {query.isPending ? <PageSkeleton label="正在加载平台目录…" /> : null}
       {query.isError ? (
         <ErrorState
           message={isApiError(query.error) ? query.error.message : '加载平台目录失败'}

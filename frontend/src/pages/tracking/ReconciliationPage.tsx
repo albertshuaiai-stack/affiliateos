@@ -7,7 +7,7 @@ import { listReconciliation } from '@/api/tracking';
 import { isApiError } from '@/api/problem';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -218,7 +218,7 @@ export function ReconciliationPage() {
       </Card>
 
       {reconcileQuery.isPending ? (
-        <LoadingState label="正在加载对账记录…" />
+        <PageSkeleton label="正在加载对账记录…" />
       ) : reconcileQuery.isError ? (
         <ErrorState
           message={

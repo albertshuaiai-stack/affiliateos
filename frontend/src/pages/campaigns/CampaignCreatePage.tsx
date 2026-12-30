@@ -4,7 +4,7 @@ import { listOffers } from '@/api/affiliate';
 import { listTrafficSources } from '@/api/campaigns';
 import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { queryKeys } from '@/lib/queryKeys';
 import { CampaignCreateForm } from './CampaignCreateForm';
 
@@ -35,7 +35,7 @@ export function CampaignCreatePage() {
       </Link>
       <h1 className="text-xl font-semibold">新建 Campaign</h1>
       {offersQuery.isPending ? (
-        <LoadingState label="正在加载 Offer 列表…" />
+        <PageSkeleton label="正在加载 Offer 列表…" />
       ) : offersQuery.isError ? (
         <ErrorState
           message={

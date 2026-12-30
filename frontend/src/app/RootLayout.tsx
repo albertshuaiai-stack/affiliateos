@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { consumeSessionEnd, restoreSession } from '@/api/session';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { clearSessionExpired, markSessionExpired } from '@/features/auth/session-expired';
 import { isPublicPath, sanitizeNextPath } from '@/lib/navigation';
 import { useSession } from './useSession';
@@ -56,7 +56,7 @@ export function RootLayout() {
   if (restoring) {
     return (
       <main className="flex min-h-screen items-center justify-center">
-        <LoadingState label="正在恢复会话…" />
+        <PageSkeleton label="正在恢复会话…" />
       </main>
     );
   }

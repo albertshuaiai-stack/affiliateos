@@ -12,7 +12,7 @@ import {
 import { isApiError } from '@/api/problem';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { useToast } from '@/components/feedback/Toast';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -216,7 +216,7 @@ export function MembersPage() {
       </div>
 
       {listQuery.isPending ? (
-        <LoadingState label="正在加载成员…" />
+        <PageSkeleton label="正在加载成员…" />
       ) : listQuery.isError ? (
         <ErrorState
           message={isApiError(listQuery.error) ? listQuery.error.message : '加载成员列表失败'}
@@ -342,6 +342,18 @@ export function MembersPage() {
                                     </Button>
                                   )}
                                 </div>
+                              ) : self && member.status === 'ACTIVE' ? (
+                                // 4-C：self-leave 免 members:manage（同一 remove 端点，userId==actor）→ 无管理权限的本人也可离开
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setActionError(null);
+                                    setRowAction({ kind: 'leave', member });
+                                  }}
+                                >
+                                  离开工作区
+                                </Button>
                               ) : (
                                 <span className="text-xs text-muted-foreground">只读</span>
                               )}
