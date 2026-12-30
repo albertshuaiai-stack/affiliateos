@@ -137,7 +137,11 @@ function AccountEditForm({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="edit-account-status">状态</Label>
-            <Select id="edit-account-status" {...register('status')}>
+            <Select
+              id="edit-account-status"
+              aria-describedby={errors.status ? 'edit-account-status-error' : undefined}
+              {...register('status')}
+            >
               {options.map((option) => (
                 <option key={option} value={option}>
                   {statusLabel(option)}
@@ -145,7 +149,7 @@ function AccountEditForm({
               ))}
             </Select>
             {errors.status ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="edit-account-status-error" role="alert" className="text-xs text-destructive">
                 {errors.status.message}
               </p>
             ) : null}

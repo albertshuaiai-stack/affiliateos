@@ -162,12 +162,13 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
               <Label htmlFor="offer-currency">币种（可选）</Label>
               <Input
                 id="offer-currency"
+                aria-describedby={errors.currency ? 'offer-currency-error' : undefined}
                 maxLength={3}
                 placeholder="USD"
                 {...register('currency')}
               />
               {errors.currency ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-currency-error" role="alert" className="text-xs text-destructive">
                   {errors.currency.message}
                 </p>
               ) : null}
@@ -208,12 +209,13 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
               <Label htmlFor="offer-terms">Terms URL（可选）</Label>
               <Input
                 id="offer-terms"
+                aria-describedby={errors.termsUrl ? 'offer-terms-error' : undefined}
                 maxLength={2048}
                 placeholder="https://"
                 {...register('termsUrl')}
               />
               {errors.termsUrl ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-terms-error" role="alert" className="text-xs text-destructive">
                   {errors.termsUrl.message}
                 </p>
               ) : null}
