@@ -1,5 +1,7 @@
 package com.affiliateos.backend.authorization.application;
 
+import com.affiliateos.backend.authorization.domain.Permission;
+import com.affiliateos.backend.authorization.domain.Role;
 import com.affiliateos.backend.authorization.infrastructure.WorkspaceAuthorizationRepository;
 import com.affiliateos.backend.membership.domain.MembershipStatus;
 import com.affiliateos.backend.membership.domain.WorkspaceMembership;
@@ -9,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -64,6 +67,56 @@ public class WorkspaceAuthorizationService {
     }
 
     /*
+     * G1 permission context: effective role codes and effective permission
+     * codes of the actor's membership in one workspace. Same gate as
+     * requirePermission(): the workspace, the user and the membership must
+     * all be ACTIVE, otherwise access is denied. Missing workspace, missing
+     * membership and inactive membership are indistinguishable (unified 403,
+     * no existence leak). Read-only; the caller's identity must come from the
+     * authenticated JWT subject.
+     */
+    @Transactional(readOnly = true)
+    public WorkspaceAccessSnapshot getAccessSnapshot(
+            UUID userId,
+            UUID workspaceId
+    ) {
+        validateArguments(userId, workspaceId);
+
+        WorkspaceMembership membership = authorizationRepository
+                .findMembershipWithRoles(workspaceId, userId)
+                .orElseThrow(WorkspaceAccessDeniedException::new);
+
+        boolean active = membership.getStatus() == MembershipStatus.ACTIVE
+                && membership.getWorkspace() != null
+                && membership.getWorkspace().getStatus() == WorkspaceStatus.ACTIVE
+                && membership.getUser() != null
+                && membership.getUser().isActive();
+
+        if (!active) {
+            throw new WorkspaceAccessDeniedException();
+        }
+
+        List<String> roleCodes = membership.getRoles().stream()
+                .map(Role::getCode)
+                .sorted()
+                .toList();
+
+        List<String> permissionCodes = membership.getRoles().stream()
+                .flatMap(role -> role.getPermissions().stream())
+                .map(Permission::getCode)
+                .distinct()
+                .sorted()
+                .toList();
+
+        return new WorkspaceAccessSnapshot(
+                workspaceId,
+                membership.getStatus().name(),
+                roleCodes,
+                permissionCodes
+        );
+    }
+
+    /*
      * Write-flow authorization: lock the actor's membership row and evaluate
      * the permission from that locked membership, so a concurrent revocation
      * cannot slip in between the permission check and the write.
@@ -106,13 +159,21 @@ public class WorkspaceAuthorizationService {
 
     private void validateArguments(
             UUID userId,
+            UUID workspaceId
+    ) {
+        if (userId == null || workspaceId == null) {
+            throw new WorkspaceAccessDeniedException();
+        }
+    }
+
+    private void validateArguments(
+            UUID userId,
             UUID workspaceId,
             String permissionCode
     ) {
-        if (userId == null
-                || workspaceId == null
-                || permissionCode == null
-                || permissionCode.isBlank()) {
+        validateArguments(userId, workspaceId);
+
+        if (permissionCode == null || permissionCode.isBlank()) {
             throw new WorkspaceAccessDeniedException();
         }
     }
