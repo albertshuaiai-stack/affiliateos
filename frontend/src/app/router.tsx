@@ -1,10 +1,21 @@
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { Navigate, createBrowserRouter, type RouteObject } from 'react-router';
 
 // 注：main.tsx 用 `react-router/dom` 的 RouterProvider（浏览器集成）；测试用 `react-router` 的 RouterProvider
 //（同一模块实例，避免 node 条件解析到不同构建导致 Router context 丢失）。
 import { AppShell } from '@/components/layout/AppShell';
 import { RequirePermission } from '@/components/RequirePermission';
+import { AffiliateLayout } from '@/features/affiliate/AffiliateLayout';
 import { WorkspaceGate } from '@/features/workspace/WorkspaceGate';
+import { AffiliateNetworksPage } from '@/pages/affiliate/AffiliateNetworksPage';
+import { CommissionRuleDetailPage } from '@/pages/affiliate/CommissionRuleDetailPage';
+import { CommissionRulesPage } from '@/pages/affiliate/CommissionRulesPage';
+import { NetworkAccountDetailPage } from '@/pages/affiliate/NetworkAccountDetailPage';
+import { NetworkAccountsPage } from '@/pages/affiliate/NetworkAccountsPage';
+import { OfferLayout } from '@/pages/affiliate/OfferLayout';
+import { OfferOverviewPage } from '@/pages/affiliate/OfferOverviewPage';
+import { OffersPage } from '@/pages/affiliate/OffersPage';
+import { ProgramDetailPage } from '@/pages/affiliate/ProgramDetailPage';
+import { ProgramsPage } from '@/pages/affiliate/ProgramsPage';
 import { ChooseWorkspacePage } from '@/pages/ChooseWorkspacePage';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
 import { LoginPage } from '@/pages/LoginPage';
@@ -72,12 +83,27 @@ export const appRoutes: RouteObject[] = [
                 path: 'affiliate',
                 element: (
                   <RequirePermission permission="affiliate:read">
-                    <ModulePlaceholderPage
-                      title="Affiliate"
-                      description="平台 / 平台账号 / Program / Offer / 佣金规则页面将在 F2 接入（4.3）。"
-                    />
+                    <AffiliateLayout />
                   </RequirePermission>
                 ),
+                children: [
+                  { index: true, element: <Navigate to="networks" replace /> },
+                  { path: 'networks', element: <AffiliateNetworksPage /> },
+                  { path: 'accounts', element: <NetworkAccountsPage /> },
+                  { path: 'accounts/:accountId', element: <NetworkAccountDetailPage /> },
+                  { path: 'programs', element: <ProgramsPage /> },
+                  { path: 'programs/:programId', element: <ProgramDetailPage /> },
+                  { path: 'offers', element: <OffersPage /> },
+                  {
+                    path: 'offers/:offerId',
+                    element: <OfferLayout />,
+                    children: [
+                      { index: true, element: <OfferOverviewPage /> },
+                      { path: 'commission-rules', element: <CommissionRulesPage /> },
+                    ],
+                  },
+                  { path: 'commission-rules/:ruleId', element: <CommissionRuleDetailPage /> },
+                ],
               },
               {
                 path: 'campaigns',

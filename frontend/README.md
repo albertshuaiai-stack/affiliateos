@@ -4,8 +4,8 @@ AffiliateOS 内部运营控制台（Web Console）前端。技术栈按 ADR-009�
 **React 19 + TypeScript + Vite SPA**，与后端同仓库、独立构建（`npm run build` → `dist/` 静态文件，
 由 Nginx 同源托管 + `/api` 反代），运行时不依赖 Node。
 
-> 当前状态：**F1 认证与应用外壳**（F0 基础设施 + 登录/注册/邮箱验证/登出、会话恢复与路由守卫、工作区选择/创建/切换器、
-> 按 G1 权限渲染的导航与 403 门控、MSW 契约测试；业务模块 F2–F5 仍为占位页）。
+> 当前状态：**F2 Affiliate（4.3）**（F0/F1 基础 + 平台目录、平台账号与凭证、Programs、Offers、佣金规则（含 tiers 表单）的列表/详情/表单；
+> Campaigns/Tracking/Commission/Analytics 仍为占位页，F3–F5 接入）。
 > 设计见 `docs/design/2026-12-30_16_前端_WebConsole_设计_v1.md`（v1.1，文档在工作区 `docs/`，不在本仓库）。
 
 ## 环境要求
@@ -135,19 +135,51 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
 - **外壳/状态**：顶栏（工作区切换器、用户邮箱、退出登录）+ 左侧导航（首页 / Affiliate / Campaigns / Tracking / Commission / Analytics / 设置，
   按权限渲染）+ 内容区；403/404/加载/错误态；sessionStorage 降级时显示“多标签页会话未启用”告警条；
   个人资料只读 + 当前工作区权限码展示（设置页）。
-- **占位模块**：`/w/:ws/{affiliate,campaigns,tracking,commission,analytics}` 为占位页（F2–F5 替换），分别按
-  `affiliate:read` / `campaigns:read` / `tracking:read` / `commission:read` / `analytics:read` 门控。
+- **占位模块**：`/w/:ws/{campaigns,tracking,commission,analytics}` 为占位页（F3–F5 替换），分别按
+  `campaigns:read` / `tracking:read` / `commission:read` / `analytics:read` 门控。
 - **测试**：Vitest 13 files / 71 tests（含 MSW 契约测试：登录/注册/验证/重发/工作区/切换/过期/登出/权限 403）；
   Playwright E2E **6 passed**（smoke 3 + auth 3，`page.route` 测试内 mock；2026-12-30 WSL 实测 3.1s）。
 
-## 未落地（F1 之后 / 待接口）
+## F2 已落地（4.3 Affiliate 主数据）
+
+- **路由**（全部 `RequirePermission(affiliate:read)` + `AffiliateLayout` 子导航）：
+  `/w/:ws/affiliate` → `networks`（平台目录）、`accounts`、`accounts/:accountId`、`programs`、`programs/:programId`、
+  `offers`、`offers/:offerId`（概览 Tab；`/commission-rules` 佣金规则 Tab）、`commission-rules/:ruleId`。
+- **平台目录**：只读表（code / name / websiteUrl / defaultCurrency / status；`GET /affiliate-networks?status=`，数组）；空态/错误态。
+- **平台账号**：分页（page/size 入 URL、20/50/100）+ 平台/状态筛选 + 清除筛选；列表列：名称、平台、外部账号 ID、状态、[凭证]、同步、更新时间、操作；
+  `affiliate:manage` 可「新建账号」（平台仅 ACTIVE、label≤120、externalAccountId≤255）→ 201 → 列表刷新。
+  详情：基本信息 + 编辑（label / externalAccountId / status ACTIVE⇄DISABLED）+ 凭证卡片（**仅 `affiliate:credentials_manage` / OWNER 可见/可写**）：
+  只显示「已配置/未配置」（绝不回显明文/密文）；写-only 表单为动态 key/value（value 为 password 输入、`autoComplete=off`，提交后立即清空）→
+  `PUT /network-accounts/{id}/credentials` → 版本/状态提示；删除需确认对话框 → `DELETE .../credentials`。
+- **Programs**：分页 + 平台账号/状态筛选 + 「包含已归档」（仅 manage；`includeArchived=true`，非 manage 后端 403 故不展示）；
+  新建（平台账号必须 ACTIVE；name≤200、externalProgramId≤255、advertiserName≤200、programUrl http(s)≤2048）；详情编辑 + 归档（确认对话框；状态机 ACTIVE→PAUSED/ENDED/ARCHIVED 等；ARCHIVED 终态）。
+- **Offers**：分页 + Program/状态筛选 + 包含已归档（manage）；列表列：名称、Program、外部 Offer ID、国家、币种、状态、更新时间；
+  新建（Program 非归档、name≤200、landingUrl/trackingUrl http(s)≤2048 且不得含 gclid/clickid，tracking 不得含 subid/sub2id；termsUrl 可选；
+  countries ISO-2 逗号分隔 ≤50 自动大写去重；currency ISO-4217）；详情概览 Tab 编辑 + 归档（确认；已归档不能用于新 Campaign）。
+- **佣金规则**：Offer Tab 下分页列表（类型/费率/币种/生效期/状态/版本/更新时间；含归档仅 manage）；新建/编辑共用 `RuleForm`：
+  PERCENTAGE 0<rate≤100、FIXED_AMOUNT 0<rate≤999.999999、TIERED_PERCENTAGE 不带 rate 且 1–20 档（连续不重叠、仅最后一档可空 toAmount、
+  档位费率 (0,100]、tierOrder 自动 0..n）；归档走 `POST /commission-rules/{id}/archive`（确认对话框；已归档 409 → 文案）；
+  `409 COMMISSION_RULE_OVERLAP` / `403` / `400` 显示 `code` 映射文案。规则详情页可编辑 + 归档。
+- **通用组件**：`Badge`/`StatusBadge`、`Table*`、`Select`、`Textarea`、`ConfirmDialog`（danger 确认/ESC/失败保留并显示错误）、`Pagination`、
+  `MissingResource`（403/404 统一卡片）、`CardGrid`；`useUrlQuery`/`readPageParams`（筛选/分页入 URL）；`formatDateTime`（本地时区，不做金额运算）。
+- **测试**：新增 F2 契约测试（MSW 内存 store，形状对齐后端 DTO；创建/编辑/归档/凭证写删可回读）：
+  平台目录筛选、账号列表/创建/只读/ADMIN 无凭证列、凭证写-only + 删除确认、Programs 列表/新建/校验/编辑/归档/只读、
+  Offers 列表/校验/创建/编辑/归档/只读、佣金规则列表/阶梯新建/校验/归档/详情编辑/只读、schema 与载荷单测。
+- **权限**：读 `affiliate:read`；写 `affiliate:manage`；凭证 `affiliate:credentials_manage`（仅 OWNER）——全部来自 G1 `permissions[]`
+  （`useCan`）；**不维护角色→权限映射**。非 manage 不渲染写按钮/表单并给出只读说明。
+
+## 未落地（F2 之后 / 待接口）
 
 - 邀请接受（`/invite/:token`）、成员/邀请/角色管理页（4.1/4.2 已落 API；随 F1 后续或下一批）；
 - **G1 真实后端接入**：小合 `GET /workspaces/{ws}/me` 合并后联调（当前按契约适配器 + MSW fixture 验证）；
   角色/成员变更后 G1 失效重取（收到 403 时已可手动重试；自动失效重取待成员页）；
 - 改密/改资料/忘记密码 API 缺（G8）→ 页面只读 + “暂未开放”；
 - Refresh 状态机的多标签/复制标签真实浏览器并发 E2E（F6）；目前单测覆盖单飞/轮换/失败/登出/跨标签 storage 事件；
-- 业务模块（F2–F5）；MSW 仅测试环境，生产构建不含 msw。
+- 业务模块（F3–F5：Campaigns/Tracking/Commission/Analytics）；MSW 仅测试环境，生产构建不含 msw。
+- 4.3 细化项（F2 骨架之外）：凭证表单未按 network 的 adapter schema 区分字段（当前为通用 key/value，值按字符串提交；后端允许 string/number/boolean）；
+  列表排序仅默认（createdAt desc）；无「凭证最近更新时间」单独展示（仅接口返回的 credentialStatus）；审计反馈仅 toast/成功态（无审计列表 API）。
+  4.3 的 Offer/Program 更新为“可空字段部分更新”（空串提交后由后端归一为 null），不支持清空 externalProgramId（后端 UpdateProgramRequest 无该字段）。
+  E2E 未新增 4.3 流程（F2 用 Vitest + MSW 契约测试覆盖；浏览器 E2E 仍为 F1 的 6 条）。
 
 ## 安全约定（必须遵守）
 

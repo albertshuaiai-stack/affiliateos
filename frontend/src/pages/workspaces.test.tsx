@@ -79,7 +79,11 @@ describe('工作区选择 / 创建 / 切换', () => {
   it('切换工作区：保留模块路径、重新取 G1、清除旧 ws 缓存（P1-1）', async () => {
     signIn();
     const { router, queryClient } = renderApp(['/w/ws-1/affiliate']);
-    expect(await screen.findByRole('heading', { name: 'Affiliate' })).toBeInTheDocument();
+    // F2 起 /w/:ws/affiliate → 平台目录（AffiliateLayout 子路由）
+    expect(await screen.findByRole('heading', { name: '平台目录' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe('/w/ws-1/affiliate/networks');
+    });
     expect(queryClient.getQueryCache().find({ queryKey: queryKeys.me('ws-1') })).toBeDefined();
     // 等下拉选项加载完（原生 select 只有存在的 option 才能被选中）
     expect(await screen.findByRole('option', { name: 'Beta' })).toBeInTheDocument();
@@ -89,10 +93,10 @@ describe('工作区选择 / 创建 / 切换', () => {
     fireEvent.change(select, { target: { value: 'ws-2' } });
 
     await waitFor(() => {
-      expect(router.state.location.pathname).toBe('/w/ws-2/affiliate');
+      expect(router.state.location.pathname).toBe('/w/ws-2/affiliate/networks');
     });
-    // 新 ws 的 G1（MEMBER）加载完成：占位页可用（affiliate:read），无 Tracking 导航
-    expect(await screen.findByRole('heading', { name: 'Affiliate' })).toBeInTheDocument();
+    // 新 ws 的 G1（MEMBER）加载完成：仍可读平台目录（affiliate:read），无 Tracking 导航
+    expect(await screen.findByRole('heading', { name: '平台目录' })).toBeInTheDocument();
     await waitFor(() => {
       expect(screen.queryByRole('link', { name: 'Tracking' })).toBeNull();
     });

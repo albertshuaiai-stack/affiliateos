@@ -1,7 +1,9 @@
 import { http, HttpResponse } from 'msw';
+import { affiliateHandlers } from './affiliate-handlers';
+import { API_BASE } from './base';
 
-/** 契约测试 fixtures：按后端实际 DTO 形状构造（4.1 auth / workspaces / G1 workspaces/{ws}/me）。 */
-export const API_BASE = 'http://localhost:3000/api/v1';
+/** 契约测试 fixtures：按后端实际 DTO 形状构造（4.1 auth / workspaces / G1 workspaces/{ws}/me / 4.3 affiliate）。 */
+export { API_BASE } from './base';
 
 export const ACCESS_TOKEN = 'access-1';
 export const REFRESH_TOKEN = 'refresh-1';
@@ -29,6 +31,7 @@ export const OWNER_PERMISSIONS = [
   'audit:read',
   'affiliate:read',
   'affiliate:manage',
+  'affiliate:credentials_manage',
   'campaigns:read',
   'campaigns:manage',
   'tracking:read',
@@ -178,4 +181,7 @@ export const handlers = [
     if (!isAuthed(request)) return problem(401, 'UNAUTHENTICATED', 'Unauthorized');
     return problem(403, 'WORKSPACE_ACCESS_DENIED', 'Forbidden');
   }),
+
+  // 4.3 Affiliate（F2）：networks / accounts / credentials / programs / offers / commission rules
+  ...affiliateHandlers,
 ];
