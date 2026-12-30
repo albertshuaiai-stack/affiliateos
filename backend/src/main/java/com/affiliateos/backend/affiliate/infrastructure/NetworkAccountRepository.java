@@ -32,6 +32,19 @@ public interface NetworkAccountRepository extends JpaRepository<NetworkAccount, 
             Pageable pageable
     );
 
+    Page<NetworkAccount> findAllByWorkspaceIdAndNetworkId(
+            UUID workspaceId,
+            UUID networkId,
+            Pageable pageable
+    );
+
+    Page<NetworkAccount> findAllByWorkspaceIdAndNetworkIdAndStatus(
+            UUID workspaceId,
+            UUID networkId,
+            NetworkAccountStatus status,
+            Pageable pageable
+    );
+
     boolean existsByWorkspaceIdAndNetworkIdAndLabel(UUID workspaceId, UUID networkId, String label);
 
     boolean existsByWorkspaceIdAndNetworkIdAndExternalAccountId(

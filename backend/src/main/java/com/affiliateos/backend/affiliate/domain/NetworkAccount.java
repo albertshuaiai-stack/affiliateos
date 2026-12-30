@@ -93,12 +93,40 @@ public class NetworkAccount {
         if (account.externalAccountId != null && account.externalAccountId.length() > 255) {
             throw new IllegalArgumentException("externalAccountId exceeds 255 characters");
         }
-        account.adapterCode = AffiliateNetwork.trimToNull(adapterCode);
-        account.adapterVersion = AffiliateNetwork.trimToNull(adapterVersion);
+        String normalizedAdapterCode = AffiliateNetwork.trimToNull(adapterCode);
+        if (normalizedAdapterCode != null && normalizedAdapterCode.length() > 60) {
+            throw new IllegalArgumentException("adapterCode exceeds 60 characters");
+        }
+        account.adapterCode = normalizedAdapterCode;
+        String normalizedAdapterVersion = AffiliateNetwork.trimToNull(adapterVersion);
+        if (normalizedAdapterVersion != null && normalizedAdapterVersion.length() > 20) {
+            throw new IllegalArgumentException("adapterVersion exceeds 20 characters");
+        }
+        account.adapterVersion = normalizedAdapterVersion;
         account.createdBy = createdBy;
         account.status = NetworkAccountStatus.ACTIVE;
         account.syncStatus = NetworkAccountSyncStatus.NEVER_SYNCED;
         return account;
+    }
+
+    public void changeLabel(String label) {
+        this.label = AffiliateNetwork.requireMaxLength(
+                AffiliateNetwork.requireText(label, "Account label").trim(),
+                120,
+                "Account label"
+        );
+    }
+
+    public void changeExternalAccountId(String externalAccountId) {
+        String normalized = AffiliateNetwork.trimToNull(externalAccountId);
+        if (normalized != null && normalized.length() > 255) {
+            throw new IllegalArgumentException("externalAccountId exceeds 255 characters");
+        }
+        this.externalAccountId = normalized;
+    }
+
+    public void changeStatus(NetworkAccountStatus status) {
+        this.status = java.util.Objects.requireNonNull(status, "status cannot be null");
     }
 
     @PrePersist

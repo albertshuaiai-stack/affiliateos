@@ -109,6 +109,14 @@ class ProductionConfigurationTests {
             )).isEqualTo("production-v1");
 
             assertThat(environment.getProperty(
+                    "affiliateos.affiliate.credentials-encryption.key"
+            )).isEqualTo(AES_KEY);
+
+            assertThat(environment.getProperty(
+                    "affiliateos.affiliate.credentials-encryption.key-version"
+            )).isEqualTo("production-v1");
+
+            assertThat(environment.getProperty(
                     "affiliateos.identity.email-verification.resend-rate-limit.hmac-key"
             )).isEqualTo(HMAC_KEY);
 
@@ -289,6 +297,16 @@ class ProductionConfigurationTests {
                 configTree,
                 "affiliateos.secrets.redis-password",
                 "config-tree-redis-password"
+        );
+        writeSecret(
+                configTree,
+                "affiliateos.affiliate.credentials-encryption.key",
+                AES_KEY
+        );
+        writeSecret(
+                configTree,
+                "affiliateos.affiliate.credentials-encryption.key-version",
+                "production-v1"
         );
 
         return configTree;

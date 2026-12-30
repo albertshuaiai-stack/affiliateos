@@ -122,7 +122,8 @@ class AffiliateFoundationPostgresIntegrationTests {
         byte[] nonce = new byte[]{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
         credentialRepository.saveAndFlush(
                 NetworkAccountCredential.create(account.getId(), cipher, nonce, "k1", 2, null));
-        NetworkAccountCredential loadedCredential = credentialRepository.findByAccountId(account.getId()).orElseThrow();
+        NetworkAccountCredential loadedCredential = credentialRepository
+                .findByAccountIdAndWorkspaceId(account.getId(), workspaceId).orElseThrow();
         assertArrayEquals(cipher, loadedCredential.getPayloadCiphertext());
         assertArrayEquals(nonce, loadedCredential.getPayloadNonce());
         assertEquals(1, loadedCredential.getCredentialVersion());

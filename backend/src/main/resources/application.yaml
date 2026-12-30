@@ -27,6 +27,10 @@ affiliateos:
       scheduler:
         enabled: ${AFFILIATEOS_EMAIL_OUTBOX_SCHEDULER_ENABLED:false}
         fixed-delay: ${AFFILIATEOS_EMAIL_OUTBOX_SCHEDULER_FIXED_DELAY:5s}
+  affiliate:
+    credentials-encryption:
+      key: ${AFFILIATEOS_AFFILIATE_CREDENTIALS_ENCRYPTION_KEY:}
+      key-version: ${AFFILIATEOS_AFFILIATE_CREDENTIALS_ENCRYPTION_KEY_VERSION:}
 
 spring:
   application:

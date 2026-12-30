@@ -3,6 +3,8 @@ package com.affiliateos.backend.affiliate.infrastructure;
 import com.affiliateos.backend.affiliate.domain.CommissionRule;
 import com.affiliateos.backend.affiliate.domain.CommissionRuleStatus;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -38,5 +40,18 @@ public interface CommissionRuleRepository extends JpaRepository<CommissionRule, 
             UUID workspaceId,
             UUID offerId,
             String externalRuleId
+    );
+
+    Page<CommissionRule> findAllByWorkspaceIdAndOfferId(
+            UUID workspaceId,
+            UUID offerId,
+            Pageable pageable
+    );
+
+    Page<CommissionRule> findAllByWorkspaceIdAndOfferIdAndStatus(
+            UUID workspaceId,
+            UUID offerId,
+            CommissionRuleStatus status,
+            Pageable pageable
     );
 }

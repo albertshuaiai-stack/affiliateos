@@ -15,5 +15,5 @@ public interface CommissionRuleTierRepository extends JpaRepository<CommissionRu
             UUID ruleId
     );
 
-    void deleteAllByRuleId(UUID ruleId);
+    void deleteAllByWorkspaceIdAndRuleId(UUID workspaceId, UUID ruleId);
 }

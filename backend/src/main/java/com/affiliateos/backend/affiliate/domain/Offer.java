@@ -128,20 +128,20 @@ public class Offer {
         offer.trackingUrl = requireHttpUrl(trackingUrl, "Tracking URL");
         offer.termsUrl = trimToNullUrl(termsUrl, "Terms URL");
 
-        List<String> normalizedCountries = new ArrayList<>();
+        java.util.LinkedHashSet<String> uniqueCountries = new java.util.LinkedHashSet<>();
         if (countries != null) {
             for (String country : countries) {
                 String normalized = AffiliateNetwork.requireText(country, "Country").trim().toUpperCase(Locale.ROOT);
                 if (!COUNTRY_PATTERN.matcher(normalized).matches()) {
                     throw new IllegalArgumentException("Country must be ISO 3166-1 alpha-2");
                 }
-                normalizedCountries.add(normalized);
+                uniqueCountries.add(normalized);
             }
         }
-        if (normalizedCountries.size() > 50) {
+        if (uniqueCountries.size() > 50) {
             throw new IllegalArgumentException("At most 50 countries are allowed");
         }
-        offer.countries = normalizedCountries;
+        offer.countries = new ArrayList<>(uniqueCountries);
 
         offer.category = AffiliateNetwork.trimToNull(category);
         String normalizedCurrency = AffiliateNetwork.trimToNull(currency);

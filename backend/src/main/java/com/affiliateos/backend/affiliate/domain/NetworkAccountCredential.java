@@ -90,9 +90,16 @@ public class NetworkAccountCredential {
         if (payloadNonce == null || payloadNonce.length != 12) {
             throw new IllegalArgumentException("payloadNonce must be exactly 12 bytes");
         }
+        String normalizedKeyVersion = AffiliateNetwork.requireText(keyVersion, "keyVersion").trim();
+        if (normalizedKeyVersion.length() > 50) {
+            throw new IllegalArgumentException("keyVersion exceeds 50 characters");
+        }
+        if (credentialSchemaVersion < 1) {
+            throw new IllegalArgumentException("credentialSchemaVersion must be >= 1");
+        }
         this.payloadCiphertext = payloadCiphertext.clone();
         this.payloadNonce = payloadNonce.clone();
-        this.keyVersion = AffiliateNetwork.requireText(keyVersion, "keyVersion").trim();
+        this.keyVersion = normalizedKeyVersion;
         this.credentialSchemaVersion = credentialSchemaVersion;
         this.credentialVersion = credentialVersion + 1;
         this.updatedBy = updatedBy;

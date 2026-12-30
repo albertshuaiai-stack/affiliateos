@@ -149,6 +149,49 @@ public class CommissionRule {
         if (ruleType == CommissionRuleType.PERCENTAGE && rate.compareTo(BigDecimal.valueOf(100)) > 0) {
             throw new IllegalArgumentException("PERCENTAGE rate must not exceed 100");
         }
+        if (ruleType == CommissionRuleType.FIXED_AMOUNT && rate.compareTo(new BigDecimal("999.999999")) > 0) {
+            throw new IllegalArgumentException("FIXED_AMOUNT rate must not exceed 999.999999");
+        }
+    }
+
+    public void updateDefinition(
+            CommissionRuleType newRuleType,
+            BigDecimal newRate,
+            String newCurrency,
+            LocalDate newEffectiveFrom,
+            LocalDate newEffectiveTo,
+            String newExternalRuleId,
+            Map<String, Object> newPlatformPayload,
+            String newPlatformSchemaVersion
+    ) {
+        Objects.requireNonNull(newRuleType, "ruleType cannot be null");
+        validateRate(newRuleType, newRate);
+        String normalizedCurrency = AffiliateNetwork.requireText(newCurrency, "Rule currency")
+                .trim()
+                .toUpperCase(Locale.ROOT);
+        if (!CURRENCY_PATTERN.matcher(normalizedCurrency).matches()) {
+            throw new IllegalArgumentException("Rule currency must be an ISO-4217 code");
+        }
+        Objects.requireNonNull(newEffectiveFrom, "effectiveFrom cannot be null");
+        if (newEffectiveTo != null && newEffectiveTo.isBefore(newEffectiveFrom)) {
+            throw new IllegalArgumentException("effectiveTo must not be before effectiveFrom");
+        }
+        this.ruleType = newRuleType;
+        this.rate = newRate;
+        this.currency = normalizedCurrency;
+        this.effectiveFrom = newEffectiveFrom;
+        this.effectiveTo = newEffectiveTo;
+        this.externalRuleId = AffiliateNetwork.trimToNull(newExternalRuleId);
+        this.platformPayload = newPlatformPayload == null ? new LinkedHashMap<>() : new LinkedHashMap<>(newPlatformPayload);
+        this.platformSchemaVersion = AffiliateNetwork.trimToNull(newPlatformSchemaVersion);
+        this.version = this.version + 1;
+    }
+
+    public void archive() {
+        if (this.status == CommissionRuleStatus.ARCHIVED) {
+            throw new IllegalStateException("Commission rule is already archived");
+        }
+        this.status = CommissionRuleStatus.ARCHIVED;
     }
 
     @PrePersist

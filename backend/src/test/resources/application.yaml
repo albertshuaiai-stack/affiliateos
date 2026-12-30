@@ -9,6 +9,10 @@ affiliateos:
     email-verification:
       resend-rate-limit:
         hmac-key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+  affiliate:
+    credentials-encryption:
+      key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      key-version: test-v1
 
 spring:
   flyway:

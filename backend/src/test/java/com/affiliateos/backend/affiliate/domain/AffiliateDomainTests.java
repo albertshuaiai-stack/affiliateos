@@ -112,7 +112,7 @@ class AffiliateDomainTests {
                 "https://a.example", "https://b.example", null, List.of("USA"), null, null, null, null, null));
         List<String> tooMany = new ArrayList<>();
         for (int i = 0; i < 51; i++) {
-            tooMany.add("US");
+            tooMany.add("" + (char) ('A' + i / 26) + (char) ('A' + i % 26));
         }
         assertThrows(IllegalArgumentException.class, () -> Offer.create(
                 WS, UUID.randomUUID(), null, "Offer", null,
@@ -172,5 +172,77 @@ class AffiliateDomainTests {
                 () -> CommissionRuleTier.create(WS, RULE, 0, BigDecimal.ZERO, BigDecimal.ONE, new BigDecimal("100.5")));
         assertThrows(IllegalArgumentException.class,
                 () -> CommissionRuleTier.create(WS, RULE, 0, BigDecimal.ZERO, BigDecimal.ONE, BigDecimal.ZERO));
+    }
+
+    @Test
+    void credentialReplacePayloadValidatesSchemaVersionAndKeyVersion() {
+        byte[] cipher = new byte[]{1, 2, 3};
+        byte[] nonce = new byte[12];
+        NetworkAccountCredential credential =
+                NetworkAccountCredential.create(UUID.randomUUID(), cipher, nonce, " k1 ", 1, null);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> credential.replacePayload(cipher, nonce, "k2", 0, null));
+        String tooLongKeyVersion = "k".repeat(51);
+        assertThrows(IllegalArgumentException.class,
+                () -> credential.replacePayload(cipher, nonce, tooLongKeyVersion, 2, null));
+        assertThrows(IllegalArgumentException.class,
+                () -> credential.replacePayload(cipher, nonce, " ", 2, null));
+        assertEquals(1, credential.getCredentialVersion());
+    }
+
+    @Test
+    void adapterCodeAndVersionLengthsAreValidated() {
+        assertThrows(IllegalArgumentException.class,
+                () -> NetworkAccount.create(WS, NET, "L", null, "c".repeat(61), "v1", null));
+        assertThrows(IllegalArgumentException.class,
+                () -> NetworkAccount.create(WS, NET, "L", null, "bonusarrive", "v".repeat(21), null));
+        NetworkAccount account = NetworkAccount.create(WS, NET, "L", null, "bonusarrive", "v1", null);
+        account.changeLabel("  New label  ");
+        assertEquals("New label", account.getLabel());
+        account.changeExternalAccountId("  ext-9 ");
+        assertEquals("ext-9", account.getExternalAccountId());
+        account.changeExternalAccountId("   ");
+        assertNull(account.getExternalAccountId());
+        account.changeStatus(NetworkAccountStatus.DISABLED);
+        assertEquals(NetworkAccountStatus.DISABLED, account.getStatus());
+        assertThrows(IllegalArgumentException.class, () -> account.changeLabel("  "));
+    }
+
+    @Test
+    void offerCountriesAreNormalizedAndDeduplicated() {
+        Offer offer = Offer.create(
+                WS, UUID.randomUUID(), null, "Offer", null,
+                "https://a.example", "https://b.example", null,
+                List.of("us", "US", "ca", "CA"), null, null, null, null, null
+        );
+        assertEquals(List.of("US", "CA"), offer.getCountries());
+    }
+
+    @Test
+    void commissionRuleUpdateBumpsVersionAndArchiveIsTerminal() {
+        CommissionRule rule = CommissionRule.create(WS, OFFER, CommissionRuleType.FIXED_AMOUNT,
+                new BigDecimal("5.50"), "USD", LocalDate.of(2026, 1, 1), null, null, null, null, null);
+        assertEquals(1, rule.getVersion());
+
+        rule.updateDefinition(CommissionRuleType.PERCENTAGE, new BigDecimal("8.25"), "eur",
+                LocalDate.of(2026, 2, 1), LocalDate.of(2026, 3, 31), "ext-9", Map.of("k", "v"), "2");
+        assertEquals(2, rule.getVersion());
+        assertEquals(CommissionRuleType.PERCENTAGE, rule.getRuleType());
+        assertEquals("EUR", rule.getCurrency());
+        assertEquals(0, rule.getRate().compareTo(new BigDecimal("8.25")));
+        assertEquals("ext-9", rule.getExternalRuleId());
+
+        rule.archive();
+        assertEquals(CommissionRuleStatus.ARCHIVED, rule.getStatus());
+        assertEquals(2, rule.getVersion());
+        assertThrows(IllegalStateException.class, rule::archive);
+
+        assertThrows(IllegalArgumentException.class, () -> CommissionRule.create(WS, OFFER,
+                CommissionRuleType.FIXED_AMOUNT, new BigDecimal("1000"), "USD",
+                LocalDate.of(2026, 1, 1), null, null, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> rule.updateDefinition(
+                CommissionRuleType.PERCENTAGE, new BigDecimal("0"), "USD",
+                LocalDate.of(2026, 1, 1), null, null, null, null));
     }
 }
