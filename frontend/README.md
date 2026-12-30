@@ -285,7 +285,10 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
 - **复制降级**（`CampaignTrackingLinksPage` 的 CopyButton）：剪贴板不可用/失败时不再静默 → toast「复制失败，请手动选择文本后按 Ctrl+C 复制。」（SecretRevealDialog 已有选中降级）。
 - **首跑清单 E2E**：`e2e/first-run.spec.ts`（page.route mock）：① 数据齐 → 4/5 已完成 + 进度条 aria-valuenow=4 + 第 5 步「稍后开放」+ 三个下一步链接（`/settings/integrations#traffic-source-accounts`、`/campaigns/camp-1?tab=launch-tasks`、`/campaigns/new`）；
   ② 接口 500 → 该步「暂时无法检查」+「重试未加载的步骤」→ 恢复 4/5。E2E 共 9 条。
-- **axe 扫描**：未做（需新增 `@axe-core/playwright` 依赖，等依赖准入/确认后补；当前 a11y 靠组件规范人工走查 + 语义属性/焦点管理测试覆盖）。
+- **axe 无障碍扫描**（lead 2026-12-31 批准；commit `c43e14d`）：`@axe-core/playwright@4.14.1` 加入 devDependencies（**仅测试用、不进 bundle**）；`e2e/a11y.spec.ts` 对 **11 个 F1–F4 关键页**
+  （登录/选择工作区/首页首跑清单/平台账号/Campaigns 列表/Campaign 详情概览/转化列表/我的资料/成员与角色/审计日志/集成与流量源）跑 axe（WCAG 2.0/2.1 A+AA 标签；best-practice 不计入阻断），断言 0 violations；
+  结果 **E2E 11 passed**；扫描发现并修 3 处对比度：首跑清单当前步骤高亮 `bg-accent/40`→`bg-card border-primary/60`、Campaign 标签 chip 与成员角色 chip `text-muted-foreground`→`text-foreground`。
+  结果已写入 `docs\test\2026-12-30_前端_F1-F6_测试基线.md` §8（待小测升 v0.8 并入表格）；证据 `queue/light/done/fe_087_axe.out`。
 - 既有 P2 已关闭：F2 表单 `aria-describedby`（28 字段：24 个有 aria-invalid 的字段 + 4 个无 aria-invalid 的字段〔账号状态 / Offer 币种 / Offer 条款链接〕）、self-leave 核对 4-C（不升 P1）、Pagination 页码跳转、审计 IP/UA 口径、G9 Known limitation（见上）。
 - 首跑清单 E2E 另含 **MEMBER 只读**用例（Beta 工作区：3/5 已完成、无按钮/链接、「由管理员完成」、「稍后开放」）→ E2E 共 10 条。
 - F5 规划：`dev-fe/logs/2026-12-31_F5规划_小前.md`（4.7/4.10 页面/权限/预期 API/门禁 R3-02·R3-05/待确认清单；含 4.10 refresh Phase A 同步 200 契约预告）；门禁未关前不做利润披露/as-of 页面。
