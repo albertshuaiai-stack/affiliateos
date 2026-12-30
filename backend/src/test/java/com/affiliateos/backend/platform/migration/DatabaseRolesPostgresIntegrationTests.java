@@ -544,6 +544,10 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "workspace_reporting_settings", "INSERT", true);
             assertPrivilege(statement, "workspace_reporting_settings", "UPDATE", true);
             assertPrivilege(statement, "workspace_reporting_settings", "DELETE", false);
+            assertPrivilege(statement, "export_jobs", "SELECT", true);
+            assertPrivilege(statement, "export_jobs", "INSERT", true);
+            assertPrivilege(statement, "export_jobs", "UPDATE", true);
+            assertPrivilege(statement, "export_jobs", "DELETE", false);
             assertPrivilege(
                     statement,
                     "flyway_schema_history",

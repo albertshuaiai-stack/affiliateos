@@ -33,7 +33,7 @@ affiliateos:
       key-version: ${AFFILIATEOS_INTEGRATION_CREDENTIALS_ENCRYPTION_KEY_VERSION:}
   schema-compatibility:
     minimum-version: "9"
-    maximum-version: "48"
+    maximum-version: "49"
   security:
     jwt:
       private-key-path: ${AFFILIATEOS_JWT_PRIVATE_KEY_PATH}
