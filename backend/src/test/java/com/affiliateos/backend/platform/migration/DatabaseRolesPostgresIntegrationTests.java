@@ -277,6 +277,41 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "roles", "UPDATE", false);
             assertPrivilege(statement, "roles", "DELETE", false);
 
+            assertPrivilege(statement, "affiliate_networks", "SELECT", true);
+            assertPrivilege(statement, "affiliate_networks", "INSERT", false);
+            assertPrivilege(statement, "affiliate_networks", "UPDATE", false);
+            assertPrivilege(statement, "affiliate_networks", "DELETE", false);
+
+            assertPrivilege(statement, "network_accounts", "SELECT", true);
+            assertPrivilege(statement, "network_accounts", "INSERT", true);
+            assertPrivilege(statement, "network_accounts", "UPDATE", true);
+            assertPrivilege(statement, "network_accounts", "DELETE", false);
+
+            assertPrivilege(statement, "network_account_credentials", "SELECT", true);
+            assertPrivilege(statement, "network_account_credentials", "INSERT", true);
+            assertPrivilege(statement, "network_account_credentials", "UPDATE", true);
+            assertPrivilege(statement, "network_account_credentials", "DELETE", true);
+
+            assertPrivilege(statement, "programs", "SELECT", true);
+            assertPrivilege(statement, "programs", "INSERT", true);
+            assertPrivilege(statement, "programs", "UPDATE", true);
+            assertPrivilege(statement, "programs", "DELETE", false);
+
+            assertPrivilege(statement, "offers", "SELECT", true);
+            assertPrivilege(statement, "offers", "INSERT", true);
+            assertPrivilege(statement, "offers", "UPDATE", true);
+            assertPrivilege(statement, "offers", "DELETE", false);
+
+            assertPrivilege(statement, "commission_rules", "SELECT", true);
+            assertPrivilege(statement, "commission_rules", "INSERT", true);
+            assertPrivilege(statement, "commission_rules", "UPDATE", true);
+            assertPrivilege(statement, "commission_rules", "DELETE", false);
+
+            assertPrivilege(statement, "commission_rule_tiers", "SELECT", true);
+            assertPrivilege(statement, "commission_rule_tiers", "INSERT", true);
+            assertPrivilege(statement, "commission_rule_tiers", "UPDATE", true);
+            assertPrivilege(statement, "commission_rule_tiers", "DELETE", true);
+
             assertPrivilege(statement, "audit_logs", "SELECT", false);
             assertPrivilege(
                     statement,

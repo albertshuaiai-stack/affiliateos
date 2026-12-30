@@ -117,7 +117,7 @@ class SchemaCompatibilityGuardPostgresIntegrationTests {
 
         SchemaCompatibilityGuard appGuard = new SchemaCompatibilityGuard(
                 appJdbcTemplate,
-                properties("9", "10")
+                properties("9", latestSchemaVersion())
         );
 
         assertDoesNotThrow(appGuard::validateSchemaCompatibility);
@@ -125,7 +125,7 @@ class SchemaCompatibilityGuardPostgresIntegrationTests {
 
     @Test
     void schemaBelowMinimumVersionShouldBeRejected() {
-        SchemaCompatibilityProperties properties = properties("11", "11");
+        SchemaCompatibilityProperties properties = properties(String.valueOf(Integer.parseInt(latestSchemaVersion()) + 1), String.valueOf(Integer.parseInt(latestSchemaVersion()) + 1));
 
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
@@ -140,7 +140,7 @@ class SchemaCompatibilityGuardPostgresIntegrationTests {
 
     @Test
     void schemaAboveMaximumVersionShouldBeRejected() {
-        SchemaCompatibilityProperties properties = properties("1", "8");
+        SchemaCompatibilityProperties properties = properties("1", String.valueOf(Integer.parseInt(latestSchemaVersion()) - 1));
 
         IllegalStateException exception = assertThrows(
                 IllegalStateException.class,
@@ -242,6 +242,24 @@ class SchemaCompatibilityGuardPostgresIntegrationTests {
                 "Unable to verify database schema compatibility"
         ));
         assertTrue(exception.getCause() != null);
+    }
+
+    private String latestSchemaVersion() {
+        String version = jdbcTemplate.queryForObject(
+                """
+                SELECT version
+                FROM public.flyway_schema_history
+                WHERE success = TRUE
+                  AND version IS NOT NULL
+                ORDER BY installed_rank DESC
+                LIMIT 1
+                """,
+                String.class
+        );
+        if (version == null) {
+            throw new IllegalStateException("No successful migration version found");
+        }
+        return version;
     }
 
     private static SchemaCompatibilityProperties properties(

@@ -124,6 +124,40 @@ BEGIN
         END IF;
     END LOOP;
 
+    -- Affiliate (4.3): catalog is read-only for the application.
+    IF to_regclass('public.affiliate_networks') IS NOT NULL THEN
+        GRANT SELECT ON TABLE public.affiliate_networks
+            TO affiliateos_app;
+    END IF;
+
+    -- Affiliate tenant tables: SELECT, INSERT, UPDATE.
+    FOREACH table_name IN ARRAY ARRAY[
+        'network_accounts',
+        'programs',
+        'offers',
+        'commission_rules'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    -- Credentials: DELETE is required for the credentials DELETE endpoint.
+    IF to_regclass('public.network_account_credentials') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.network_account_credentials
+            TO affiliateos_app;
+    END IF;
+
+    -- Rule tiers are replaced on rule update (DELETE + INSERT).
+    IF to_regclass('public.commission_rule_tiers') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.commission_rule_tiers
+            TO affiliateos_app;
+    END IF;
+
     -- Flyway schema history: SELECT only.
     IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
         EXECUTE
@@ -135,6 +169,8 @@ $$;
 
 -- Intentionally no application grants on:
 --   audit_logs
+-- Affiliate notes: affiliate_networks is SELECT-only; credentials and rule tiers
+-- additionally receive DELETE (credential delete / tier replacement).
 -- flyway_schema_history is SELECT-only for affiliateos_app.
 --
 -- Intentionally no DELETE, TRUNCATE, REFERENCES, TRIGGER, or sequence grants.
