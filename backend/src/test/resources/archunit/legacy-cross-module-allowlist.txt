@@ -1,0 +1,18 @@
+# Frozen legacy cross-module allowlist (06 §4.5; only shrink, never grow).
+# Format: <source class without com.affiliateos.backend. prefix> -> <allowed target package prefixes>
+# Shared kernel (platform.., workspace.api.., authorization.application.., audit.application..) is always allowed.
+identity.application.UserRegistrationService -> workspace., membership., authorization.
+workspace.application.WorkspaceCreationService -> identity., membership., authorization.
+membership.application.WorkspaceMemberManagementService -> workspace., identity., authorization.
+membership.application.WorkspaceMemberInvitationService -> workspace., identity.
+membership.application.WorkspaceMemberInvitationAcceptanceService -> workspace., identity., authorization.
+membership.application.WorkspaceMemberInvitationRevocationService -> workspace., identity.
+membership.application.WorkspaceMembershipQueryService -> identity.
+membership.domain.WorkspaceMemberInvitation -> workspace., identity.
+membership.domain.WorkspaceMembership -> workspace., identity., authorization.
+membership.web.MembershipRoleResponse -> authorization.
+membership.web.WorkspaceMembershipResponse -> authorization., identity.
+authorization.application.WorkspaceAuthorizationService -> membership., workspace., identity.
+authorization.infrastructure.WorkspaceAuthorizationRepository -> membership.
+platform.exception.ApiExceptionHandler -> identity., membership., authorization.
+platform.security.JwtKeyConfiguration -> identity.

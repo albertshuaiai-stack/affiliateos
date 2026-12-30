@@ -28,7 +28,7 @@ public class AffiliateNetworkQueryService {
     }
 
     @Transactional(readOnly = true)
-    public List<AffiliateNetwork> listNetworks(
+    public List<AffiliateNetworkView> listNetworks(
             UUID workspaceId,
             UUID actorUserId,
             String status
@@ -41,9 +41,13 @@ public class AffiliateNetworkQueryService {
 
         AffiliateNetworkStatus filter = parseStatus(status);
         if (filter == null) {
-            return networkRepository.findAll(Sort.by(Sort.Direction.ASC, "code"));
+            return networkRepository.findAll(Sort.by(Sort.Direction.ASC, "code")).stream()
+                    .map(AffiliateNetworkView::from)
+                    .toList();
         }
-        return networkRepository.findAllByStatusOrderByCodeAsc(filter);
+        return networkRepository.findAllByStatusOrderByCodeAsc(filter).stream()
+                .map(AffiliateNetworkView::from)
+                .toList();
     }
 
     private static AffiliateNetworkStatus parseStatus(String rawStatus) {

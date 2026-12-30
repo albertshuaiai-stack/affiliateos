@@ -1,7 +1,11 @@
 affiliateos:
+  automation:
+    worker:
+      enabled: ${AFFILIATEOS_AUTOMATION_WORKER_ENABLED:true}
+      tick-interval-ms: ${AFFILIATEOS_AUTOMATION_WORKER_TICK_MS:3000}
   schema-compatibility:
     minimum-version: "9"
-    maximum-version: "13"
+    maximum-version: "15"
   security:
     jwt:
       private-key-path: ${AFFILIATEOS_JWT_PRIVATE_KEY_PATH:.secrets/jwt-private.pem}

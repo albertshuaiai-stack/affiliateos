@@ -1,6 +1,6 @@
 package com.affiliateos.backend.affiliate.web;
 
-import com.affiliateos.backend.affiliate.domain.AffiliateNetwork;
+import com.affiliateos.backend.affiliate.application.AffiliateNetworkView;
 
 import java.util.UUID;
 
@@ -12,14 +12,14 @@ public record AffiliateNetworkResponse(
         String defaultCurrency,
         String status
 ) {
-    public static AffiliateNetworkResponse from(AffiliateNetwork network) {
+    public static AffiliateNetworkResponse from(AffiliateNetworkView network) {
         return new AffiliateNetworkResponse(
-                network.getId(),
-                network.getCode(),
-                network.getName(),
-                network.getWebsiteUrl(),
-                network.getDefaultCurrency(),
-                network.getStatus().name()
+                network.id(),
+                network.code(),
+                network.name(),
+                network.websiteUrl(),
+                network.defaultCurrency(),
+                network.status()
         );
     }
 }

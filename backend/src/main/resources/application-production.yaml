@@ -29,7 +29,7 @@ spring:
 affiliateos:
   schema-compatibility:
     minimum-version: "9"
-    maximum-version: "13"
+    maximum-version: "15"
   security:
     jwt:
       private-key-path: ${AFFILIATEOS_JWT_PRIVATE_KEY_PATH}

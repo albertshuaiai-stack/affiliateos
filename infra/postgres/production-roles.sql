@@ -158,6 +158,21 @@ BEGIN
             TO affiliateos_app;
     END IF;
 
+    -- Automation (4.9 Phase 1): outbox/scheduler/task tables are SELECT, INSERT, UPDATE.
+    FOREACH table_name IN ARRAY ARRAY[
+        'outbox_events',
+        'scheduled_jobs',
+        'task_runs'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
     -- Flyway schema history: SELECT only.
     IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
         EXECUTE
