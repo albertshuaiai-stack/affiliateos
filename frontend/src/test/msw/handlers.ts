@@ -1,5 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { affiliateHandlers } from './affiliate-handlers';
+import { analyticsHandlers } from './analytics-handlers';
 import { API_BASE } from './base';
 import { campaignHandlers } from './campaign-handlers';
 import { trackingHandlers } from './tracking-handlers';
@@ -39,6 +40,9 @@ export const OWNER_PERMISSIONS = [
   'campaigns:manage',
   'tracking:read',
   'tracking:manage',
+  'analytics:read',
+  'analytics:export',
+  'analytics:manage',
 ];
 
 export const MEMBER_PERMISSIONS = ['workspace:read', 'affiliate:read', 'campaigns:read'];
@@ -196,4 +200,7 @@ export const handlers = [
 
   // 4.1/4.2 成员 / 邀请 / 审计（F4 后）
   ...settingsHandlers,
+
+  // 4.10 Analytics（F5 概览 v1：freshness / refresh-runs / refresh / settings）
+  ...analyticsHandlers,
 ];

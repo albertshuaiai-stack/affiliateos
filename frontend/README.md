@@ -285,21 +285,30 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
 - **复制降级**（`CampaignTrackingLinksPage` 的 CopyButton）：剪贴板不可用/失败时不再静默 → toast「复制失败，请手动选择文本后按 Ctrl+C 复制。」（SecretRevealDialog 已有选中降级）。
 - **首跑清单 E2E**：`e2e/first-run.spec.ts`（page.route mock）：① 数据齐 → 4/5 已完成 + 进度条 aria-valuenow=4 + 第 5 步「稍后开放」+ 三个下一步链接（`/settings/integrations#traffic-source-accounts`、`/campaigns/camp-1?tab=launch-tasks`、`/campaigns/new`）；
   ② 接口 500 → 该步「暂时无法检查」+「重试未加载的步骤」→ 恢复 4/5。E2E 共 9 条。
-- **axe 扫描**：未做（需新增 `@axe-core/playwright` 依赖，等依赖准入/确认后补；当前 a11y 靠组件规范人工走查 + 语义属性/焦点管理测试覆盖）。
+- **axe 无障碍扫描**（lead 2026-12-31 批准；commit `c43e14d`）：`@axe-core/playwright@4.14.1` 加入 devDependencies（**仅测试用、不进 bundle**）；`e2e/a11y.spec.ts` 对 **11 个 F1–F4 关键页**
+  （登录/选择工作区/首页首跑清单/平台账号/Campaigns 列表/Campaign 详情概览/转化列表/我的资料/成员与角色/审计日志/集成与流量源）跑 axe（WCAG 2.0/2.1 A+AA 标签；best-practice 不计入阻断），断言 0 violations；
+  结果 **E2E 11 passed**；扫描发现并修 3 处对比度：首跑清单当前步骤高亮 `bg-accent/40`→`bg-card border-primary/60`、Campaign 标签 chip 与成员角色 chip `text-muted-foreground`→`text-foreground`。
+  结果已写入 `docs\test\2026-12-30_前端_F1-F6_测试基线.md` §8（待小测升 v0.8 并入表格）；证据 `queue/light/done/fe_087_axe.out`。
 - 既有 P2 已关闭：F2 表单 `aria-describedby`（28 字段：24 个有 aria-invalid 的字段 + 4 个无 aria-invalid 的字段〔账号状态 / Offer 币种 / Offer 条款链接〕）、self-leave 核对 4-C（不升 P1）、Pagination 页码跳转、审计 IP/UA 口径、G9 Known limitation（见上）。
 - 首跑清单 E2E 另含 **MEMBER 只读**用例（Beta 工作区：3/5 已完成、无按钮/链接、「由管理员完成」、「稍后开放」）→ E2E 共 10 条。
 - F5 规划：`dev-fe/logs/2026-12-31_F5规划_小前.md`（4.7/4.10 页面/权限/预期 API/门禁 R3-02·R3-05/待确认清单；含 4.10 refresh Phase A 同步 200 契约预告）；门禁未关前不做利润披露/as-of 页面。
 
-## F5 只读骨架 / 门禁占位（4.7 Commission、4.10 Analytics；非业务实现）
+## F5：Commission 只读占位（4.7 待接口）+ Analytics 数据概览 v1（4.10.1/4.10.2 实际 API）；as-of / 收入仍门禁禁用态
 
 - **路由骨架**（设计 §4.2 L189-190；`RequirePermission`：`commission:read` / `analytics:read`，OWNER/ADMIN；MEMBER/无权限 → 403）：
-  - `/w/:ws/commission` → `/commission/transactions`；子导航：分录 / 事实 / 结算单（含 `settlements/:settlementId` 占位）/ 调整 / 截至报表 / 对账；
+  - `/w/:ws/commission` → `/commission/transactions`；子导航：分录 / 事实 / 结算单（含 `settlements/:settlementId` 占位）/ 调整 / 截至报表 / 对账（**全部占位，4.7 接口未落**）；
   - `/w/:ws/analytics` → `/analytics/overview`；子导航：概览 / 表现 / 收入 / 异常 / 导出。
-  - 布局 `CommissionLayout` / `AnalyticsLayout`（同 TrackingLayout/SettingsLayout 模式）；其余子页为 `ModulePlaceholderPage`（用户语言「稍后开放」）。
-- **门禁禁用态**：`/commission/as-of`（`CommissionAsOfPage`：口径〔业务发生时间 vs 记录时间〕确认中，不展示任何试算数字）；`/analytics/revenue`（`AnalyticsRevenuePage`：利润口径确认中，暂不展示利润相关指标）；
-  `/analytics/overview`（`AnalyticsOverviewPage`：占位 + 禁用「刷新数据」按钮，注明「数据接口就绪后支持手动刷新（不自动轮询）」；**不调用接口**）。
-- **刷新契约预告**（小稽 2026-12-31，lead 拍板）：`POST /workspaces/{ws}/analytics/refresh` **Phase A 同步回 200**（非 202）；4.10.7 接调度后改后台；等 4.10 合入后按实际路径/参数对齐，当前占位不接线。
-- **未做**：F5 业务页面（等 4.7 小开 / 4.10 小合接口就绪 + R3-02/R3-05 门禁关闭）；`api/commission.ts` / `api/analytics.ts` 契约实现；测试 `pages/f5-gates.test.tsx` 覆盖路由/子导航/门禁文案/禁用按钮/403。
+  - 布局 `CommissionLayout` / `AnalyticsLayout`；占位页 `ModulePlaceholderPage`（用户语言「稍后开放」）。
+- **Analytics 概览 v1（`AnalyticsOverviewPage`，已接 main 的 4.10.1/4.10.2 实际 API）**：
+  - 数据新鲜度：`GET /workspaces/{ws}/analytics/data-freshness` → 三源（费用/转化/收入）最近成功、最大指标日、延迟、状态 + 整体「需要刷新/数据新鲜」；
+  - 手动刷新：`POST /workspaces/{ws}/analytics/refresh`（**Phase A 同步返回 200**，响应 `{refreshRunId,status}`；不自动轮询）→ 窗口开始/结束（可选，留空服务端默认）；409 `ANALYTICS_REFRESH_IN_PROGRESS` → 「已有刷新正在执行，请稍后再试。」；400 → 窗口参数无效提示；成功后失效新鲜度 + 刷新记录并 toast；**仅 `analytics:manage` 显示按钮**（只读提示「手动刷新需要管理权限」）；
+  - 刷新记录：`GET /refresh-runs`（Spring 分页，`Pagination`）；时间/触发/状态（SUCCEEDED 成功、PARTIAL 部分、FAILED 失败、RUNNING 运行中、QUEUED 排队中）/窗口/结果（成功 x/共 y 天、失败 z、写入行数、errorSummary）/记录 ID；空态；
+  - 显示设置：`GET/PUT /settings`（displayTimezone + weekStart 1–7，周一起）；`analytics:manage` 可编辑保存，否则只读；400 → 中文提示；
+  - 核心指标卡：**仍为占位**（「指标卡稍后开放」，不展示任何试算数字）——main 现仅有 4.10.1/4.10.2（数据层 + refresh/freshness/settings），**overview/performance/revenue/timeseries/anomalies 查询接口尚未合入**；表现/异常/导出页仍占位。
+- **门禁禁用态（不变）**：`/commission/as-of`（R3-02：口径〔业务发生时间 vs 记录时间〕确认中，不展示任何试算数字）；`/analytics/revenue`（R3-05：利润口径确认中，不展示利润相关指标）。
+- **API 模块**：新增 `src/api/analytics.ts`（freshness/refresh-runs/refresh/settings；DTO 对齐 backend `analytics/web` record）；`queryKeys.analytics.*`；`statusLabels` 增补刷新触发/来源标签（SCHEDULED_INCREMENTAL/SCHEDULED_NIGHTLY/MANUAL/BACKFILL/EVENT/ALL）。
+- **测试**：MSW `test/msw/analytics-handlers.ts`（含状态 store；reset 入 setup）；`pages/analytics/analytics-overview.test.tsx` 5 项（OWNER 渲染/手动刷新 200/409/只读/保存显示设置）；`f5-gates.test.tsx` 4 项同步（概览为真实数据区、as-of/收入门禁、403）；fixture `OWNER_PERMISSIONS` 补 `analytics:read/export/manage`（MEMBER 仍无 → 403）；`routing.test` 同步（OWNER 导航出现 Analytics；Commission 仍未种子）。
+- **未做（等后续 4.10 查询接口 + 门禁）**：overview KPI 卡、performance、anomalies、exports（导出/下载）、timeseries/revenue；4.7 Commission 业务页（等 4.7 接口）；as-of（R3-02 关闭后）；收入/利润披露（R3-05 关闭后）。
 - 规划文档：`dev-fe/logs/2026-12-31_F5规划_小前.md`。
 
 ## 未落地（F2 之后 / 待接口）
