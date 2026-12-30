@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import {
   getAnalyticsFreshness,
+  getAnalyticsOverview,
   getReportingSettings,
   listRefreshRuns,
   requestAnalyticsRefresh,
@@ -11,6 +12,7 @@ import {
   type RefreshRun,
   type ReportingSettings,
 } from '@/api/analytics';
+import { MetricGrid, ReportDisclosure, ReportMetaBar } from '@/features/analytics/report';
 import { isApiError } from '@/api/problem';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
@@ -183,12 +185,8 @@ function ManualRefreshCard({ ws }: { ws: string }) {
           ? '刷新已完成。'
           : `刷新结束：${statusLabel(result.status)}。`,
       );
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.analytics.freshness(ws) }),
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.analytics.refreshRunsAll(ws),
-        }),
-      ]);
+      // 刷新后一并重取新鲜度、刷新记录、指标卡（概览）等 analytics 命名空间数据（手动刷新，不轮询）
+      await queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all(ws) });
     },
     onError: (error) => {
       setRefreshError(refreshErrorText(error));
@@ -481,10 +479,150 @@ function ReportingSettingsCard({
   );
 }
 
+/** 核心指标卡（GET /overview，4.10.4）：时间窗/币种筛选；无 currency 时用 byCurrency[]（不跨币种合并）；NULL 显示「—」。 */
+function KpiSection({ ws }: { ws: string }) {
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [currency, setCurrency] = useState('');
+  const [applied, setApplied] = useState({ dateFrom: '', dateTo: '', currency: '' });
+  const [applyError, setApplyError] = useState<string | null>(null);
+  const query = useQuery({
+    queryKey: queryKeys.analytics.overview(ws, applied),
+    queryFn: () =>
+      getAnalyticsOverview(ws, {
+        dateFrom: applied.dateFrom || undefined,
+        dateTo: applied.dateTo || undefined,
+        currency: applied.currency || undefined,
+      }),
+  });
+
+  const apply = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      setApplyError('开始日期不能晚于结束日期。');
+      return;
+    }
+    setApplyError(null);
+    setApplied({ dateFrom, dateTo, currency: currency.trim().toUpperCase() });
+  };
+
+  const clear = () => {
+    setDateFrom('');
+    setDateTo('');
+    setCurrency('');
+    setApplyError(null);
+    setApplied({ dateFrom: '', dateTo: '', currency: '' });
+  };
+
+  const data = query.data;
+  const showSingle = Boolean(
+    data && data.totals && data.kpis && data.meta.currency && data.meta.dataState !== 'UNKNOWN',
+  );
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2 className="text-base font-semibold">核心指标</h2>
+        </CardTitle>
+        <CardDescription>
+          按所选时间范围与币种汇总（默认最近 30 天）；不跨币种合计；缺失值显示「—」，不显示 0。
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <form className="flex flex-wrap items-end gap-3" noValidate onSubmit={apply}>
+          <div className="space-y-1.5">
+            <Label htmlFor="kpi-date-from">开始日期</Label>
+            <Input
+              id="kpi-date-from"
+              type="date"
+              value={dateFrom}
+              onChange={(event) => setDateFrom(event.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="kpi-date-to">结束日期</Label>
+            <Input
+              id="kpi-date-to"
+              type="date"
+              value={dateTo}
+              onChange={(event) => setDateTo(event.target.value)}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="kpi-currency">币种（可选）</Label>
+            <Input
+              id="kpi-currency"
+              className="w-32"
+              maxLength={3}
+              placeholder="如 USD"
+              value={currency}
+              onChange={(event) => setCurrency(event.target.value)}
+            />
+          </div>
+          <Button type="submit">应用筛选</Button>
+          <Button type="button" variant="outline" onClick={clear}>
+            清除筛选
+          </Button>
+        </form>
+        {applyError ? (
+          <p role="alert" className="text-sm text-destructive">
+            {applyError}
+          </p>
+        ) : null}
+        {query.isPending ? <PageSkeleton label="正在加载指标…" rows={3} /> : null}
+        {query.isError ? (
+          <ErrorState
+            message={
+              isApiError(query.error)
+                ? query.error.status === 400
+                  ? '查询参数无效（日期范围不合法或超过 366 天）。'
+                  : query.error.message
+                : '加载核心指标失败'
+            }
+            code={isApiError(query.error) ? query.error.code : undefined}
+            onRetry={() => void query.refetch()}
+          />
+        ) : null}
+        {data ? (
+          <div className="space-y-3">
+            <ReportMetaBar meta={data.meta} />
+            <ReportDisclosure meta={data.meta} />
+            {showSingle && data.totals && data.kpis && data.meta.currency ? (
+              <MetricGrid totals={data.totals} kpis={data.kpis} currency={data.meta.currency} />
+            ) : data.byCurrency.length > 0 ? (
+              <div className="space-y-4">
+                <p className="text-xs text-muted-foreground">
+                  不跨币种合并：按币种分别展示（如需合并口径，请选择币种后重新查询）。
+                </p>
+                {data.byCurrency.map((bucket) => (
+                  <div key={bucket.currency} className="space-y-2">
+                    <h3 className="text-sm font-medium">币种 {bucket.currency}</h3>
+                    <MetricGrid
+                      totals={bucket.totals}
+                      kpis={bucket.kpis}
+                      currency={bucket.currency}
+                    />
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                title="所选时间范围内暂无指标数据"
+                description="可以调整时间范围或清除币种筛选后重试；数据新鲜度与刷新记录见下方。"
+              />
+            )}
+          </div>
+        ) : null}
+      </CardContent>
+    </Card>
+  );
+}
+
 /**
- * 数据概览（4.10；`/analytics/overview`）——已落地的可接部分（4.10.1/4.10.2 实际 API）：
+ * 数据概览（4.10；`/analytics/overview`）：
+ * 核心指标（GET /overview，4.10.4：dataState/flags/disclosure、byCurrency、NULL 不显示 0）+
  * 数据新鲜度（data-freshness）+ 手动刷新（POST refresh，同步 200，不轮询）+ 刷新记录（refresh-runs）+ 显示设置（settings）。
- * 指标卡（花费/点击/转化/佣金/回报）待指标查询接口就绪后展示；当前不展示任何试算数字。
  * 收入/利润页仍为门禁禁用态（R3-05）；as-of 仍为门禁禁用态（R3-02）。
  */
 export function AnalyticsOverviewPage() {
@@ -497,23 +635,10 @@ export function AnalyticsOverviewPage() {
 
   return (
     <div className="space-y-4">
+      <KpiSection ws={ws} />
       <FreshnessCard ws={ws} />
       <ManualRefreshCard ws={ws} />
       <RefreshRunsCard ws={ws} />
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2 className="text-base font-semibold">核心指标</h2>
-          </CardTitle>
-          <CardDescription>稍后开放</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <EmptyState
-            title="指标卡稍后开放"
-            description="核心指标（花费、点击、转化、佣金与回报）稍后在此展示；当前不展示任何试算数字。"
-          />
-        </CardContent>
-      </Card>
       {settingsQuery.isPending ? <PageSkeleton label="正在加载显示设置…" rows={2} /> : null}
       {settingsQuery.isError ? (
         <ErrorState

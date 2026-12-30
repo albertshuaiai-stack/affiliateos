@@ -85,6 +85,10 @@ export const queryKeys = {
     refreshRun: (workspaceId: string, runId: string) =>
       wsKey(workspaceId, 'analytics', 'refresh-runs', 'detail', runId),
     settings: (workspaceId: string) => wsKey(workspaceId, 'analytics', 'settings'),
+    overview: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'analytics', 'overview', params),
+    performance: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'analytics', 'performance', params),
   },
   trafficSources: (workspaceId: string) => wsKey(workspaceId, 'traffic-sources'),
   trafficSourceAccounts: (workspaceId: string) => wsKey(workspaceId, 'traffic-source-accounts'),

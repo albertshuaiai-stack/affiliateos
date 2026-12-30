@@ -46,10 +46,7 @@ describe('F5 只读骨架 / 门禁占位（4.7 Commission、4.10 Analytics）', 
 
     renderApp(['/w/ws-1/analytics/overview']);
     expect(await screen.findByText('整体状态')).toBeInTheDocument();
-    expect(screen.getByText('指标卡稍后开放')).toBeInTheDocument();
-    expect(
-      screen.getByText(/核心指标（花费、点击、转化、佣金与回报）稍后在此展示/),
-    ).toBeInTheDocument();
+    expect((await screen.findAllByText(/不是净利润/)).length).toBeGreaterThanOrEqual(1);
   });
 
   it('有权限：/analytics → /analytics/overview；子导航 5 项', async () => {
