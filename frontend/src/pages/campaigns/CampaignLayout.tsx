@@ -199,7 +199,7 @@ export function CampaignLayout() {
                 {campaign.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
+                    className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground"
                   >
                     #{tag}
                   </span>

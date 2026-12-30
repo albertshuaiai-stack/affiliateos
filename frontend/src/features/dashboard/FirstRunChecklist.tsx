@@ -216,7 +216,7 @@ export function FirstRunChecklist() {
               key={step.key}
               className={
                 isCurrent
-                  ? 'rounded-md border border-primary/40 bg-accent/40 p-3'
+                  ? 'rounded-md border border-primary/60 bg-card p-3 shadow-sm'
                   : 'rounded-md border p-3'
               }
             >
