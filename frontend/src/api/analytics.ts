@@ -65,11 +65,162 @@ export interface ReportingSettingsUpdate {
   weekStart?: number;
 }
 
+/** ===== 4.10.4 查询层（overview / performance；形状对齐 AnalyticsReportViews；金额/比率为 6 位字符串或 null） ===== */
+
+export interface AnalyticsReportFreshness {
+  lastRefreshRunId: string | null;
+  lastSuccessAt: string | null;
+  maxMetricDate: string | null;
+}
+
+export interface AnalyticsReportMeta {
+  dateFrom: string;
+  dateTo: string;
+  currency: string | null;
+  generatedAt: string;
+  freshness: AnalyticsReportFreshness;
+  formulaVersion: string;
+  timezoneNote: string | null;
+  dataState: string;
+  flags: string[];
+  disclosure: string;
+}
+
+export interface AnalyticsConversions {
+  approved: number;
+  pending: number;
+  rejected: number;
+  reversed: number;
+}
+
+export interface AnalyticsCommission {
+  approved: string | null;
+  pending: string | null;
+  rejected: string | null;
+  reversed: string | null;
+}
+
+export interface AnalyticsUnmatched {
+  conversions: number;
+  commission: string | null;
+}
+
+export interface AnalyticsTotals {
+  impressions: number;
+  clicks: number;
+  cost: string | null;
+  conversions: AnalyticsConversions;
+  commission: AnalyticsCommission;
+  unmatched: AnalyticsUnmatched;
+}
+
+export interface AnalyticsKpis {
+  ctr: string | null;
+  cvr: string | null;
+  cpa: string | null;
+  epc: string | null;
+  roas: string | null;
+  roi: string | null;
+  contributionMargin: string | null;
+}
+
+export interface AnalyticsCurrencyBreakdown {
+  currency: string;
+  totals: AnalyticsTotals;
+  kpis: AnalyticsKpis;
+}
+
+/** GET /workspaces/{ws}/analytics/overview（无 currency 时 totals/kpis 为 null → 用 byCurrency[]） */
+export interface AnalyticsOverview {
+  meta: AnalyticsReportMeta;
+  totals: AnalyticsTotals | null;
+  kpis: AnalyticsKpis | null;
+  byCurrency: AnalyticsCurrencyBreakdown[];
+}
+
+export interface AnalyticsPerformanceKey {
+  id: string | null;
+  label: string | null;
+  type: string | null;
+}
+
+export interface AnalyticsPerformanceMeasures {
+  impressions: number;
+  clicks: number;
+  cost: string | null;
+  conversions: AnalyticsConversions;
+  commission: AnalyticsCommission;
+}
+
+export interface AnalyticsPerformanceRow {
+  key: AnalyticsPerformanceKey;
+  currency: string;
+  measures: AnalyticsPerformanceMeasures;
+  kpis: AnalyticsKpis;
+}
+
+/** GET /workspaces/{ws}/analytics/performance（Spring 分页形状） */
+export interface AnalyticsPerformance {
+  meta: AnalyticsReportMeta;
+  rows: AnalyticsPerformanceRow[];
+  page: number;
+  size: number;
+  totalElements: number;
+  totalPages: number;
+}
+
+export interface AnalyticsOverviewParams {
+  dateFrom?: string;
+  dateTo?: string;
+  currency?: string;
+}
+
+export interface AnalyticsPerformanceParams extends AnalyticsOverviewParams {
+  groupBy: string;
+  status?: string;
+  sortBy?: string;
+  desc?: boolean;
+  page?: number;
+  size?: number;
+}
+
+export function getAnalyticsOverview(
+  workspaceId: string,
+  params: AnalyticsOverviewParams = {},
+): Promise<AnalyticsOverview> {
+  return apiRequest<AnalyticsOverview>(
+    `${scope(workspaceId)}/overview${queryString({
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+      currency: params.currency,
+    })}`,
+  );
+}
+
+export function getAnalyticsPerformance(
+  workspaceId: string,
+  params: AnalyticsPerformanceParams,
+): Promise<AnalyticsPerformance> {
+  return apiRequest<AnalyticsPerformance>(
+    `${scope(workspaceId)}/performance${queryString({
+      groupBy: params.groupBy,
+      dateFrom: params.dateFrom,
+      dateTo: params.dateTo,
+      currency: params.currency,
+      status: params.status,
+      sortBy: params.sortBy,
+      desc: params.desc,
+      page: params.page,
+      size: params.size,
+    })}`,
+  );
+}
+
 function scope(workspaceId: string): string {
   return `/workspaces/${workspaceId}/analytics`;
 }
 
-function queryString(params: Record<string, string | number | undefined>): string {
+function queryString(params: Record<string, string | number | boolean | undefined>): string {
   const entries = Object.entries(params).filter(([, value]) => value !== undefined && value !== '');
   if (entries.length === 0) return '';
   const search = new URLSearchParams();

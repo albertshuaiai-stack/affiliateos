@@ -1,0 +1,73 @@
+import { afterEach, describe, expect, it } from 'vitest';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { overrideWorkspaceMe, permissionsWithout, signInOwner } from '@/test/affiliate';
+import { renderApp } from '@/test/render-app';
+import { resetAuthState } from '@/test/reset-auth';
+
+afterEach(() => {
+  resetAuthState();
+});
+
+describe('F5 · Analytics 表现报表（4.10.4 performance）', () => {
+  it('默认按 Campaign：行/币种/指标 + meta（暂定/汇率缺失/披露）+ Campaign 行可进详情', async () => {
+    signInOwner();
+    overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
+    renderApp(['/w/ws-1/analytics/performance']);
+
+    expect(await screen.findByText('数据状态')).toBeInTheDocument();
+    expect(screen.getByText('暂定')).toBeInTheDocument();
+    expect(screen.getAllByText('汇率缺失').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/不是净利润/)).toBeInTheDocument();
+
+    expect(await screen.findByText('US Cashback DRAFT')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'US Cashback DRAFT' })).toHaveAttribute(
+      'href',
+      '/w/ws-1/campaigns/camp-1',
+    );
+    expect(screen.getByText('UK Offer')).toBeInTheDocument();
+    // USD 行：花费/佣金有值；ROAS/ROI/贡献毛利 NULL → 「—」（不显示 0）
+    expect(screen.getByText('160.00 USD')).toBeInTheDocument();
+    expect(screen.getByText('335.84 USD')).toBeInTheDocument();
+    // CNY 行：负数金额保留符号
+    expect(screen.getByText('1000.00 CNY')).toBeInTheDocument();
+    expect(screen.getByText('-280.00 CNY')).toBeInTheDocument();
+    expect(screen.getAllByText('—').length).toBeGreaterThanOrEqual(3);
+
+    // 分页：共 2 条
+    expect(screen.getByText(/共 2 条/)).toBeInTheDocument();
+  });
+
+  it('切换维度为 Offer → 重新查询（行变为 Offer 维度、不渲染 Campaign 链接）', async () => {
+    signInOwner();
+    overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
+    renderApp(['/w/ws-1/analytics/performance']);
+    await screen.findByText('US Cashback DRAFT');
+
+    fireEvent.change(screen.getByLabelText('维度'), { target: { value: 'offer' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+
+    expect(await screen.findByText('US Cashback')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.queryByText('US Cashback DRAFT')).toBeNull();
+    });
+    expect(screen.queryByRole('link', { name: 'US Cashback' })).toBeNull();
+    expect(screen.getByText(/共 1 条/)).toBeInTheDocument();
+  });
+
+  it('空时间范围 → 空态；日期倒置 → 客户端提示', async () => {
+    signInOwner();
+    overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
+    renderApp(['/w/ws-1/analytics/performance']);
+    await screen.findByText('US Cashback DRAFT');
+
+    fireEvent.change(screen.getByLabelText('开始日期'), { target: { value: '2025-01-01' } });
+    fireEvent.change(screen.getByLabelText('结束日期'), { target: { value: '2025-01-31' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    expect(await screen.findByText('所选条件下暂无表现数据')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('开始日期'), { target: { value: '2026-12-31' } });
+    fireEvent.change(screen.getByLabelText('结束日期'), { target: { value: '2026-12-01' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    expect(await screen.findByText('开始日期不能晚于结束日期。')).toBeInTheDocument();
+  });
+});

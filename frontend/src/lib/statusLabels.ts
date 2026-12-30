@@ -54,6 +54,21 @@ export const STATUS_LABELS: Record<string, string> = {
   BACKFILL: '回填',
   EVENT: '事件触发',
   ALL: '全部来源',
+  // 4.10.4 数据状态四态（UNKNOWN/PROVISIONAL/PARTIAL 已在上方；FINAL 补此）
+  FINAL: '最终',
+  // 4.10.4 数据质量 flags（词典 v1.1 封版，中文 label 按小架定稿；不出现 MISSING_FX/旧 flags）
+  // 4.10 报表 meta.flags 仅 6 个（overview→daily；timeseries/performance→campaign_metrics，按所选数据集并集）；其余 5 个为 4.6.4 对账用
+  FX_MISSING: '汇率缺失',
+  MULTI_CURRENCY: '多币种',
+  MISSING_MAPPING: '缺少映射',
+  MISSING_METRICS: '缺少花费数据',
+  NO_COST_CURRENCY: '缺少费用币种',
+  UNMATCHED_EXCLUDED: '含未归因转化（已排除）',
+  STATUS_RESTATED: '状态被冲正',
+  BEFORE_CUTOFF: '未过截止时间',
+  PARTIAL_DAY: '当日数据不完整',
+  STALE_FEED: '数据陈旧',
+  DISCONNECTED_ACCOUNT: '账户已断开',
 };
 
 export function statusLabel(status: string): string {
