@@ -55,3 +55,14 @@ export function CardFooter({ className, ...props }: ComponentProps<'div'>) {
     />
   );
 }
+
+/** 详情页的只读字段网格（<dl>；每个子项放 <dt>/<dd>）。 */
+export function CardGrid({ className, ...props }: ComponentProps<'dl'>) {
+  return (
+    <dl
+      data-slot="card-grid"
+      className={cn('grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-3', className)}
+      {...props}
+    />
+  );
+}

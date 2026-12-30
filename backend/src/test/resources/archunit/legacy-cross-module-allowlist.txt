@@ -16,3 +16,9 @@ authorization.application.WorkspaceAuthorizationService -> identity.domain., mem
 authorization.infrastructure.WorkspaceAuthorizationRepository -> membership.domain.
 platform.exception.ApiExceptionHandler -> authorization.application., identity.application., identity.web., membership.application., membership.web.
 platform.security.JwtKeyConfiguration -> identity.application.
+integration.application.IntegrationOutboxPublisher -> automation.api.
+integration.application.IntegrationSyncRequestedSubscriber -> automation.api.
+# 4.12 §6.1: notification recipients must be ACTIVE users; the identity access is isolated in
+# this single class (future: identity.api.UserLookup.isActive -> identity.api.).
+notification.application.NotificationRecipientDirectory -> identity.domain., identity.infrastructure.
+usage.application.UsageQuotaAlertService -> notification.application., notification.domain.

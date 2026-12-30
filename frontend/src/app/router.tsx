@@ -1,25 +1,245 @@
-import { Navigate, createBrowserRouter, type RouteObject } from 'react-router';
+import { Navigate, createBrowserRouter, useParams, type RouteObject } from 'react-router';
+
+// 注：main.tsx 用 `react-router/dom` 的 RouterProvider（浏览器集成）；测试用 `react-router` 的 RouterProvider
+//（同一模块实例，避免 node 条件解析到不同构建导致 Router context 丢失）。
 import { AppShell } from '@/components/layout/AppShell';
+import { RequirePermission } from '@/components/RequirePermission';
+import { AffiliateLayout } from '@/features/affiliate/AffiliateLayout';
+import { WorkspaceGate } from '@/features/workspace/WorkspaceGate';
+import { AffiliateNetworksPage } from '@/pages/affiliate/AffiliateNetworksPage';
+import { CommissionRuleDetailPage } from '@/pages/affiliate/CommissionRuleDetailPage';
+import { CommissionRulesPage } from '@/pages/affiliate/CommissionRulesPage';
+import { NetworkAccountDetailPage } from '@/pages/affiliate/NetworkAccountDetailPage';
+import { NetworkAccountsPage } from '@/pages/affiliate/NetworkAccountsPage';
+import { OfferLayout } from '@/pages/affiliate/OfferLayout';
+import { OfferOverviewPage } from '@/pages/affiliate/OfferOverviewPage';
+import { OffersPage } from '@/pages/affiliate/OffersPage';
+import { ProgramDetailPage } from '@/pages/affiliate/ProgramDetailPage';
+import { ProgramsPage } from '@/pages/affiliate/ProgramsPage';
+import { CampaignCreatePage } from '@/pages/campaigns/CampaignCreatePage';
+import { CampaignLayout } from '@/pages/campaigns/CampaignLayout';
+import { CampaignsPage } from '@/pages/campaigns/CampaignsPage';
+import { ChooseWorkspacePage } from '@/pages/ChooseWorkspacePage';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
-import { LoginPlaceholderPage } from '@/pages/LoginPlaceholderPage';
+import { LoginPage } from '@/pages/LoginPage';
+import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
-import { WorkspaceHomePlaceholderPage } from '@/pages/WorkspaceHomePlaceholderPage';
+import { RegisterPage } from '@/pages/RegisterPage';
+import { SettingsPage } from '@/pages/SettingsPage';
+import { IntegrationsPage } from '@/pages/settings/IntegrationsPage';
+import { ConversionDetailPage } from '@/pages/tracking/ConversionDetailPage';
+import { ConversionsPage } from '@/pages/tracking/ConversionsPage';
+import { ReconciliationPage } from '@/pages/tracking/ReconciliationPage';
+import { TrackingLayout } from '@/pages/tracking/TrackingLayout';
+import { TrackingSyncPage } from '@/pages/tracking/TrackingSyncPage';
+import { VerifyEmailPage } from '@/pages/VerifyEmailPage';
+import { WorkspaceHomePage } from '@/pages/WorkspaceHomePage';
+import { PublicOnly, RequireAuth } from './guards';
+import { HomeRedirect } from './HomeRedirect';
+import { RootLayout } from './RootLayout';
+
+/** 旧路径型 Tab 链接（兼容重定向）→ 设计 §4.2 的查询参数型 `?tab=`。 */
+function LegacyTabRedirect({ tab }: { tab: string }) {
+  const { ws = '', campaignId = '' } = useParams<{ ws: string; campaignId: string }>();
+  return <Navigate to={`/w/${ws}/campaigns/${campaignId}?tab=${tab}`} replace />;
+}
+
+/** 旧设置子路径 → 集成与流量源（带锚点；绝对路径，保证重定向目标稳定）。 */
+function LegacySettingsRedirect({ anchor }: { anchor: string }) {
+  const { ws = '' } = useParams<{ ws: string }>();
+  return <Navigate to={`/w/${ws}/settings/integrations#${anchor}`} replace />;
+}
 
 /**
- * F0 路由骨架：
- * - /login（占位）、/forbidden（403）、*（404）、/w/:ws（AppShell 布局占位）；
- * - 匿名守卫、工作区选择/切换、权限门控（G1）在 F1 接入后启用。
+ * 路由表（设计 §4.2 的 Phase A 子集）：
+ * - 根布局：启动恢复会话（restoreSession）+ 会话结束全局处理；
+ * - 匿名：/login、/register、/verify-email；其余重定向 /login?next=；
+ * - 已登录：/choose-workspace、/w/:ws/**（权限上下文 + AppShell + 权限门控）；
+ * - 首跑清单：`/w/:ws`（= Dashboard；`/w/:ws/dashboard` 同页）；
+ * - Campaign：`/campaigns`、`/campaigns/new`（campaigns:manage）、`/campaigns/:id?tab=`（路径型 Tab 仅兼容重定向）；
+ * - 设置：`/settings`、`/settings/integrations`（流量源与流量源账号；旧路径重定向带锚点）。
  */
 export const appRoutes: RouteObject[] = [
-  { path: '/', element: <Navigate to="/login" replace /> },
-  { path: '/login', element: <LoginPlaceholderPage /> },
-  { path: '/forbidden', element: <ForbiddenPage /> },
   {
-    path: '/w/:ws',
-    element: <AppShell />,
-    children: [{ index: true, element: <WorkspaceHomePlaceholderPage /> }],
+    element: <RootLayout />,
+    children: [
+      {
+        index: true,
+        element: (
+          <RequireAuth>
+            <HomeRedirect />
+          </RequireAuth>
+        ),
+      },
+      { path: 'login', element: <LoginPage /> },
+      {
+        path: 'register',
+        element: (
+          <PublicOnly>
+            <RegisterPage />
+          </PublicOnly>
+        ),
+      },
+      { path: 'verify-email', element: <VerifyEmailPage /> },
+      { path: 'forbidden', element: <ForbiddenPage /> },
+      {
+        path: 'choose-workspace',
+        element: (
+          <RequireAuth>
+            <ChooseWorkspacePage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: 'w/:ws',
+        element: (
+          <RequireAuth>
+            <WorkspaceGate />
+          </RequireAuth>
+        ),
+        children: [
+          {
+            element: <AppShell />,
+            children: [
+              { index: true, element: <WorkspaceHomePage /> },
+              { path: 'dashboard', element: <WorkspaceHomePage /> },
+              {
+                path: 'affiliate',
+                element: (
+                  <RequirePermission permission="affiliate:read">
+                    <AffiliateLayout />
+                  </RequirePermission>
+                ),
+                children: [
+                  { index: true, element: <Navigate to="networks" replace /> },
+                  { path: 'networks', element: <AffiliateNetworksPage /> },
+                  { path: 'accounts', element: <NetworkAccountsPage /> },
+                  { path: 'accounts/:accountId', element: <NetworkAccountDetailPage /> },
+                  { path: 'programs', element: <ProgramsPage /> },
+                  { path: 'programs/:programId', element: <ProgramDetailPage /> },
+                  { path: 'offers', element: <OffersPage /> },
+                  {
+                    path: 'offers/:offerId',
+                    element: <OfferLayout />,
+                    children: [
+                      { index: true, element: <OfferOverviewPage /> },
+                      { path: 'commission-rules', element: <CommissionRulesPage /> },
+                    ],
+                  },
+                  { path: 'commission-rules/:ruleId', element: <CommissionRuleDetailPage /> },
+                ],
+              },
+              {
+                path: 'campaigns',
+                element: (
+                  <RequirePermission permission="campaigns:read">
+                    <CampaignsPage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'campaigns/new',
+                element: (
+                  <RequirePermission permission="campaigns:manage">
+                    <CampaignCreatePage />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'campaigns/:campaignId',
+                element: (
+                  <RequirePermission permission="campaigns:read">
+                    <CampaignLayout />
+                  </RequirePermission>
+                ),
+              },
+              // 旧路径型 Tab 仅作兼容重定向（对外/首跑清单用 ?tab=）
+              {
+                path: 'campaigns/:campaignId/ad-groups',
+                element: <LegacyTabRedirect tab="ad-groups" />,
+              },
+              {
+                path: 'campaigns/:campaignId/launch-tasks',
+                element: <LegacyTabRedirect tab="launch-tasks" />,
+              },
+              {
+                path: 'campaigns/:campaignId/tracking-links',
+                element: <LegacyTabRedirect tab="tracking-links" />,
+              },
+              {
+                path: 'campaigns/:campaignId/placements',
+                element: <LegacyTabRedirect tab="placements" />,
+              },
+              {
+                path: 'campaigns/:campaignId/mappings',
+                element: <LegacyTabRedirect tab="mappings" />,
+              },
+              {
+                path: 'tracking',
+                element: (
+                  <RequirePermission permission="tracking:read">
+                    <TrackingLayout />
+                  </RequirePermission>
+                ),
+                children: [
+                  { index: true, element: <Navigate to="conversions" replace /> },
+                  { path: 'conversions', element: <ConversionsPage /> },
+                  { path: 'conversions/:conversionId', element: <ConversionDetailPage /> },
+                  { path: 'reconciliation', element: <ReconciliationPage /> },
+                  { path: 'sync', element: <TrackingSyncPage /> },
+                ],
+              },
+              {
+                path: 'commission',
+                element: (
+                  <RequirePermission permission="commission:read">
+                    <ModulePlaceholderPage
+                      title="Commission"
+                      description="佣金分录 / 结算 / 调整 / 报表功能建设中，敬请期待。"
+                    />
+                  </RequirePermission>
+                ),
+              },
+              {
+                path: 'analytics',
+                element: (
+                  <RequirePermission permission="analytics:read">
+                    <ModulePlaceholderPage
+                      title="Analytics"
+                      description="数据看板 / 指标 / 导出功能建设中，敬请期待。"
+                    />
+                  </RequirePermission>
+                ),
+              },
+              { path: 'settings', element: <SettingsPage /> },
+              {
+                path: 'settings/integrations',
+                element: (
+                  <RequirePermission permission="campaigns:read">
+                    <IntegrationsPage />
+                  </RequirePermission>
+                ),
+              },
+              // 旧设置子路径 → 集成与流量源（带锚点）
+              {
+                path: 'settings/traffic-sources',
+                element: <LegacySettingsRedirect anchor="traffic-sources" />,
+              },
+              {
+                path: 'settings/traffic-source-accounts',
+                element: <LegacySettingsRedirect anchor="traffic-source-accounts" />,
+              },
+              {
+                path: 'settings/webhook-tokens',
+                element: <LegacySettingsRedirect anchor="webhook-tokens" />,
+              },
+            ],
+          },
+        ],
+      },
+      { path: '*', element: <NotFoundPage /> },
+    ],
   },
-  { path: '*', element: <NotFoundPage /> },
 ];
 
 export function createAppRouter() {

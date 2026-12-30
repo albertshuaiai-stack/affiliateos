@@ -144,7 +144,8 @@ public final class ConversionViews {
             int matched,
             int unmatched,
             int ambiguous,
-            int changed
+            int changed,
+            boolean truncated
     ) {
     }
 }

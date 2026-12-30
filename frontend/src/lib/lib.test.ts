@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createQueryClient } from '@/app/query-client';
+import { createQueryClient, shouldRetryQuery } from '@/app/query-client';
+import { ApiError } from '@/api/problem';
 import { readEnv } from './env';
 import { queryKeys, wsKey } from './queryKeys';
 
@@ -32,15 +33,29 @@ describe('query keys', () => {
     expect(wsKey('ws-1', 'campaigns', 'list')).toEqual(['ws', 'ws-1', 'campaigns', 'list']);
     expect(queryKeys.workspace('ws-1')).toEqual(['ws', 'ws-1']);
     expect(queryKeys.workspaces()).toEqual(['workspaces']);
+    expect(queryKeys.authMe()).toEqual(['auth', 'me']);
   });
 });
 
 describe('query client defaults', () => {
-  it('查询可重试 1 次、不做窗口聚焦刷新；写请求不自动重试', () => {
+  it('查询重试：仅网络错误/5xx 重试 1 次；4xx（含 403）不重试；写请求不自动重试', () => {
     const client = createQueryClient();
     const queryDefaults = client.getDefaultOptions().queries;
     const mutationDefaults = client.getDefaultOptions().mutations;
-    expect(queryDefaults?.retry).toBe(1);
+
+    const retry = queryDefaults?.retry as (failureCount: number, error: unknown) => boolean;
+    expect(typeof retry).toBe('function');
+    expect(
+      retry(0, new ApiError({ status: 403, code: 'WORKSPACE_ACCESS_DENIED', message: 'x' })),
+    ).toBe(false);
+    expect(retry(0, new ApiError({ status: 404, code: 'NOT_FOUND', message: 'x' }))).toBe(false);
+    expect(retry(0, new ApiError({ status: 0, code: 'NETWORK_ERROR', message: 'x' }))).toBe(true);
+    expect(
+      retry(0, new ApiError({ status: 500, code: 'INTERNAL_SERVER_ERROR', message: 'x' })),
+    ).toBe(true);
+    expect(retry(1, new ApiError({ status: 0, code: 'NETWORK_ERROR', message: 'x' }))).toBe(false);
+
+    expect(shouldRetryQuery(0, new Error('boom'))).toBe(true);
     expect(queryDefaults?.refetchOnWindowFocus).toBe(false);
     expect(mutationDefaults?.retry).toBe(false);
   });

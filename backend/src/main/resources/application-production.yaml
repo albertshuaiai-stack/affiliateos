@@ -27,9 +27,13 @@ spring:
     enabled: false
 
 affiliateos:
+  integration:
+    credentials-encryption:
+      key: ${AFFILIATEOS_INTEGRATION_CREDENTIALS_ENCRYPTION_KEY:}
+      key-version: ${AFFILIATEOS_INTEGRATION_CREDENTIALS_ENCRYPTION_KEY_VERSION:}
   schema-compatibility:
     minimum-version: "9"
-    maximum-version: "24"
+    maximum-version: "46"
   security:
     jwt:
       private-key-path: ${AFFILIATEOS_JWT_PRIVATE_KEY_PATH}

@@ -9,6 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -53,6 +54,25 @@ public interface WorkspaceAuthorizationRepository
     Optional<WorkspaceMembership> findMembershipWithRoles(
             @Param("workspaceId") UUID workspaceId,
             @Param("userId") UUID userId
+    );
+
+    @Query("""
+            SELECT DISTINCT u.id
+            FROM WorkspaceMembership m
+            JOIN m.workspace w
+            JOIN m.user u
+            JOIN m.roles r
+            JOIN r.permissions p
+            WHERE w.id = :workspaceId
+              AND w.status = com.affiliateos.backend.workspace.domain.WorkspaceStatus.ACTIVE
+              AND u.status = com.affiliateos.backend.identity.domain.UserStatus.ACTIVE
+              AND m.status = com.affiliateos.backend.membership.domain.MembershipStatus.ACTIVE
+              AND p.code = :permissionCode
+            ORDER BY u.id
+            """)
+    List<UUID> findActiveUserIdsWithPermission(
+            @Param("workspaceId") UUID workspaceId,
+            @Param("permissionCode") String permissionCode
     );
 
     /*

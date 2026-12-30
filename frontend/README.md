@@ -4,10 +4,10 @@ AffiliateOS 内部运营控制台（Web Console）前端。技术栈按 ADR-009�
 **React 19 + TypeScript + Vite SPA**，与后端同仓库、独立构建（`npm run build` → `dist/` 静态文件，
 由 Nginx 同源托管 + `/api` 反代），运行时不依赖 Node。
 
-> 当前状态：**F0 前端基础设施**（工程初始化 / API client 基础 / 路由骨架 / 测试基础 / Playwright 冒烟；
-> F0 验收：typecheck / lint / 33 条单测 / build / 3 条 E2E 冒烟均通过，见 README 末尾「F0 已落地」）。
-> 登录、会话状态机、权限门控与业务页面在 F1–F5 分阶段接入；设计见
-> `docs/design/2026-12-30_16_前端_WebConsole_设计_v1.md`（v1.1，文档在工作区 `docs/`，不在本仓库）。
+> 当前状态：**F4（4.6 Tracking：转化 / 归因 / 对账 / Webhook 令牌）进行中**；F1–F3 已合入 main（F3 = `816d0da`）；其后按 4.1/4.2 设置页与成员/邀请/审计 → F5（等 4.7/4.10）。
+> F2 范围：平台目录、平台账号与凭证、Programs、Offers、佣金规则（含 tiers 表单）；剩余占位模块（Tracking/Commission/Analytics）见 F4/F5。
+> P1 反馈组件与文案规范：见「P1 修复」段（语义色 token、统一 StatusBadge、EmptyState/Toast/ErrorState、内部语言清理）。
+> 设计见 `docs/design/2026-12-30_16_前端_WebConsole_设计_v1.md`（v1.1，文档在工作区 `docs/`，不在本仓库）。
 
 ## 环境要求
 
@@ -23,16 +23,16 @@ cp .env.example .env.local   # 可选：本地自定义（.env.local 不入库�
 npm run dev            # http://localhost:5173；/api 代理到 http://127.0.0.1:8080
 ```
 
-| 脚本                              | 说明                                                                  |
-| --------------------------------- | --------------------------------------------------------------------- |
-| `npm run dev`                     | Vite 开发服务器（`/api` 反代本机后端，不引入 CORS）                   |
-| `npm run build`                   | `tsc -b`（严格类型检查）+ `vite build` → `dist/`                      |
-| `npm run preview`                 | 预览构建产物（端口 4173）                                             |
-| `npm run test`                    | Vitest + Testing Library 单测（`src/**/*.test.{ts,tsx}`）             |
-| `npm run test:e2e`                | `npm run build` + Playwright 冒烟（`e2e/`，只验证静态产物，不连后端） |
-| `npm run lint`                    | ESLint 9 flat config（TS + react-hooks + react-refresh）              |
-| `npm run typecheck`               | 仅类型检查（`tsc -b`）                                                |
-| `npm run format` / `format:check` | Prettier                                                              |
+| 脚本                              | 说明                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------- |
+| `npm run dev`                     | Vite 开发服务器（`/api` 反代本机后端，不引入 CORS）                                   |
+| `npm run build`                   | `tsc -b`（严格类型检查）+ `vite build` → `dist/`                                      |
+| `npm run preview`                 | 预览构建产物（端口 4173）                                                             |
+| `npm run test`                    | Vitest + Testing Library + MSW 契约测试（`src/**/*.test.{ts,tsx}`）                   |
+| `npm run test:e2e`                | `npm run build` + Playwright E2E（`e2e/`：冒烟 + 认证流程；测试内 `page.route` mock） |
+| `npm run lint`                    | ESLint 9 flat config（TS + react-hooks + react-refresh）                              |
+| `npm run typecheck`               | 仅类型检查（`tsc -b`）                                                                |
+| `npm run format` / `format:check` | Prettier                                                                              |
 
 ### E2E 浏览器依赖
 
@@ -47,8 +47,11 @@ PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright npx playw
 ```
 
 2026-12-30 在 WSL（Ubuntu-24.04）已用镜像装好 Chromium Headless Shell 161.0.8219.4，未执行
-`install-deps`（现有系统库够用），`npm run test:e2e` **3 条冒烟全通过**。未装浏览器时
-`npm run test:e2e` 会报 `Executable doesn't exist`，按上面安装后即可运行。
+`install-deps`（现有系统库够用）。未装浏览器时 `npm run test:e2e` 会报 `Executable doesn't exist`，
+按上面安装后即可运行。
+
+E2E 的 API 模拟只用 **Playwright `page.route`（测试进程内）**，不进入产品代码、不含生产 mock/后门；
+`src/test/msw` 的 MSW 只在 Vitest 中由 `setup.ts` 启动（生产构建不打包）。
 
 ## 环境变量
 
@@ -65,49 +68,196 @@ PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright npx playw
 读取入口：`src/lib/env.ts`（`env`）；类型声明：`src/vite-env.d.ts`。
 本地开发代理目标在 `vite.config.ts`（`server.proxy['/api']` → `http://127.0.0.1:8080`）。
 
-## 目录结构
+## 目录结构（F1）
 
 ```
 frontend/
-├─ e2e/                     # Playwright E2E（F0 冒烟；mock 仅测试环境）
-├─ public/                  # 静态资源（favicon）
+├─ e2e/
+│  ├─ smoke.spec.ts          # 登录页 / 未登录跳转 / 403 / 404（不连后端）
+│  └─ auth.spec.ts           # 登录→选择工作区→外壳→退出登录；邮箱验证；注册（page.route mock）
+├─ public/                   # 静态资源（favicon）
 ├─ src/
 │  ├─ api/
-│  │  ├─ client.ts          # fetch 封装：base /api/v1、Bearer、ProblemDetail+code、401 单次 refresh+重放
-│  │  ├─ problem.ts         # ApiError / ProblemDetail 解析 / 错误文案映射入口
-│  │  ├─ session.ts         # 会话骨架：access 内存 + refresh localStorage 共享 + Web Locks + BroadcastChannel
-│  │  └─ adapters.ts        # 分页适配器（Page<T> 统一视图模型）
-│  ├─ app/                  # QueryClient 默认值 / Providers / 路由表（createBrowserRouter）
+│  │  ├─ client.ts           # fetch 封装：base /api/v1、Bearer、ProblemDetail+code、401 单次 refresh+重放
+│  │  ├─ session.ts          # 会话（§3.4 定稿）：access 内存 + refresh localStorage 共享 + Web Locks + BroadcastChannel + 租约锁降级
+│  │  ├─ auth.ts             # 4.1 认证接口（login/register/verify-email/resend/me）
+│  │  ├─ workspaces.ts       # GET/POST /workspaces、G1 GET /workspaces/{ws}/me
+│  │  ├─ url.ts              # 站内相对路径 → 同源 URL（拒绝绝对地址）
+│  │  ├─ problem.ts          # ApiError / ProblemDetail 解析 / 错误文案映射入口
+│  │  └─ adapters.ts         # 分页适配器（Page<T> 统一视图模型）
+│  ├─ app/
+│  │  ├─ RootLayout.tsx      # 启动 restoreSession + 会话结束全局处理（清缓存/跳登录/过期提示标记）
+│  │  ├─ guards.tsx          # RequireAuth / PublicOnly
+│  │  ├─ HomeRedirect.tsx    # / → 最近 ws / 唯一 ws / choose-workspace
+│  │  ├─ router.tsx          # 路由表（登录/注册/验证/选择 ws/工作区外壳/403/404）
+│  │  ├─ useSession.ts       # useSyncExternalStore 订阅会话快照
+│  │  ├─ query-client.ts     # 查询重试（仅网络/5xx）、写不重试、无自动轮询
+│  │  └─ providers.tsx
+│  ├─ features/
+│  │  ├─ auth/               # schemas（zod）、LogoutButton、ResendVerificationForm、useAuthMe、session-expired 标记
+│  │  └─ workspace/          # WorkspaceGate（G1）、workspace-context（useCan/usePermissions）、WorkspaceSwitcher、last-workspace
 │  ├─ components/
-│  │  ├─ ui/                # shadcn/ui 组件（button / card / input / label；源码在本仓库可改）
-│  │  └─ layout/AppShell.tsx# 顶栏 + 左侧导航 + 内容区骨架（F1 接入权限/切换器）
-│  ├─ pages/                # F0 占位页：Login / 403 / 404 / 工作区首页占位
-│  ├─ i18n/errorMessages.ts # 错误码 → 中文文案（集中维护；中文优先，预留 i18n 结构）
-│  ├─ lib/                  # env / queryKeys / cn 工具
-│  └─ test/setup.ts         # Vitest 环境（jest-dom + RTL cleanup）
-├─ components.json          # shadcn/ui 配置（新增组件用 `npx shadcn@latest add ...`）
-├─ vite.config.ts           # React + Tailwind v4 插件、@ 别名、dev 代理、Vitest 配置
-├─ playwright.config.ts     # E2E 配置（webServer = vite preview）
+│  │  ├─ ui/                 # shadcn/ui 组件（button / card / input / label；源码在本仓库可改）
+│  │  ├─ feedback/           # LoadingState / ErrorState
+│  │  ├─ RequirePermission.tsx
+│  │  └─ layout/AppShell.tsx # 顶栏（切换器/用户/退出）+ 按权限渲染的导航 + 内容区
+│  ├─ pages/                 # Login / Register / VerifyEmail / ChooseWorkspace / WorkspaceHome / Settings / 403 / 404 / 模块占位
+│  ├─ i18n/errorMessages.ts  # 错误码 → 中文文案（集中维护；中文优先，预留 i18n 结构）
+│  ├─ lib/                   # env / queryKeys / navigation（next 白名单）/ cn
+│  └─ test/                  # setup（MSW 生命周期）、msw handlers+server、renderApp、resetAuthState
+├─ components.json           # shadcn/ui 配置（新增组件用 `npx shadcn@latest add ...`）
+├─ vite.config.ts            # React + Tailwind v4 插件、@ 别名、dev 代理、Vitest 配置（jsdom url 固定）
+├─ playwright.config.ts      # E2E 配置（webServer = vite preview）
 └─ .env.example
 ```
 
-## F0 已落地 / 未落地
+## F1 已落地
 
-已落地：
+- **会话（设计 v1.1 §3.4 定稿）**：access 仅内存；refresh 存 `localStorage["ao.refresh"]`（同源共享；不可用时降级 sessionStorage）；
+  标签页内单飞 + 跨标签页 Web Locks（`ao-refresh-lock`，不支持时 localStorage 租约锁 `ao.refresh.lock`）+
+  BroadcastChannel（`ao-auth`：`auth:access` / `auth:logout` / `auth:who-has-token` / `auth:refresh-failed`）；
+  持锁后重读 refresh，已被其它标签页轮换时不再调用 `/auth/refresh`（等其广播 access）；
+  刷新失败 → 清 refresh/access + 写 `ao.session-end` 标记 + 广播 → 所有标签页回 `/login`（过期带 `next` + “会话已过期”提示）；
+  冷启动/新标签页 `restoreSession()`（先借 access，再进锁刷新）；40x/403 不刷新、5xx 不自动重试写请求。
+- **登录/注册/邮箱验证**：`POST /auth/login`（zod 校验 + `INVALID_CREDENTIALS` → “邮箱或密码错误” + `next` 白名单回跳）、
+  `POST /auth/register`（202 通用响应 → “查收验证邮件” + 重发）、`POST /auth/verify-email`（自动 POST 一次、清掉 URL token、失败给重发入口）、
+  `POST /auth/resend-verification`（202 / 429/503 文案）。
+- **退出登录**：`POST /auth/logout`（在刷新锁内取当前 refresh，只由触发标签页调用一次，失败也继续）→ 清 refresh/access → 广播 logout →
+  所有标签页回 `/login`；同时 `queryClient.clear()`（不跨用户残留）。
+- **路由守卫**：匿名访问受保护页面 → `/login?next=<站内相对路径>`（`next` 拒绝外部地址/`//`/反斜杠/控制字符/认证页回环）；
+  已登录访问 `/login`、`/register` → 回 `/`；`/` → 最近工作区（sessionStorage `ao.last-ws`）→ 唯一工作区自动进入 → `/choose-workspace`；
+  404 / 403 页面；`/forbidden` 直达。
+- **工作区**：`/choose-workspace`（列表 + 创建 `POST /workspaces` 201 → 进入新 ws）；AppShell 工作区切换器（保留当前模块路径、
+  `cancelQueries` + `removeQueries(['ws', prev])` 清旧 ws 缓存、新 ws 重新拉 G1）；`GET /workspaces` 缓存非 ws 作用域。
+- **G1 权限上下文（接口适配器）**：`WorkspaceGate` 调 `GET /api/v1/workspaces/{ws}/me` → `{workspaceId, membershipStatus, roleCodes[],
+permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[]`（**不做角色→权限映射**）；导航按权限码过滤；
+  无权限路由 → 403（`RequirePermission`）；403/404 → 403 页面；其它错误 → 错误态 + 重试；G1 加载中不渲染模块。
+  后端是否已提供该接口以实际为准（小合）；未就绪时工作区页会显示 403/错误态（**不提供生产 mock/降级映射**）。
+- **外壳/状态**：顶栏（工作区切换器、用户邮箱、退出登录）+ 左侧导航（首页 / Affiliate / Campaigns / Tracking / Commission / Analytics / 设置，
+  按权限渲染）+ 内容区；403/404/加载/错误态；sessionStorage 降级时显示“多标签页会话未启用”告警条；
+  个人资料只读 + 当前工作区权限码展示（设置页）。
+- **占位模块**：`/w/:ws/{campaigns,tracking,commission,analytics}` 为占位页（F3–F5 替换），分别按
+  `campaigns:read` / `tracking:read` / `commission:read` / `analytics:read` 门控。
+- **测试**：Vitest 13 files / 71 tests（含 MSW 契约测试：登录/注册/验证/重发/工作区/切换/过期/登出/权限 403）；
+  Playwright E2E **6 passed**（smoke 3 + auth 3，`page.route` 测试内 mock；2026-12-30 WSL 实测 3.1s）。
 
-- Vite + React 19 + TS 严格模式；React Router v7（library/data 模式）；TanStack Query v5；react-hook-form + zod；Tailwind CSS v4 + shadcn/ui 最少组件；Vitest + Testing Library；Playwright 配置 + 3 条冒烟；ESLint + Prettier。
-- API client 基础：同源 `/api/v1`、Bearer、ProblemDetail + `code` → `ApiError`（中文文案集中映射）、401 单次 refresh + 单次重放、403 不刷新、写请求不自动重试、网络错误归一。
-- 会话骨架（设计 v1.1 §3.4 的核心部分）：access 仅内存；refresh 写 `localStorage["ao.refresh"]`（不可用时降级 sessionStorage）；同标签页单飞；跨标签页 Web Locks（`ao-refresh-lock`，不支持时 localStorage 租约锁）+ BroadcastChannel（`ao-auth`，消息 `auth:access` / `auth:logout` / `auth:who-has-token` / `auth:refresh-failed`）；持锁后重读 refresh，已被其它标签页轮换时不重复调用 `/auth/refresh`；刷新失败清会话并广播。
-- Query 默认值：查询重试 1 次、窗口聚焦不自动刷新、写请求不自动重试（内存缓存，不持久化）。
-- 路由骨架：`/login`（占位）、`/forbidden`（403）、`*`（404）、`/w/:ws`（AppShell 占位）。
+## F2 已落地（4.3 Affiliate 主数据）
 
-留给 F1（等 G1 接口 + lead 指令）：
+- **路由**（全部 `RequirePermission(affiliate:read)` + `AffiliateLayout` 子导航）：
+  `/w/:ws/affiliate` → `networks`（平台目录）、`accounts`、`accounts/:accountId`、`programs`、`programs/:programId`、
+  `offers`、`offers/:offerId`（概览 Tab；`/commission-rules` 佣金规则 Tab）、`commission-rules/:ruleId`。
+- **平台目录**：只读表（code / name / websiteUrl / defaultCurrency / status；`GET /affiliate-networks?status=`，数组）；空态/错误态。
+- **平台账号**：分页（page/size 入 URL、20/50/100）+ 平台/状态筛选 + 清除筛选；列表列：名称、平台、外部账号 ID、状态、[凭证]、同步、更新时间、操作；
+  `affiliate:manage` 可「新建账号」（平台仅 ACTIVE、label≤120、externalAccountId≤255）→ 201 → 列表刷新。
+  详情：基本信息 + 编辑（label / externalAccountId / status ACTIVE⇄DISABLED）+ 凭证卡片（**仅 `affiliate:credentials_manage` / OWNER 可见/可写**）：
+  只显示「已配置/未配置」（绝不回显明文/密文）；写-only 表单为动态 key/value（value 为 password 输入、`autoComplete=off`，提交后立即清空）→
+  `PUT /network-accounts/{id}/credentials` → 版本/状态提示；删除需确认对话框 → `DELETE .../credentials`。
+- **Programs**：分页 + 平台账号/状态筛选 + 「包含已归档」（仅 manage；`includeArchived=true`，非 manage 后端 403 故不展示）；
+  新建（平台账号必须 ACTIVE；name≤200、externalProgramId≤255、advertiserName≤200、programUrl http(s)≤2048）；详情编辑 + 归档（确认对话框；状态机 ACTIVE→PAUSED/ENDED/ARCHIVED 等；ARCHIVED 终态）。
+- **Offers**：分页 + Program/状态筛选 + 包含已归档（manage）；列表列：名称、Program、外部 Offer ID、国家、币种、状态、更新时间；
+  新建（Program 非归档、name≤200、landingUrl/trackingUrl http(s)≤2048 且不得含 gclid/clickid，tracking 不得含 subid/sub2id；termsUrl 可选；
+  countries ISO-2 逗号分隔 ≤50 自动大写去重；currency ISO-4217）；详情概览 Tab 编辑 + 归档（确认；已归档不能用于新 Campaign）。
+- **佣金规则**：Offer Tab 下分页列表（类型/费率/币种/生效期/状态/版本/更新时间；含归档仅 manage）；新建/编辑共用 `RuleForm`：
+  PERCENTAGE 0<rate≤100、FIXED_AMOUNT 0<rate≤999.999999、TIERED_PERCENTAGE 不带 rate 且 1–20 档（连续不重叠、仅最后一档可空 toAmount、
+  档位费率 (0,100]、tierOrder 自动 0..n）；归档走 `POST /commission-rules/{id}/archive`（确认对话框；已归档 409 → 文案）；
+  `409 COMMISSION_RULE_OVERLAP` / `403` / `400` 显示 `code` 映射文案。规则详情页可编辑 + 归档。
+- **通用组件**：`Badge`/`StatusBadge`、`Table*`、`Select`、`Textarea`、`ConfirmDialog`（danger 确认/ESC/失败保留并显示错误）、`Pagination`、
+  `MissingResource`（403/404 统一卡片）、`CardGrid`；`useUrlQuery`/`readPageParams`（筛选/分页入 URL）；`formatDateTime`（本地时区，不做金额运算）。
+- **测试**：新增 F2 契约测试（MSW 内存 store，形状对齐后端 DTO；创建/编辑/归档/凭证写删可回读）：
+  平台目录筛选、账号列表/创建/只读/ADMIN 无凭证列、凭证写-only + 删除确认、Programs 列表/新建/校验/编辑/归档/只读、
+  Offers 列表/校验/创建/编辑/归档/只读、佣金规则列表/阶梯新建/校验/归档/详情编辑/只读、schema 与载荷单测。
+- **权限**：读 `affiliate:read`；写 `affiliate:manage`；凭证 `affiliate:credentials_manage`（仅 OWNER）——全部来自 G1 `permissions[]`
+  （`useCan`）；**不维护角色→权限映射**。非 manage 不渲染写按钮/表单并给出只读说明。
 
-- 登录/注册/邮箱验证/邀请接受/工作区选择；`POST /auth/logout` 与登出广播流程；会话恢复后的路由守卫与 `next` 回跳。
-- `initSessionSync()` 已接入 `main.tsx`；`restoreSession()` 尚未在启动时调用（F1）。
-- G1 `GET /api/v1/workspaces/{ws}/me` 权限上下文、`useCan`、按权限渲染导航；切 ws 时 `['ws', id]` 缓存隔离。
-- 降级到 sessionStorage 时的顶部告警条；Refresh 状态机的完整错误/重试路径与测试。
-- MSW 契约测试（F1 起按后端真实 JSON 样本做 fixture）。
+## P1 修复（T-2026-12-30-11：小舍走查 P1 三条）
+
+- **语义色 token（P1-1）**：`index.css` `@theme inline` 补 `--color-success/warning/info`（含 `-soft` / `-foreground`）与 `:root` 值；
+  全站 `bg-success/10`、`border-warning/40` 等 18 处 class 生效；`badge.tsx` 改用 token（无硬编码 hex）。
+- **内部语言清理（P1-2）**：界面不再出现规格编号（F1/G1/4.4/G10）、权限码、原始错误码、状态英文原值；
+  权限只读提示统一为「只读：你没有修改权限…」，错误码/技术字段只进 `title` / ErrorState 折叠「技术详情」；
+  **统一 `StatusBadge`**（`src/components/StatusBadge.tsx` + `src/lib/statusLabels.ts`）：徽标正文只显示中文（原值放 `title`），
+  F2/F3 复用同一实现（`features/*/StatusBadge.tsx` 改为 re-export）。角色名（OWNER 等）与业务字段名保留。
+- **共享反馈组件（P1-3）**：
+  - `components/feedback/EmptyState.tsx`：图标 + 一句话 + 主操作（CTA 由调用方按 `useCan` 传入，MEMBER 不渲染）；F2/F3 列表与映射/流量源空态已接入。
+  - `components/feedback/Toast.tsx`：`ToastProvider`（`AppProviders` 顶层）+ `useToast()`（success/error，6s 自动消失、相同消息去重）；
+    写操作成功/归档等反馈统一走 toast（F2 详情页/规则表单 + F3 各页；表单字段错误、对话框内错误仍内联）。
+  - `components/feedback/ErrorState.tsx`：新增 `code`（折叠到「技术详情」，主文案不暴露内部码）。
+- **E2E（affiliate 流程，P2-1）**：新增 `e2e/affiliate.spec.ts`（Playwright `page.route` mock；登录 → 平台目录 → 平台账号创建 →
+  详情写凭证（写-only：保存后清空、不回显、已配置）→ 刷新后仍已配置（refresh 恢复）→ 删除凭证确认 → 未配置）。E2E 共 7 条。
+- 说明：F2/F3 的 `FieldError` 尚未统一挂 `aria-describedby`、弹窗焦点陷阱与 SecretRevealDialog 基础组件为 F3 走查后续项（见下）。
+
+## F3 已落地（4.4 Campaign 页面 + 首跑清单）
+
+- **路由（设计 §4.2）**：`/w/:ws/campaigns`（列表）、`/w/:ws/campaigns/new`（独立新建页，需 `campaigns:manage`）、
+  `/w/:ws/campaigns/:id?tab=`（Tab 入 URL：`ad-groups` / `launch-tasks` / `tracking-links` / `placements` / `mappings`，无 tab = 概览）；
+  旧路径型 Tab（`/campaigns/:id/ad-groups` 等）仅作兼容重定向；`/w/:ws/dashboard` 与 `/w/:ws` 同页（首跑清单）。
+  设置：`/w/:ws/settings/integrations`（`#traffic-sources`、`#traffic-source-accounts`）；旧 `/settings/traffic-sources`、`/settings/traffic-source-accounts` 重定向到锚点。
+- **Campaign 列表**：分页/筛选（Offer/状态/Country/Tag/Google Ads Customer ID/包含已归档〔仅 manage〕）入 URL；筛选表单「应用筛选/清除筛选」；
+  行内 Offer 链接、预算/目标/标签展示；空态 CTA（仅 manage）。
+- **Campaign 新建独立页**：Offer（仅非归档，选中后展示并限制国家）、name/code/description/country/language/dailyBudget+budgetCurrency/
+  targetType+targetValue（NONE 时只读留空）/startDate/endDate/tags（≤20、小写去重）/adGroupName/trafficSourceCode；zod 镜像后端校验；
+  成功后进详情并提示「已自动关联 Offer、创建默认 Ad Group 与标签」。
+- **Campaign 详情**：头部（状态徽标中文、Offer 链接、流量源、国家、预算、目标、时间、标签）+ 状态动作（暂停/恢复/完成/归档；确认对话框；
+  无直接启用按钮；409 状态变更 → 刷新详情+提示；归档/完成说明「仅内部登记状态，不改 Google Ads 侧；归档保留历史归因」）。
+  - 概览：只读信息网格 + 编辑（PUT 部分更新；tags 整包替换；无变更禁用保存；COMPLETED/ARCHIVED 不可编辑并说明）。
+  - 广告组：列表/新建/行内改名与状态（ACTIVE↔PAUSED→ARCHIVED；草稿只能随 Launch 激活；重名提示；归档终态）。
+  - 投放任务（Launch Tasks）：列表（状态/动作/账号/attempt/lease/错误/时间；详情展开 payload/digest/审批未启用）+ 创建（仅草稿 Campaign + manage +
+    ACTIVE Google Ads 流量源账号；无账号引导 → 设置 › 集成与流量源；重复内容 409 → 提示已在执行/排队；不提供回调/回执模拟；手动刷新）。
+  - 追踪链接：列表（短码/短链路径/状态/目标地址/finalUrl/UTM）+ 创建（目标地址规则/UTM/版位/流量源；host 需属 Offer 的落地/追踪域名；
+    创建成功展示 shortPath + 短链 URL + finalUrl + 复制 + 打开短链）+ 行内编辑 + 禁用/启用/归档确认（仅启用中可跳转）。
+  - 版位（Placements）：列表/新建/行内编辑改名/外部ID/国家/状态/归档确认。
+  - 映射（Mappings）：只读（来自 Campaign 详情响应）；空态提示「投放任务成功后自动出现」。
+- **设置 › 集成与流量源**（`/settings/integrations`）：流量源目录只读（8 条 code 升序）+ 流量源账号（创建/轮换 token/吊销；token 仅创建/轮换时
+  一次性弹窗显示，不落存储；已吊销禁用轮换吊销；「广告推送开关」只读）；MEMBER 只见目录 + 「需管理权限」提示。
+- **首跑清单 5 步进度卡**（首页/Dashboard，小产 v0.3）：账号凭证 → Offer → Campaign → 流量源+投放任务 → 等回传/数据（未就绪显示「稍后开放」待定）；
+  只读现有接口判定（不新增 API/不写状态/不模拟回执）；过程进度条 + 当前步骤高亮 + 按钮按权限（MEMBER 只读「由管理员完成」）；
+  接口失败该步「暂时无法检查」+ 重试；显示数据截至时间；判定纯函数 `features/dashboard/firstRun.ts` 有单测。
+- **测试**：F3 新增 5 个测试文件（schemas/pages：列表+新建页、详情+广告组+映射+投放任务、追踪链接、版位、流量源账号/目录/设置入口）+ 首跑清单单测与页面测试；
+  MSW 内存 store（`test/msw/campaign-handlers.ts`，角色 fixture：ws-1=OWNER 可写、ws-2=MEMBER 只读；offer 复用 4.3 fixture）。
+  E2E：`e2e/affiliate.spec.ts`（P1 提交已加，7 条）；F3 未新增 E2E（首跑清单/投放任务 E2E 留待后续）。
+- **术语**：Tab 用中文（广告组 / 投放任务（Launch Tasks）/ 追踪链接 / 版位 / 映射）；字段名与部分说明保留英文业务名（见「未落地/后续」）。
+- **F3 走查 P1（commit `e415eb7`；小稽/小舍 4 项）**：Dialog 基础（`components/ui/dialog.tsx`：portal / 焦点陷阱 / 初始焦点 / 关闭恢复 / 滚动锁 / ESC+遮罩可配 / aria-modal+labelledby+describedby）；
+  ConfirmDialog 基于 Dialog 并分级（`acknowledge` 高影响勾选「我已了解后果」默认不勾、确认按钮禁用；低影响 pause/resume 传 false；AdGroup 归档改走确认框；TSA 轮换/吊销 danger+acknowledge）；
+  SecretRevealDialog（一次性 token 弹窗：仅「我已保存（关闭）」可关，ESC/遮罩不关闭；复制失败选中 + Ctrl+C 提示；不写存储/日志）；FieldError `id` + 输入 `aria-describedby`
+  （Campaign 新建/概览/投放任务/广告组/追踪链接/版位/流量源账号；新建页 language / budgetCurrency / adGroupName 三字段无 aria-invalid 暂未接 describedby）；文案清理（确认说明去状态箭头/内部表名、
+  选择占位、`已归档（不可恢复）`、`已吊销（不可再次操作）`、payload 包进「技术信息」折叠、设置/首页角色中文化、权限码列表移除、F2 残留英文状态机/OWNER 文案）。
+- **仍未覆盖（后续 commit）**：上述 3 字段 describedby；骨架屏；未保存变更提醒；Pagination 跳页；axe；部分字段名/术语仍英文。
+
+## F4 已落地（4.6 Tracking：转化 / 归因 / 对账 / Webhook 令牌）
+
+- **路由**：`/w/:ws/tracking` → 重定向 `conversions`；`/tracking/conversions`（转化列表，`tracking:read`）、`/tracking/conversions/:conversionId`（详情）、
+  `/tracking/reconciliation`（对账）、`/tracking/sync`（同步与数据质量：接口未提供，占位空态）；`/settings/webhook-tokens` → 重定向 `/settings/integrations#webhook-tokens`（`tracking:manage` 可见操作区）。
+- **转化列表**：筛选（归因日 from/to 默认最近 7 天、状态、匹配状态、Offer、Campaign、测试数据〔排除（默认）/仅测试/全部〕）入 URL + 应用/清除；
+  分页（后端 `page` 0 起，`size` 1–100）；列：归因日、转化时间、订单/转化 ID（+测试标记）、平台/账号、状态徽标、匹配/归因级别、Campaign/Offer 链接、佣金、金额、
+  归因版本、更新时间、查看详情；空态（有筛选 → 清除筛选；无数据 → 回传到来说明）；错误重试；刷新按钮。
+- **转化详情**：基本信息（含技术信息折叠：内部 ID/事件 ID/归因方式）、当前归因（版本/级别/状态/方式/窗口/模型/规则/匹配时间 + 技术信息折叠：归因记录 ID / 原始 subid / 外部标识；
+  UNMATCHED 显示「暂无归因记录」）、状态历史表；`重新归因`（`tracking:manage`；低影响确认 → POST rematch `{conversionIds:[id]}` → 结果 toast + 失效查询；失败保留对话框显示错误）。
+- **对账快照**：日期范围（必填，默认最近 7 天）+ Offer/Campaign/asOf 筛选入 URL；列：日期、账户/活动、Campaign/Offer 链接、花费、点击/展示、转化计数（批准/待处理/拒绝/冲正）、
+  佣金（已批准；title 含统一口径与汇率）、ROAS/EPC/CPA/转化率（直接展示接口值，不回算）、状态+数据状态+完整性、标记数量（title 列出 flags/qualityFlags）、截至时间；
+  空态/错误/刷新；只读。
+- **Webhook 令牌**（integrations `#webhook-tokens`）：选择平台账号（`GET /network-accounts`）→「创建 / 轮换令牌」（高影响确认 + 勾选 → POST，`SecretRevealDialog` 一次性显示
+  token + 回调地址 `origin + webhookPath`）→「吊销令牌」（确认 + 勾选 → DELETE 204）；**无查询当前令牌/状态的接口**，页面不展示当前令牌（提示丢失后请轮换）。
+- **API 对齐（4.6.4 as-built）**：`GET /conversions`（Spring Data 形状 → `Page<T>` 适配）、`GET /conversions/{id}`、`GET /conversions/{id}/status-history`、
+  `POST /conversions/rematch`、`GET /reconciliation`（dateFrom/dateTo 必填）、`POST/DELETE /network-accounts/{accountId}/webhook-token`。
+- **测试**：`features/tracking/options.ts`（标签/金额/日期辅助）；`test/msw/tracking-handlers.ts`（转化 5 条含测试/UNMATCHED、详情归因与历史、对账 3 条、令牌创建/轮换/吊销；
+  ws-1 OWNER 可读可写，ws-2 MEMBER 无 tracking:read → 403）；页面测试：`tracking/conversions.test.tsx`、`conversion-detail.test.tsx`、`reconciliation.test.tsx`、`settings/webhook-tokens.test.tsx`。
+- **未覆盖/待接口**：`/tracking/sync`（日完整性/新鲜度/质量事件无读接口，占位）；对账 runs 列表无接口（仅 records）；对账 groupBy 未做筛选（后端参数透传保留）；归因历史多版本展示仅当前（详情接口只给 currentAttribution）；
+  rematch「全部/按日期」入口未做（详情页单条）；首页首跑清单第 5 步数据接口仍 4.10 待接。
+  **Known limitation（小稽台账 M-22，不阻塞 Phase A）**：`/tracking/sync` 占位（4.6.4 as-built 无 sync/质量事件读接口；reconciliation 仅 records 无 runs）；后续接口就绪后按本页结构接入。
+- **负载下测试稳定性**：`test/setup.ts` `asyncUtilTimeout` 3s→5s、`vite.config.ts` `testTimeout` 15s（主队列重负载下长链路用例首屏/多查询偶发超时；小稽已认可）。
+
+## 未落地（F2 之后 / 待接口）
+
+- 邀请接受（`/invite/:token`）、成员/邀请/角色管理页（4.1/4.2 已落 API；随 F1 后续或下一批）；
+- **G1 真实后端联调**：`GET /workspaces/{ws}/me` 已合入 main（`eedc54e` / `9df388b`）；真实后端 4.3 契约冒烟见 `dev-fe/logs`（主队列脚本）；
+  角色/成员变更后 G1 失效重取（收到 403 时已可手动重试；自动失效重取待成员页）；
+- 改密/改资料/忘记密码 API 缺（G8）→ 页面只读 + “暂未开放”；
+- Refresh 状态机的多标签/复制标签真实浏览器并发 E2E（F6）；目前单测覆盖单飞/轮换/失败/登出/跨标签 storage 事件；
+- 业务模块（F3–F5：Campaigns/Tracking/Commission/Analytics）；MSW 仅测试环境，生产构建不含 msw。
+- 4.3 细化项（F2 骨架之外）：凭证表单未按 network 的 adapter schema 区分字段（当前为通用 key/value，值按字符串提交；后端允许 string/number/boolean）；
+  列表排序仅默认（createdAt desc）；无「凭证最近更新时间」单独展示（仅接口返回的 credentialStatus）；审计反馈仅 toast/成功态（无审计列表 API）。
+  4.3 的 Offer/Program 更新为“可空字段部分更新”（空串提交后由后端归一为 null），不支持清空 externalProgramId（后端 UpdateProgramRequest 无该字段）。
+  E2E 已补 1 条 4.3 流程（`e2e/affiliate.spec.ts`，page.route mock；E2E 共 7 条）；G1 真实联调与 F3 后续见日志。
 
 ## 安全约定（必须遵守）
 
@@ -116,7 +266,7 @@ frontend/
   不进入任何日志、错误消息、URL；广播只走同源 BroadcastChannel；
 - `VITE_*` 只放公开配置；任何密钥 / token / 私钥一律不得进入前端代码或构建产物；
 - 401 → 最多一次 refresh + 一次重放；403 不触发 refresh；refresh 请求自身不重试；
-- 测试 mock / 测试后门**仅测试环境**（F1 起）；生产构建不包含任何 mock 或回执模拟；
+- 测试 mock 仅测试环境（Vitest 的 MSW、Playwright 的 `page.route`）；生产构建不包含任何 mock 或回执模拟；
 - 不引入第三方 CDN、外部字体、统计脚本（CSP：`default-src 'self'`，由 Nginx 下发）。
 
 ## 约定
@@ -125,3 +275,5 @@ frontend/
 - 所有 workspace 作用域 query key 必须以 `['ws', workspaceId, ...]` 开头（`src/lib/queryKeys.ts`）。
 - 新增 shadcn/ui 组件用 CLI 或按源码提交到 `src/components/ui/`（不要引远程 CDN）。
 - 提交：conventional commit；只提交 `frontend/` 内文件；`package-lock.json` 必须入库。
+- 测试渲染完整应用用 `src/test/render-app.tsx`（`createMemoryRouter(appRoutes)` + `RouterProvider` 从 `react-router` 导入——
+  与组件同一模块实例；`main.tsx` 的浏览器入口用 `react-router/dom` 的 `RouterProvider`）。

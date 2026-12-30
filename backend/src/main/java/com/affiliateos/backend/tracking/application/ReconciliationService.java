@@ -1,6 +1,8 @@
 package com.affiliateos.backend.tracking.application;
 
 import com.affiliateos.backend.authorization.application.WorkspaceAuthorizationService;
+import com.affiliateos.backend.automation.api.OutboxEvent;
+import com.affiliateos.backend.automation.api.OutboxEventService;
 import com.affiliateos.backend.campaign.api.CampaignMappingLookup;
 import com.affiliateos.backend.campaign.api.CampaignMappingLookup.MappingSnapshot;
 import com.affiliateos.backend.campaign.api.TrafficSourceAccountLookup;
@@ -26,6 +28,8 @@ import com.affiliateos.backend.tracking.infrastructure.GoogleAdsDailyMetricRepos
 import com.affiliateos.backend.tracking.infrastructure.MetricDayStateRepository;
 import com.affiliateos.backend.tracking.infrastructure.ReconciliationRecordRepository;
 import com.affiliateos.backend.tracking.infrastructure.ReconciliationRunRepository;
+
+import tools.jackson.databind.json.JsonMapper;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -75,6 +79,8 @@ public class ReconciliationService {
     private final MetricDayStateRepository dayStateRepository;
     private final DataSyncStateRepository syncStateRepository;
     private final FxRateRepository fxRateRepository;
+    private final OutboxEventService outboxEventService;
+    private final JsonMapper jsonMapper;
     private final Clock clock;
     private final int finalizationDays;
 
@@ -89,6 +95,8 @@ public class ReconciliationService {
             MetricDayStateRepository dayStateRepository,
             DataSyncStateRepository syncStateRepository,
             FxRateRepository fxRateRepository,
+            OutboxEventService outboxEventService,
+            JsonMapper jsonMapper,
             Clock clock,
             @Value("${affiliateos.tracking.reconciliation.finalization-days:92}") int finalizationDays
     ) {
@@ -102,6 +110,8 @@ public class ReconciliationService {
         this.dayStateRepository = dayStateRepository;
         this.syncStateRepository = syncStateRepository;
         this.fxRateRepository = fxRateRepository;
+        this.outboxEventService = outboxEventService;
+        this.jsonMapper = jsonMapper;
         this.clock = clock;
         this.finalizationDays = finalizationDays;
     }
@@ -169,7 +179,23 @@ public class ReconciliationService {
             }
         }
         run.complete(cells.size(), flagged, clock.instant());
-        return ReconciliationRunView.from(runRepository.saveAndFlush(run));
+        ReconciliationRun savedRun = runRepository.saveAndFlush(run);
+        // X-01: reconciliation.completed is published in the same transaction (4.7/4.9/4.10 consume it).
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("runId", savedRun.getId().toString());
+        payload.put("workspaceId", workspaceId.toString());
+        payload.put("windowFrom", from.toString());
+        payload.put("windowTo", to.toString());
+        payload.put("asOf", snapshotAsOf.toString());
+        payload.put("cells", cells.size());
+        payload.put("flagged", flagged);
+        payload.put("status", savedRun.getStatus().name());
+        payload.put("trigger", savedRun.getTrigger().name());
+        outboxEventService.append(new OutboxEvent(
+                "tracking.reconciliation.completed", workspaceId, "RECONCILIATION_RUN",
+                savedRun.getId().toString(), jsonMapper.valueToTree(payload),
+                "reconciliation.completed:" + savedRun.getId()));
+        return ReconciliationRunView.from(savedRun);
     }
 
     private ReconciliationRecord buildRecord(UUID workspaceId, UUID runId, CellKey key, CellAggregate aggregate,
@@ -403,6 +429,10 @@ public class ReconciliationService {
                         ? "c:" + row.getCampaignId()
                         : "ec:" + row.getGoogleAdsCustomerId() + "|" + row.getGoogleAdsCampaignId();
                 case "offer" -> row.getOfferId() != null ? "o:" + row.getOfferId() : "none";
+                case "adgroup" -> row.getAdgroupId() != null
+                        ? "a:" + row.getAdgroupId()
+                        : "cell:" + row.getGoogleAdsCustomerId() + "|" + row.getGoogleAdsCampaignId() + "|"
+                                + row.getGoogleAdsAdgroupId();
                 default -> "cell:" + row.getGoogleAdsCustomerId() + "|" + row.getGoogleAdsCampaignId() + "|"
                         + row.getGoogleAdsAdgroupId();
             };
@@ -435,6 +465,7 @@ public class ReconciliationService {
         BigDecimal cRejected = BigDecimal.ZERO;
         BigDecimal cReversed = BigDecimal.ZERO;
         Set<String> currencies = new LinkedHashSet<>();
+        Set<String> costCurrencies = new LinkedHashSet<>();
         BigDecimal normalized = BigDecimal.ZERO;
         boolean normalizedComplete = true;
         boolean anyNormalized = false;
@@ -450,6 +481,9 @@ public class ReconciliationService {
                 clicks = (clicks == null ? 0L : clicks) + row.getClicks();
                 impressions = (impressions == null ? 0L : impressions) + row.getImpressions();
                 cost = cost.add(row.getCostAmount());
+                if (row.getCostCurrency() != null) {
+                    costCurrencies.add(row.getCostCurrency());
+                }
             }
             pending += row.getConversionsPending();
             approved += row.getConversionsApproved();
@@ -479,9 +513,15 @@ public class ReconciliationService {
             }
         }
         boolean metricComplete = hasMetric && !anyNullMetric;
+        boolean costMultiCurrency = costCurrencies.size() > 1;
+        if (costMultiCurrency) {
+            // cost facts are never summed across currencies: drop cost and the cost-based ratios.
+            flags.add("MULTI_CURRENCY");
+        }
         Long clicksOut = metricComplete ? clicks : null;
         Long impressionsOut = metricComplete ? impressions : null;
-        BigDecimal costOut = metricComplete ? cost : null;
+        BigDecimal costOut = (metricComplete && !costMultiCurrency) ? cost : null;
+        String costCurrencyOut = (metricComplete && !costMultiCurrency) ? first.getCostCurrency() : null;
         String commissionCurrency = currencies.size() == 1 ? currencies.iterator().next() : null;
         if (currencies.size() > 1) {
             flags.add("MULTI_CURRENCY");
@@ -506,7 +546,7 @@ public class ReconciliationService {
                 "campaign".equals(groupBy) || "offer".equals(groupBy) ? first.getCampaignId() : null,
                 "adgroup".equals(groupBy) ? first.getAdgroupId() : null,
                 "offer".equals(groupBy) ? first.getOfferId() : null,
-                metricComplete ? first.getCostCurrency() : null,
+                costCurrencyOut,
                 clicksOut, impressionsOut, costOut,
                 pending, approved, rejected, reversed,
                 cPending, cApproved, cRejected, cReversed, commissionCurrency, normalizedOut,

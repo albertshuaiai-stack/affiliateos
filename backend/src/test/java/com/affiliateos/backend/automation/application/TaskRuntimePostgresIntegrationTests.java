@@ -448,8 +448,12 @@ class TaskRuntimePostgresIntegrationTests {
         assertTrue(materializer.materializeOnce().runsCreated() >= 1);
         WorkerRuntime.TickResult metricTick = runtime.tick();
         // the catalog now also contains the 4.6 tracking reconciliation job, so an extra due run may
-        // be processed in the same tick; the metric job itself must succeed.
+        // be processed in the same tick; the metric job itself must still succeed and nothing may fail.
+        assertEquals(0, metricTick.retried());
+        assertEquals(0, metricTick.dead());
         assertTrue(metricTick.succeeded() >= 1);
+        metricJob = scheduledJobRepository.findById(metricJob.getId()).orElseThrow();
+        assertEquals("SUCCEEDED", metricJob.getLastStatus());
     }
 
     @Test

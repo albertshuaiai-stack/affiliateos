@@ -40,11 +40,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class ModuleBoundaryArchitectureTests {
 
     private static final String ROOT = "com.affiliateos.backend.";
-    private static final Set<String> NEW_MODULES = Set.of("affiliate", "automation", "campaign", "tracking");
+    private static final Set<String> NEW_MODULES = Set.of("affiliate", "automation", "campaign", "tracking", "ai");
     private static final Set<String> KNOWN_MODULES = Set.of(
             "platform", "identity", "workspace", "membership", "authorization", "audit",
             "affiliate", "automation", "campaign", "content", "tracking", "commission",
-            "analytics", "integration", "ai", "notification", "billing");
+            "analytics", "integration", "ai", "notification", "billing", "usage");
     private static final String[] EXTERNAL = {
             "java..", "javax..", "jakarta..", "org.springframework..", "org.hibernate..",
             "tools.jackson..", "com.fasterxml.jackson..", "org.slf4j..", "org.flywaydb.."
@@ -117,6 +117,10 @@ class ModuleBoundaryArchitectureTests {
                 "authorization.application.", "identity.application.", "identity.web.",
                 "membership.application.", "membership.web."));
         expected.put("platform.security.JwtKeyConfiguration", Set.of("identity.application."));
+        expected.put("integration.application.IntegrationOutboxPublisher", Set.of("automation.api."));
+        expected.put("integration.application.IntegrationSyncRequestedSubscriber", Set.of("automation.api."));
+        expected.put("notification.application.NotificationRecipientDirectory", Set.of("identity.domain.", "identity.infrastructure."));
+        expected.put("usage.application.UsageQuotaAlertService", Set.of("notification.application.", "notification.domain."));
         assertEquals(expected, allowlist());
     }
 
@@ -197,6 +201,18 @@ class ModuleBoundaryArchitectureTests {
                     "com.affiliateos.backend.affiliate.api..",
                     "com.affiliateos.backend.campaign.api..",
                     "com.affiliateos.backend.automation.api.."
+            }));
+
+    // R1e: ai only depends on external libraries, itself and the shared kernel (4.8).
+    @ArchTest
+    static final ArchRule r1AiOnlyDependsOnAllowedPackages = classes()
+            .that().resideInAPackage("..ai..")
+            .should().onlyDependOnClassesThat().resideInAnyPackage(concat(EXTERNAL, new String[]{
+                    "com.affiliateos.backend.ai..",
+                    "com.affiliateos.backend.platform..",
+                    "com.affiliateos.backend.workspace.api..",
+                    "com.affiliateos.backend.authorization.application..",
+                    "com.affiliateos.backend.audit.application.."
             }));
 
     // R2: direction matrix for new modules.

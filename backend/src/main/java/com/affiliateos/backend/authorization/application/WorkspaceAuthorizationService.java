@@ -148,6 +148,24 @@ public class WorkspaceAuthorizationService {
         }
     }
 
+    /*
+     * 4.12 usage quota alerts: ACTIVE users of a workspace that currently hold
+     * the given permission (e.g. usage:read -> OWNER/ADMIN). Read-only.
+     */
+    @Transactional(readOnly = true)
+    public List<UUID> findActiveUserIdsWithPermission(
+            UUID workspaceId,
+            String permissionCode
+    ) {
+        if (workspaceId == null || permissionCode == null || permissionCode.isBlank()) {
+            return List.of();
+        }
+        return authorizationRepository.findActiveUserIdsWithPermission(
+                workspaceId,
+                permissionCode
+        );
+    }
+
     private boolean hasPermission(
             WorkspaceMembership membership,
             String permissionCode
