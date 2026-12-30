@@ -41,9 +41,9 @@ describe('路由守卫与会话', () => {
     expect(screen.getByRole('link', { name: 'Affiliate' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Tracking' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '首页' })).toBeInTheDocument();
-    // fixture 的 OWNER 权限码里没有 commission:read / analytics:read（4.7/4.10 尚未种子）
+    // fixture 的 OWNER 权限码含 analytics:read（4.10 实页接入后已补）；commission:read 仍未种子（4.7 待接入）
+    expect(screen.getByRole('link', { name: 'Analytics' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Commission' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Analytics' })).toBeNull();
   });
 
   it('MEMBER 无 tracking:read：导航不显示 Tracking，直接访问 → 403 页面', async () => {
