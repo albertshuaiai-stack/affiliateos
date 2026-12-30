@@ -16,3 +16,5 @@ authorization.application.WorkspaceAuthorizationService -> identity.domain., mem
 authorization.infrastructure.WorkspaceAuthorizationRepository -> membership.domain.
 platform.exception.ApiExceptionHandler -> authorization.application., identity.application., identity.web., membership.application., membership.web.
 platform.security.JwtKeyConfiguration -> identity.application.
+integration.application.IntegrationOutboxPublisher -> automation.api.
+integration.application.IntegrationSyncRequestedSubscriber -> automation.api.

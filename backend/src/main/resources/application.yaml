@@ -1,4 +1,8 @@
 affiliateos:
+  integration:
+    credentials-encryption:
+      key: ${AFFILIATEOS_INTEGRATION_CREDENTIALS_ENCRYPTION_KEY:}
+      key-version: ${AFFILIATEOS_INTEGRATION_CREDENTIALS_ENCRYPTION_KEY_VERSION:}
   automation:
     worker:
       enabled: ${AFFILIATEOS_AUTOMATION_WORKER_ENABLED:true}
@@ -10,7 +14,7 @@ affiliateos:
       rate-limit-per-minute: ${AFFILIATEOS_POSTBACK_RATE_LIMIT_PER_MINUTE:120}
   schema-compatibility:
     minimum-version: "9"
-    maximum-version: "21"
+    maximum-version: "31"
   security:
     jwt:
       private-key-path: ${AFFILIATEOS_JWT_PRIVATE_KEY_PATH:.secrets/jwt-private.pem}
