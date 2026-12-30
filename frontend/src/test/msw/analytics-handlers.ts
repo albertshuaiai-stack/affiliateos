@@ -1,4 +1,5 @@
 import { http, HttpResponse } from 'msw';
+import type { AnalyticsKpis, AnalyticsTotals } from '@/api/analytics';
 import { API_BASE } from './base';
 
 /**
@@ -136,6 +137,225 @@ export function resetAnalyticsStore(): void {
   store = initialStore();
 }
 
+// ===== 4.10.4 报表夹具（形状对齐 AnalyticsReportViews；金额/比率为字符串或 null） =====
+const DISCLOSURE =
+  '本报表为可归因贡献毛利（估算）/贡献利润，不是净利润；未含其他成本（内容、工具/软件、人工、退款/税、其他渠道投放等）。';
+
+const USD_TOTALS: AnalyticsTotals = {
+  impressions: 120000,
+  clicks: 2400,
+  cost: '160.000000',
+  conversions: { approved: 9, pending: 2, rejected: 1, reversed: 0 },
+  commission: {
+    approved: '335.840000',
+    pending: '19.200000',
+    rejected: '4.800000',
+    reversed: '0.000000',
+  },
+  unmatched: { conversions: 2, commission: '6.000000' },
+};
+/** FX_MISSING（汇率缺失）→ normalized 缺失 → EPC/ROAS/ROI/贡献毛利为 null（不显示 0 充数）。 */
+const USD_KPIS: AnalyticsKpis = {
+  ctr: '0.020000',
+  cvr: '0.003750',
+  cpa: '17.777778',
+  epc: null,
+  roas: null,
+  roi: null,
+  contributionMargin: null,
+};
+
+const CNY_TOTALS: AnalyticsTotals = {
+  impressions: 50000,
+  clicks: 800,
+  cost: '1000.000000',
+  conversions: { approved: 3, pending: 0, rejected: 0, reversed: 0 },
+  commission: {
+    approved: '720.000000',
+    pending: '0.000000',
+    rejected: '0.000000',
+    reversed: '0.000000',
+  },
+  unmatched: { conversions: 1, commission: '0.000000' },
+};
+const CNY_KPIS: AnalyticsKpis = {
+  ctr: '0.016000',
+  cvr: '0.003750',
+  cpa: '333.333333',
+  epc: '0.900000',
+  roas: '0.720000',
+  roi: '-0.280000',
+  contributionMargin: '-280.000000',
+};
+
+const BUCKETS = [
+  { currency: 'USD', totals: USD_TOTALS, kpis: USD_KPIS },
+  { currency: 'CNY', totals: CNY_TOTALS, kpis: CNY_KPIS },
+];
+
+const EMPTY_TOTALS: AnalyticsTotals = {
+  impressions: 0,
+  clicks: 0,
+  cost: '0.000000',
+  conversions: { approved: 0, pending: 0, rejected: 0, reversed: 0 },
+  commission: {
+    approved: '0.000000',
+    pending: '0.000000',
+    rejected: '0.000000',
+    reversed: '0.000000',
+  },
+  unmatched: { conversions: 0, commission: '0.000000' },
+};
+const EMPTY_KPIS: AnalyticsKpis = {
+  ctr: null,
+  cvr: null,
+  cpa: null,
+  epc: null,
+  roas: null,
+  roi: null,
+  contributionMargin: null,
+};
+
+interface PerformanceRowFixture {
+  key: { id: string | null; label: string | null; type: string | null };
+  currency: string;
+  measures: AnalyticsTotals;
+  kpis: AnalyticsKpis;
+}
+
+const PERFORMANCE_ROWS: Record<string, PerformanceRowFixture[]> = {
+  campaign: [
+    {
+      key: { id: 'camp-1', label: 'US Cashback DRAFT', type: 'campaign' },
+      currency: 'USD',
+      measures: USD_TOTALS,
+      kpis: USD_KPIS,
+    },
+    {
+      key: { id: 'camp-2', label: 'UK Offer', type: 'campaign' },
+      currency: 'CNY',
+      measures: CNY_TOTALS,
+      kpis: CNY_KPIS,
+    },
+  ],
+  offer: [
+    {
+      key: { id: 'offer-1', label: 'US Cashback', type: 'offer' },
+      currency: 'USD',
+      measures: USD_TOTALS,
+      kpis: USD_KPIS,
+    },
+  ],
+  channel: [
+    {
+      key: { id: 'GOOGLE_ADS', label: 'Google Ads', type: 'channel' },
+      currency: 'USD',
+      measures: USD_TOTALS,
+      kpis: USD_KPIS,
+    },
+  ],
+  content: [
+    {
+      key: { id: null, label: '（未关联内容）', type: 'content' },
+      currency: 'USD',
+      measures: USD_TOTALS,
+      kpis: USD_KPIS,
+    },
+  ],
+};
+
+/** 后端 sortBy 白名单（与 AnalyticsReportService.SORT_FIELDS 一致；默认 cost；NULL 排最后）。 */
+const SORT_KEYS = [
+  'cost',
+  'clicks',
+  'impressions',
+  'conversions_approved',
+  'conversions_pending',
+  'commission_approved',
+  'commission_pending',
+  'roas',
+  'epc',
+  'cpa',
+  'cvr',
+  'ctr',
+  'contributionMargin',
+];
+
+function perfSortValue(row: PerformanceRowFixture, sortBy: string): number | null {
+  const measures = row.measures;
+  const kpis = row.kpis;
+  const num = (value: string | null): number | null =>
+    value === null || value === '' ? null : Number(value);
+  switch (sortBy) {
+    case 'cost':
+      return num(measures.cost);
+    case 'clicks':
+      return measures.clicks;
+    case 'impressions':
+      return measures.impressions;
+    case 'conversions_approved':
+      return measures.conversions.approved;
+    case 'conversions_pending':
+      return measures.conversions.pending;
+    case 'commission_approved':
+      return num(measures.commission.approved);
+    case 'commission_pending':
+      return num(measures.commission.pending);
+    case 'roas':
+      return num(kpis.roas);
+    case 'epc':
+      return num(kpis.epc);
+    case 'cpa':
+      return num(kpis.cpa);
+    case 'cvr':
+      return num(kpis.cvr);
+    case 'ctr':
+      return num(kpis.ctr);
+    default:
+      return num(kpis.contributionMargin);
+  }
+}
+
+function sortRows(
+  rows: PerformanceRowFixture[],
+  sortBy: string,
+  desc: boolean,
+): PerformanceRowFixture[] {
+  return [...rows].sort((left, right) => {
+    const a = perfSortValue(left, sortBy);
+    const b = perfSortValue(right, sortBy);
+    if (a === null && b === null) return 0;
+    if (a === null) return 1; // NULL 排最后（后端 compareNullable）
+    if (b === null) return -1;
+    return desc ? b - a : a - b;
+  });
+}
+
+function reportMeta(
+  currency: string | null,
+  dateFrom: string,
+  dateTo: string,
+  flags: string[],
+  dataState: string,
+) {
+  return {
+    dateFrom,
+    dateTo,
+    currency,
+    generatedAt: NOW,
+    freshness: {
+      lastRefreshRunId: 'run-2',
+      lastSuccessAt: '2026-12-30T09:00:00Z',
+      maxMetricDate: '2026-12-29',
+    },
+    formulaVersion: 'v2',
+    timezoneNote: '指标日按账户时区；数据状态按 UTC 与最近 92 天判定',
+    dataState,
+    flags,
+    disclosure: DISCLOSURE,
+  };
+}
+
 const VALID_TIMEZONE = /^[A-Za-z_]+(?:\/[A-Za-z0-9_+-]+)*$/;
 
 export const analyticsHandlers = [
@@ -237,5 +457,96 @@ export const analyticsHandlers = [
       updatedAt: NOW,
     };
     return HttpResponse.json(store.settings);
+  }),
+
+  // ===== 4.10.4 查询层：overview / performance =====
+  http.get(`${API_BASE}/workspaces/:ws/analytics/overview`, ({ request }) => {
+    const url = new URL(request.url);
+    const dateFrom = url.searchParams.get('dateFrom');
+    const dateTo = url.searchParams.get('dateTo');
+    const currency = url.searchParams.get('currency');
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      return HttpResponse.json(
+        { status: 400, title: 'Bad Request', code: 'INVALID_ANALYTICS_REQUEST' },
+        { status: 400 },
+      );
+    }
+    const emptyRange = Boolean(dateFrom && dateFrom < '2026-01-01');
+    const meta = reportMeta(
+      currency,
+      dateFrom ?? '2026-12-01',
+      dateTo ?? '2026-12-30',
+      emptyRange ? [] : ['FX_MISSING'],
+      emptyRange ? 'UNKNOWN' : 'PROVISIONAL',
+    );
+    if (emptyRange) {
+      return HttpResponse.json({
+        meta,
+        totals: currency ? EMPTY_TOTALS : null,
+        kpis: currency ? EMPTY_KPIS : null,
+        byCurrency: [],
+      });
+    }
+    if (currency) {
+      const matched = BUCKETS.find((bucket) => bucket.currency === currency);
+      return HttpResponse.json({
+        meta,
+        totals: matched ? matched.totals : EMPTY_TOTALS,
+        kpis: matched ? matched.kpis : EMPTY_KPIS,
+        byCurrency: matched ? [matched] : [],
+      });
+    }
+    return HttpResponse.json({ meta, totals: null, kpis: null, byCurrency: BUCKETS });
+  }),
+
+  http.get(`${API_BASE}/workspaces/:ws/analytics/performance`, ({ request }) => {
+    const url = new URL(request.url);
+    const groupBy = url.searchParams.get('groupBy') ?? '';
+    const dateFrom = url.searchParams.get('dateFrom');
+    const dateTo = url.searchParams.get('dateTo');
+    const currency = url.searchParams.get('currency');
+    const page = Math.max(0, Number(url.searchParams.get('page') ?? '0'));
+    const size = Math.max(1, Number(url.searchParams.get('size') ?? '20'));
+    const rawSortBy = url.searchParams.get('sortBy');
+    const sortBy = rawSortBy && rawSortBy.trim() !== '' ? rawSortBy.trim() : 'cost';
+    const desc = (url.searchParams.get('desc') ?? 'true') !== 'false';
+    if (!SORT_KEYS.includes(sortBy)) {
+      return HttpResponse.json(
+        { status: 400, title: 'Bad Request', code: 'INVALID_ANALYTICS_REQUEST' },
+        { status: 400 },
+      );
+    }
+    if (!['campaign', 'offer', 'channel', 'content'].includes(groupBy)) {
+      return HttpResponse.json(
+        { status: 400, title: 'Bad Request', code: 'INVALID_ANALYTICS_REQUEST' },
+        { status: 400 },
+      );
+    }
+    if (dateFrom && dateTo && dateFrom > dateTo) {
+      return HttpResponse.json(
+        { status: 400, title: 'Bad Request', code: 'INVALID_ANALYTICS_REQUEST' },
+        { status: 400 },
+      );
+    }
+    const emptyRange = Boolean(dateFrom && dateFrom < '2026-01-01');
+    const allRows = emptyRange ? [] : (PERFORMANCE_ROWS[groupBy] ?? []);
+    const filtered = currency ? allRows.filter((row) => row.currency === currency) : allRows;
+    const sorted = sortRows(filtered, sortBy, desc);
+    const content = sorted.slice(page * size, page * size + size);
+    const meta = reportMeta(
+      currency,
+      dateFrom ?? '2026-12-01',
+      dateTo ?? '2026-12-30',
+      sorted.length > 0 ? ['FX_MISSING'] : [],
+      sorted.length > 0 ? 'PROVISIONAL' : 'UNKNOWN',
+    );
+    return HttpResponse.json({
+      meta,
+      rows: content,
+      page,
+      size,
+      totalElements: sorted.length,
+      totalPages: Math.ceil(sorted.length / size),
+    });
   }),
 ];

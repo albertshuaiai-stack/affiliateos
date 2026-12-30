@@ -293,7 +293,7 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
 - 首跑清单 E2E 另含 **MEMBER 只读**用例（Beta 工作区：3/5 已完成、无按钮/链接、「由管理员完成」、「稍后开放」）→ E2E 共 10 条。
 - F5 规划：`dev-fe/logs/2026-12-31_F5规划_小前.md`（4.7/4.10 页面/权限/预期 API/门禁 R3-02·R3-05/待确认清单；含 4.10 refresh Phase A 同步 200 契约预告）；门禁未关前不做利润披露/as-of 页面。
 
-## F5：Commission 只读占位（4.7 待接口）+ Analytics 数据概览 v1（4.10.1/4.10.2 实际 API）；as-of / 收入仍门禁禁用态
+## F5：Commission 只读占位（4.7 待接口）+ Analytics 概览/指标卡/表现页（4.10.1/4.10.2/4.10.4 实际 API）；as-of / 收入仍门禁禁用态
 
 - **路由骨架**（设计 §4.2 L189-190；`RequirePermission`：`commission:read` / `analytics:read`，OWNER/ADMIN；MEMBER/无权限 → 403）：
   - `/w/:ws/commission` → `/commission/transactions`；子导航：分录 / 事实 / 结算单（含 `settlements/:settlementId` 占位）/ 调整 / 截至报表 / 对账（**全部占位，4.7 接口未落**）；
@@ -304,11 +304,14 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
   - 手动刷新：`POST /workspaces/{ws}/analytics/refresh`（**Phase A 同步返回 200**，响应 `{refreshRunId,status}`；不自动轮询）→ 窗口开始/结束（可选，留空服务端默认）；409 `ANALYTICS_REFRESH_IN_PROGRESS` → 「已有刷新正在执行，请稍后再试。」；400 → 窗口参数无效提示；成功后失效新鲜度 + 刷新记录并 toast；**仅 `analytics:manage` 显示按钮**（只读提示「手动刷新需要管理权限」）；
   - 刷新记录：`GET /refresh-runs`（Spring 分页，`Pagination`）；时间/触发/状态（SUCCEEDED 成功、PARTIAL 部分、FAILED 失败、RUNNING 运行中、QUEUED 排队中）/窗口/结果（成功 x/共 y 天、失败 z、写入行数、errorSummary）/记录 ID；空态；
   - 显示设置：`GET/PUT /settings`（displayTimezone + weekStart 1–7，周一起）；`analytics:manage` 可编辑保存，否则只读；400 → 中文提示；
-  - 核心指标卡：**仍为占位**（「指标卡稍后开放」，不展示任何试算数字）——main 现仅有 4.10.1/4.10.2（数据层 + refresh/freshness/settings），**overview/performance/revenue/timeseries/anomalies 查询接口尚未合入**；表现/异常/导出页仍占位。
+  - **核心指标卡（4.10.4 `GET /overview`；`features/analytics/report.tsx` 公共展示）**：时间窗/币种筛选（默认最近 30 天）；`meta.dataState` 四态（FINAL 最终 / PROVISIONAL 暂定 / PARTIAL 部分 / UNKNOWN 未知）+ `meta.flags`（词典 v1.1：`FX_MISSING` 汇率缺失、`MULTI_CURRENCY` 多币种、`MISSING_MAPPING` 缺少映射、`MISSING_METRICS` 缺少花费数据、`NO_COST_CURRENCY` 缺少费用币种、`UNMATCHED_EXCLUDED` 含未归因转化（已排除）；4.6.4 对账 flag 同表：状态被冲正/未过截止时间/当日数据不完整/数据陈旧/账户已断开；不出现 `MISSING_FX` 与旧 flag）+ `meta.disclosure` **原样展示**（R3-05，不自拼）+ 时间窗/币种/公式版本/时区说明/刷新信息；
+    无 `currency` 时顶层 totals/kpis 为 null → 用 `byCurrency[]` 按币种分别展示（**不跨币种合计**）；指定币种 → 单币种 KPI；NULL → 「—」（**不显示 0 充数**）；金额字符串仅展示格式化（不做金额汇总/换算；展示四舍五入到 2 位小数）、CTR/CVR 百分比、ROAS/ROI 两位小数；贡献毛利（估算）注明「不是净利润，未含其他成本」；未进 KPI 的待处理/已拒绝/已冲正/未归因另列；空范围 → 空态 + 数据状态「未知」；400 → 「查询参数无效…」；客户端校验开始≤结束；
+  - **表现页（4.10.4 `GET /performance`，`AnalyticsPerformancePage`，路由 `/analytics/performance` 替换占位）**：维度（按 Campaign / Offer / 渠道 / 内容，默认 Campaign）+ 开始/结束日期 + 币种（可选）+ **排序字段（后端 sortBy 白名单：cost/clicks/impressions/conversions_approved/conversions_pending/commission_approved/commission_pending/roas/epc/cpa/cvr/ctr/contributionMargin；默认 cost）+ 排序顺序（降序/升序，默认降序；NULL 排最后，同后端 compareNullable）** → 服务端分页表（维度/币种/花费/点击/展示/已批准转化/已批准佣金/CTR/CVR/ROAS/ROI/贡献毛利（估算））+ `Pagination`；Campaign 行 → `/w/:ws/campaigns/:id` 链接；meta/flags/disclosure 同概览；空态/错误/400 中文；不自动轮询；
+  - **异常/导出页仍占位**（4.10.5/4.10.6 未合入）；**收入页仍门禁**（R3-05）；**as-of 仍门禁**（R3-02）。
 - **门禁禁用态（不变）**：`/commission/as-of`（R3-02：口径〔业务发生时间 vs 记录时间〕确认中，不展示任何试算数字）；`/analytics/revenue`（R3-05：利润口径确认中，不展示利润相关指标）。
-- **API 模块**：新增 `src/api/analytics.ts`（freshness/refresh-runs/refresh/settings；DTO 对齐 backend `analytics/web` record）；`queryKeys.analytics.*`；`statusLabels` 增补刷新触发/来源标签（SCHEDULED_INCREMENTAL/SCHEDULED_NIGHTLY/MANUAL/BACKFILL/EVENT/ALL）。
-- **测试**：MSW `test/msw/analytics-handlers.ts`（含状态 store；reset 入 setup）；`pages/analytics/analytics-overview.test.tsx` 5 项（OWNER 渲染/手动刷新 200/409/只读/保存显示设置）；`f5-gates.test.tsx` 4 项同步（概览为真实数据区、as-of/收入门禁、403）；fixture `OWNER_PERMISSIONS` 补 `analytics:read/export/manage`（MEMBER 仍无 → 403）；`routing.test` 同步（OWNER 导航出现 Analytics；Commission 仍未种子）。
-- **未做（等后续 4.10 查询接口 + 门禁）**：overview KPI 卡、performance、anomalies、exports（导出/下载）、timeseries/revenue；4.7 Commission 业务页（等 4.7 接口）；as-of（R3-02 关闭后）；收入/利润披露（R3-05 关闭后）。
+- **API 模块**：`src/api/analytics.ts`（freshness/refresh-runs/refresh/settings + 4.10.4 `getAnalyticsOverview` / `getAnalyticsPerformance`，DTO 对齐 backend `analytics/web` + `AnalyticsReportViews`）；`src/features/analytics/report.tsx`（ReportMetaBar/ReportDisclosure/MetricGrid）与 `format.ts`（formatDecimal/formatMoney/formatRatio(Percent)/formatCount/reportStateVariant；**helpers 独立文件，react-refresh lint -6**）；`queryKeys.analytics.*`（+overview/performance）；`statusLabels` 增补刷新触发/来源标签 + dataState + flags 中文（词典 v1.1 定稿）。
+- **测试**：MSW `test/msw/analytics-handlers.ts`（store：freshness/runs/settings + 4.10.4 overview/performance 夹具〔USD 带 FX_MISSING → EPC/ROAS/ROI/贡献毛利 null；CNY 正常负数；空范围 → UNKNOWN；400；performance 支持 sortBy 白名单+desc+NULL 排最后〕；reset 入 setup）；`analytics-overview.test.tsx` **9 项**（渲染/手动刷新 200/409/只读/保存设置 + KPI：byCurrency 分组 NULL「—」不跨币种合计/选币种单币种/空态与倒置校验/接口 400 中文）；`analytics-performance.test.tsx` **5 项**（Campaign 行+链接+分页/meta；切 Offer 维度；空态+倒置；**排序控件（cost→clicks 降/升、roas 升序 NULL 最后）**；接口 400 中文）；`f5-gates.test.tsx` 同步；fixture `OWNER_PERMISSIONS` 含 `analytics:read/export/manage`（MEMBER 仍无 → 403）；`routing.test` 同步（OWNER 导航出现 Analytics；Commission 仍未种子）。
+- **未做（等后续 4.10 接口 + 门禁）**：anomalies（4.10.5）、exports 导出/下载（4.10.6）、revenue（R3-05 + 4.10.3 待 4.7）、timeseries 页、4.7 Commission 业务页（等 4.7 接口）；as-of（R3-02 关闭后）；收入/利润披露（R3-05 关闭后）；axe 未覆盖 F5 页。
 - 规划文档：`dev-fe/logs/2026-12-31_F5规划_小前.md`。
 
 ## 未落地（F2 之后 / 待接口）

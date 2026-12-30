@@ -21,6 +21,7 @@ import { CampaignLayout } from '@/pages/campaigns/CampaignLayout';
 import { CampaignsPage } from '@/pages/campaigns/CampaignsPage';
 import { AnalyticsLayout } from '@/pages/analytics/AnalyticsLayout';
 import { AnalyticsOverviewPage } from '@/pages/analytics/AnalyticsOverviewPage';
+import { AnalyticsPerformancePage } from '@/pages/analytics/AnalyticsPerformancePage';
 import { AnalyticsRevenuePage } from '@/pages/analytics/AnalyticsRevenuePage';
 import { CommissionAsOfPage } from '@/pages/commission/CommissionAsOfPage';
 import { CommissionLayout } from '@/pages/commission/CommissionLayout';
@@ -277,15 +278,7 @@ export const appRoutes: RouteObject[] = [
                 children: [
                   { index: true, element: <Navigate to="overview" replace /> },
                   { path: 'overview', element: <AnalyticsOverviewPage /> },
-                  {
-                    path: 'performance',
-                    element: (
-                      <ModulePlaceholderPage
-                        title="表现报表"
-                        description="按 Campaign / 广告组维度的花费与回报表现稍后开放；数据接口就绪后在此查看。"
-                      />
-                    ),
-                  },
+                  { path: 'performance', element: <AnalyticsPerformancePage /> },
                   { path: 'revenue', element: <AnalyticsRevenuePage /> },
                   {
                     path: 'anomalies',
