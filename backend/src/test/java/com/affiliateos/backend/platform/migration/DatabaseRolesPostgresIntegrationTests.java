@@ -525,6 +525,25 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "usage_records", "INSERT", true);
             assertPrivilege(statement, "usage_records", "UPDATE", false);
             assertPrivilege(statement, "usage_records", "DELETE", false);
+
+            // 4.10 analytics: metrics fully managed (window recompute deletes rows);
+            // refresh runs and reporting settings SELECT/INSERT/UPDATE.
+            assertPrivilege(statement, "daily_metrics", "SELECT", true);
+            assertPrivilege(statement, "daily_metrics", "INSERT", true);
+            assertPrivilege(statement, "daily_metrics", "UPDATE", true);
+            assertPrivilege(statement, "daily_metrics", "DELETE", true);
+            assertPrivilege(statement, "campaign_metrics", "SELECT", true);
+            assertPrivilege(statement, "campaign_metrics", "INSERT", true);
+            assertPrivilege(statement, "campaign_metrics", "UPDATE", true);
+            assertPrivilege(statement, "campaign_metrics", "DELETE", true);
+            assertPrivilege(statement, "metric_refresh_runs", "SELECT", true);
+            assertPrivilege(statement, "metric_refresh_runs", "INSERT", true);
+            assertPrivilege(statement, "metric_refresh_runs", "UPDATE", true);
+            assertPrivilege(statement, "metric_refresh_runs", "DELETE", false);
+            assertPrivilege(statement, "workspace_reporting_settings", "SELECT", true);
+            assertPrivilege(statement, "workspace_reporting_settings", "INSERT", true);
+            assertPrivilege(statement, "workspace_reporting_settings", "UPDATE", true);
+            assertPrivilege(statement, "workspace_reporting_settings", "DELETE", false);
             assertPrivilege(
                     statement,
                     "flyway_schema_history",
