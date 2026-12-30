@@ -173,6 +173,43 @@ BEGIN
         END IF;
     END LOOP;
 
+    -- Campaign (4.4 Phase A): catalog is read-only; tenant tables SELECT/INSERT/UPDATE.
+    IF to_regclass('public.traffic_sources') IS NOT NULL THEN
+        GRANT SELECT ON TABLE public.traffic_sources TO affiliateos_app;
+    END IF;
+
+    FOREACH table_name IN ARRAY ARRAY[
+        'traffic_source_accounts',
+        'campaigns',
+        'campaign_offers',
+        'ad_groups',
+        'ads',
+        'campaign_ad_mappings',
+        'placements',
+        'tracking_links',
+        'launch_tasks'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    -- campaign tags are replaced as a set (DELETE + INSERT).
+    IF to_regclass('public.campaign_tags') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.campaign_tags
+            TO affiliateos_app;
+    END IF;
+
+    -- Launch task results are immutable: INSERT + SELECT only.
+    IF to_regclass('public.launch_task_results') IS NOT NULL THEN
+        GRANT SELECT, INSERT ON TABLE public.launch_task_results
+            TO affiliateos_app;
+    END IF;
+
     -- Flyway schema history: SELECT only.
     IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
         EXECUTE

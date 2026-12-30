@@ -312,6 +312,31 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "commission_rule_tiers", "UPDATE", true);
             assertPrivilege(statement, "commission_rule_tiers", "DELETE", true);
 
+            assertPrivilege(statement, "traffic_sources", "SELECT", true);
+            assertPrivilege(statement, "traffic_sources", "INSERT", false);
+            assertPrivilege(statement, "traffic_sources", "UPDATE", false);
+            assertPrivilege(statement, "traffic_sources", "DELETE", false);
+
+            assertPrivilege(statement, "traffic_source_accounts", "SELECT", true);
+            assertPrivilege(statement, "traffic_source_accounts", "INSERT", true);
+            assertPrivilege(statement, "traffic_source_accounts", "UPDATE", true);
+            assertPrivilege(statement, "traffic_source_accounts", "DELETE", false);
+
+            assertPrivilege(statement, "campaigns", "SELECT", true);
+            assertPrivilege(statement, "campaigns", "INSERT", true);
+            assertPrivilege(statement, "campaigns", "UPDATE", true);
+            assertPrivilege(statement, "campaigns", "DELETE", false);
+
+            assertPrivilege(statement, "campaign_tags", "SELECT", true);
+            assertPrivilege(statement, "campaign_tags", "INSERT", true);
+            assertPrivilege(statement, "campaign_tags", "UPDATE", true);
+            assertPrivilege(statement, "campaign_tags", "DELETE", true);
+
+            assertPrivilege(statement, "launch_task_results", "SELECT", true);
+            assertPrivilege(statement, "launch_task_results", "INSERT", true);
+            assertPrivilege(statement, "launch_task_results", "UPDATE", false);
+            assertPrivilege(statement, "launch_task_results", "DELETE", false);
+
             assertPrivilege(statement, "outbox_events", "SELECT", true);
             assertPrivilege(statement, "outbox_events", "INSERT", true);
             assertPrivilege(statement, "outbox_events", "UPDATE", true);

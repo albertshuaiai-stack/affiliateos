@@ -40,7 +40,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class ModuleBoundaryArchitectureTests {
 
     private static final String ROOT = "com.affiliateos.backend.";
-    private static final Set<String> NEW_MODULES = Set.of("affiliate", "automation");
+    private static final Set<String> NEW_MODULES = Set.of("affiliate", "automation", "campaign");
     private static final Set<String> KNOWN_MODULES = Set.of(
             "platform", "identity", "workspace", "membership", "authorization", "audit",
             "affiliate", "automation", "campaign", "content", "tracking", "commission",
@@ -171,6 +171,19 @@ class ModuleBoundaryArchitectureTests {
                     "com.affiliateos.backend.authorization.application.."
             }));
 
+    // R1c: campaign only depends on external libraries, itself, kernel facades and affiliate.api.
+    @ArchTest
+    static final ArchRule r1CampaignOnlyDependsOnAllowedPackages = classes()
+            .that().resideInAPackage("..campaign..")
+            .should().onlyDependOnClassesThat().resideInAnyPackage(concat(EXTERNAL, new String[]{
+                    "com.affiliateos.backend.campaign..",
+                    "com.affiliateos.backend.platform..",
+                    "com.affiliateos.backend.workspace.api..",
+                    "com.affiliateos.backend.authorization.application..",
+                    "com.affiliateos.backend.audit.application..",
+                    "com.affiliateos.backend.affiliate.api.."
+            }));
+
     // R2: direction matrix for new modules.
     @ArchTest
     static final ArchRule r2AutomationDoesNotDependOnBusinessModules = noClasses()
@@ -186,6 +199,14 @@ class ModuleBoundaryArchitectureTests {
             .should().dependOnClassesThat().resideInAnyPackage(
                     "..automation.application..", "..automation.domain..",
                     "..automation.infrastructure..", "..automation.web..");
+
+    @ArchTest
+    static final ArchRule r2CampaignDoesNotDependOnOtherBusinessModules = noClasses()
+            .that().resideInAPackage("..campaign..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "..affiliate.application..", "..affiliate.domain..", "..affiliate.infrastructure..", "..affiliate.web..",
+                    "..identity..", "..membership..", "..content..", "..tracking..", "..commission..",
+                    "..analytics..", "..integration..", "..ai..", "..notification..", "..billing..", "..automation..");
 
     // R3: legacy modules are frozen by the allowlist (shared kernel remains allowed).
     @ArchTest
@@ -221,6 +242,13 @@ class ModuleBoundaryArchitectureTests {
             }));
 
     @ArchTest
+    static final ArchRule r6AffiliateApiIsPure = classes()
+            .that().resideInAPackage("..affiliate.api..")
+            .should().onlyDependOnClassesThat().resideInAnyPackage(concat(EXTERNAL, new String[]{
+                    "com.affiliateos.backend.affiliate.api.."
+            }));
+
+    @ArchTest
     static final ArchRule r6ApiHasNoStereotypeAnnotations = classes()
             .that().resideInAnyPackage("..workspace.api..", "..automation.api..")
             .should(new ApiPackageHygieneCondition());
@@ -228,10 +256,11 @@ class ModuleBoundaryArchitectureTests {
     // R7: controllers only talk to the application layer (never own domain/infrastructure).
     @ArchTest
     static final ArchRule r7ControllersDoNotUseOwnDomainOrInfrastructure = noClasses()
-            .that().resideInAnyPackage("..affiliate.web..", "..automation.web..")
+            .that().resideInAnyPackage("..affiliate.web..", "..automation.web..", "..campaign.web..")
             .should().dependOnClassesThat().resideInAnyPackage(
                     "..affiliate.domain..", "..affiliate.infrastructure..",
-                    "..automation.domain..", "..automation.infrastructure..");
+                    "..automation.domain..", "..automation.infrastructure..",
+                    "..campaign.domain..", "..campaign.infrastructure..");
 
     // R8: new-module dependency graph must be acyclic (checked directly on JavaClasses).
     @ArchTest
