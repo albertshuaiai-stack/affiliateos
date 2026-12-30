@@ -4,10 +4,9 @@ AffiliateOS 内部运营控制台（Web Console）前端。技术栈按 ADR-009�
 **React 19 + TypeScript + Vite SPA**，与后端同仓库、独立构建（`npm run build` → `dist/` 静态文件，
 由 Nginx 同源托管 + `/api` 反代），运行时不依赖 Node。
 
-> 当前状态：**F0 前端基础设施**（工程初始化 / API client 基础 / 路由骨架 / 测试基础 / Playwright 冒烟；
-> F0 验收：typecheck / lint / 33 条单测 / build / 3 条 E2E 冒烟均通过，见 README 末尾「F0 已落地」）。
-> 登录、会话状态机、权限门控与业务页面在 F1–F5 分阶段接入；设计见
-> `docs/design/2026-12-30_16_前端_WebConsole_设计_v1.md`（v1.1，文档在工作区 `docs/`，不在本仓库）。
+> 当前状态：**F1 认证与应用外壳**（F0 基础设施 + 登录/注册/邮箱验证/登出、会话恢复与路由守卫、工作区选择/创建/切换器、
+> 按 G1 权限渲染的导航与 403 门控、MSW 契约测试；业务模块 F2–F5 仍为占位页）。
+> 设计见 `docs/design/2026-12-30_16_前端_WebConsole_设计_v1.md`（v1.1，文档在工作区 `docs/`，不在本仓库）。
 
 ## 环境要求
 
@@ -23,16 +22,16 @@ cp .env.example .env.local   # 可选：本地自定义（.env.local 不入库�
 npm run dev            # http://localhost:5173；/api 代理到 http://127.0.0.1:8080
 ```
 
-| 脚本                              | 说明                                                                  |
-| --------------------------------- | --------------------------------------------------------------------- |
-| `npm run dev`                     | Vite 开发服务器（`/api` 反代本机后端，不引入 CORS）                   |
-| `npm run build`                   | `tsc -b`（严格类型检查）+ `vite build` → `dist/`                      |
-| `npm run preview`                 | 预览构建产物（端口 4173）                                             |
-| `npm run test`                    | Vitest + Testing Library 单测（`src/**/*.test.{ts,tsx}`）             |
-| `npm run test:e2e`                | `npm run build` + Playwright 冒烟（`e2e/`，只验证静态产物，不连后端） |
-| `npm run lint`                    | ESLint 9 flat config（TS + react-hooks + react-refresh）              |
-| `npm run typecheck`               | 仅类型检查（`tsc -b`）                                                |
-| `npm run format` / `format:check` | Prettier                                                              |
+| 脚本                              | 说明                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------- |
+| `npm run dev`                     | Vite 开发服务器（`/api` 反代本机后端，不引入 CORS）                                   |
+| `npm run build`                   | `tsc -b`（严格类型检查）+ `vite build` → `dist/`                                      |
+| `npm run preview`                 | 预览构建产物（端口 4173）                                                             |
+| `npm run test`                    | Vitest + Testing Library + MSW 契约测试（`src/**/*.test.{ts,tsx}`）                   |
+| `npm run test:e2e`                | `npm run build` + Playwright E2E（`e2e/`：冒烟 + 认证流程；测试内 `page.route` mock） |
+| `npm run lint`                    | ESLint 9 flat config（TS + react-hooks + react-refresh）                              |
+| `npm run typecheck`               | 仅类型检查（`tsc -b`）                                                                |
+| `npm run format` / `format:check` | Prettier                                                                              |
 
 ### E2E 浏览器依赖
 
@@ -47,8 +46,11 @@ PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright npx playw
 ```
 
 2026-12-30 在 WSL（Ubuntu-24.04）已用镜像装好 Chromium Headless Shell 161.0.8219.4，未执行
-`install-deps`（现有系统库够用），`npm run test:e2e` **3 条冒烟全通过**。未装浏览器时
-`npm run test:e2e` 会报 `Executable doesn't exist`，按上面安装后即可运行。
+`install-deps`（现有系统库够用）。未装浏览器时 `npm run test:e2e` 会报 `Executable doesn't exist`，
+按上面安装后即可运行。
+
+E2E 的 API 模拟只用 **Playwright `page.route`（测试进程内）**，不进入产品代码、不含生产 mock/后门；
+`src/test/msw` 的 MSW 只在 Vitest 中由 `setup.ts` 启动（生产构建不打包）。
 
 ## 环境变量
 
@@ -65,49 +67,87 @@ PLAYWRIGHT_DOWNLOAD_HOST=https://cdn.npmmirror.com/binaries/playwright npx playw
 读取入口：`src/lib/env.ts`（`env`）；类型声明：`src/vite-env.d.ts`。
 本地开发代理目标在 `vite.config.ts`（`server.proxy['/api']` → `http://127.0.0.1:8080`）。
 
-## 目录结构
+## 目录结构（F1）
 
 ```
 frontend/
-├─ e2e/                     # Playwright E2E（F0 冒烟；mock 仅测试环境）
-├─ public/                  # 静态资源（favicon）
+├─ e2e/
+│  ├─ smoke.spec.ts          # 登录页 / 未登录跳转 / 403 / 404（不连后端）
+│  └─ auth.spec.ts           # 登录→选择工作区→外壳→退出登录；邮箱验证；注册（page.route mock）
+├─ public/                   # 静态资源（favicon）
 ├─ src/
 │  ├─ api/
-│  │  ├─ client.ts          # fetch 封装：base /api/v1、Bearer、ProblemDetail+code、401 单次 refresh+重放
-│  │  ├─ problem.ts         # ApiError / ProblemDetail 解析 / 错误文案映射入口
-│  │  ├─ session.ts         # 会话骨架：access 内存 + refresh localStorage 共享 + Web Locks + BroadcastChannel
-│  │  └─ adapters.ts        # 分页适配器（Page<T> 统一视图模型）
-│  ├─ app/                  # QueryClient 默认值 / Providers / 路由表（createBrowserRouter）
+│  │  ├─ client.ts           # fetch 封装：base /api/v1、Bearer、ProblemDetail+code、401 单次 refresh+重放
+│  │  ├─ session.ts          # 会话（§3.4 定稿）：access 内存 + refresh localStorage 共享 + Web Locks + BroadcastChannel + 租约锁降级
+│  │  ├─ auth.ts             # 4.1 认证接口（login/register/verify-email/resend/me）
+│  │  ├─ workspaces.ts       # GET/POST /workspaces、G1 GET /workspaces/{ws}/me
+│  │  ├─ url.ts              # 站内相对路径 → 同源 URL（拒绝绝对地址）
+│  │  ├─ problem.ts          # ApiError / ProblemDetail 解析 / 错误文案映射入口
+│  │  └─ adapters.ts         # 分页适配器（Page<T> 统一视图模型）
+│  ├─ app/
+│  │  ├─ RootLayout.tsx      # 启动 restoreSession + 会话结束全局处理（清缓存/跳登录/过期提示标记）
+│  │  ├─ guards.tsx          # RequireAuth / PublicOnly
+│  │  ├─ HomeRedirect.tsx    # / → 最近 ws / 唯一 ws / choose-workspace
+│  │  ├─ router.tsx          # 路由表（登录/注册/验证/选择 ws/工作区外壳/403/404）
+│  │  ├─ useSession.ts       # useSyncExternalStore 订阅会话快照
+│  │  ├─ query-client.ts     # 查询重试（仅网络/5xx）、写不重试、无自动轮询
+│  │  └─ providers.tsx
+│  ├─ features/
+│  │  ├─ auth/               # schemas（zod）、LogoutButton、ResendVerificationForm、useAuthMe、session-expired 标记
+│  │  └─ workspace/          # WorkspaceGate（G1）、workspace-context（useCan/usePermissions）、WorkspaceSwitcher、last-workspace
 │  ├─ components/
-│  │  ├─ ui/                # shadcn/ui 组件（button / card / input / label；源码在本仓库可改）
-│  │  └─ layout/AppShell.tsx# 顶栏 + 左侧导航 + 内容区骨架（F1 接入权限/切换器）
-│  ├─ pages/                # F0 占位页：Login / 403 / 404 / 工作区首页占位
-│  ├─ i18n/errorMessages.ts # 错误码 → 中文文案（集中维护；中文优先，预留 i18n 结构）
-│  ├─ lib/                  # env / queryKeys / cn 工具
-│  └─ test/setup.ts         # Vitest 环境（jest-dom + RTL cleanup）
-├─ components.json          # shadcn/ui 配置（新增组件用 `npx shadcn@latest add ...`）
-├─ vite.config.ts           # React + Tailwind v4 插件、@ 别名、dev 代理、Vitest 配置
-├─ playwright.config.ts     # E2E 配置（webServer = vite preview）
+│  │  ├─ ui/                 # shadcn/ui 组件（button / card / input / label；源码在本仓库可改）
+│  │  ├─ feedback/           # LoadingState / ErrorState
+│  │  ├─ RequirePermission.tsx
+│  │  └─ layout/AppShell.tsx # 顶栏（切换器/用户/退出）+ 按权限渲染的导航 + 内容区
+│  ├─ pages/                 # Login / Register / VerifyEmail / ChooseWorkspace / WorkspaceHome / Settings / 403 / 404 / 模块占位
+│  ├─ i18n/errorMessages.ts  # 错误码 → 中文文案（集中维护；中文优先，预留 i18n 结构）
+│  ├─ lib/                   # env / queryKeys / navigation（next 白名单）/ cn
+│  └─ test/                  # setup（MSW 生命周期）、msw handlers+server、renderApp、resetAuthState
+├─ components.json           # shadcn/ui 配置（新增组件用 `npx shadcn@latest add ...`）
+├─ vite.config.ts            # React + Tailwind v4 插件、@ 别名、dev 代理、Vitest 配置（jsdom url 固定）
+├─ playwright.config.ts      # E2E 配置（webServer = vite preview）
 └─ .env.example
 ```
 
-## F0 已落地 / 未落地
+## F1 已落地
 
-已落地：
+- **会话（设计 v1.1 §3.4 定稿）**：access 仅内存；refresh 存 `localStorage["ao.refresh"]`（同源共享；不可用时降级 sessionStorage）；
+  标签页内单飞 + 跨标签页 Web Locks（`ao-refresh-lock`，不支持时 localStorage 租约锁 `ao.refresh.lock`）+
+  BroadcastChannel（`ao-auth`：`auth:access` / `auth:logout` / `auth:who-has-token` / `auth:refresh-failed`）；
+  持锁后重读 refresh，已被其它标签页轮换时不再调用 `/auth/refresh`（等其广播 access）；
+  刷新失败 → 清 refresh/access + 写 `ao.session-end` 标记 + 广播 → 所有标签页回 `/login`（过期带 `next` + “会话已过期”提示）；
+  冷启动/新标签页 `restoreSession()`（先借 access，再进锁刷新）；40x/403 不刷新、5xx 不自动重试写请求。
+- **登录/注册/邮箱验证**：`POST /auth/login`（zod 校验 + `INVALID_CREDENTIALS` → “邮箱或密码错误” + `next` 白名单回跳）、
+  `POST /auth/register`（202 通用响应 → “查收验证邮件” + 重发）、`POST /auth/verify-email`（自动 POST 一次、清掉 URL token、失败给重发入口）、
+  `POST /auth/resend-verification`（202 / 429/503 文案）。
+- **退出登录**：`POST /auth/logout`（在刷新锁内取当前 refresh，只由触发标签页调用一次，失败也继续）→ 清 refresh/access → 广播 logout →
+  所有标签页回 `/login`；同时 `queryClient.clear()`（不跨用户残留）。
+- **路由守卫**：匿名访问受保护页面 → `/login?next=<站内相对路径>`（`next` 拒绝外部地址/`//`/反斜杠/控制字符/认证页回环）；
+  已登录访问 `/login`、`/register` → 回 `/`；`/` → 最近工作区（sessionStorage `ao.last-ws`）→ 唯一工作区自动进入 → `/choose-workspace`；
+  404 / 403 页面；`/forbidden` 直达。
+- **工作区**：`/choose-workspace`（列表 + 创建 `POST /workspaces` 201 → 进入新 ws）；AppShell 工作区切换器（保留当前模块路径、
+  `cancelQueries` + `removeQueries(['ws', prev])` 清旧 ws 缓存、新 ws 重新拉 G1）；`GET /workspaces` 缓存非 ws 作用域。
+- **G1 权限上下文（接口适配器）**：`WorkspaceGate` 调 `GET /api/v1/workspaces/{ws}/me` → `{workspaceId, membershipStatus, roleCodes[],
+permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[]`（**不做角色→权限映射**）；导航按权限码过滤；
+  无权限路由 → 403（`RequirePermission`）；403/404 → 403 页面；其它错误 → 错误态 + 重试；G1 加载中不渲染模块。
+  后端是否已提供该接口以实际为准（小合）；未就绪时工作区页会显示 403/错误态（**不提供生产 mock/降级映射**）。
+- **外壳/状态**：顶栏（工作区切换器、用户邮箱、退出登录）+ 左侧导航（首页 / Affiliate / Campaigns / Tracking / Commission / Analytics / 设置，
+  按权限渲染）+ 内容区；403/404/加载/错误态；sessionStorage 降级时显示“多标签页会话未启用”告警条；
+  个人资料只读 + 当前工作区权限码展示（设置页）。
+- **占位模块**：`/w/:ws/{affiliate,campaigns,tracking,commission,analytics}` 为占位页（F2–F5 替换），分别按
+  `affiliate:read` / `campaigns:read` / `tracking:read` / `commission:read` / `analytics:read` 门控。
+- **测试**：Vitest 13 files / 71 tests（含 MSW 契约测试：登录/注册/验证/重发/工作区/切换/过期/登出/权限 403）；
+  Playwright E2E **6 passed**（smoke 3 + auth 3，`page.route` 测试内 mock；2026-12-30 WSL 实测 3.1s）。
 
-- Vite + React 19 + TS 严格模式；React Router v7（library/data 模式）；TanStack Query v5；react-hook-form + zod；Tailwind CSS v4 + shadcn/ui 最少组件；Vitest + Testing Library；Playwright 配置 + 3 条冒烟；ESLint + Prettier。
-- API client 基础：同源 `/api/v1`、Bearer、ProblemDetail + `code` → `ApiError`（中文文案集中映射）、401 单次 refresh + 单次重放、403 不刷新、写请求不自动重试、网络错误归一。
-- 会话骨架（设计 v1.1 §3.4 的核心部分）：access 仅内存；refresh 写 `localStorage["ao.refresh"]`（不可用时降级 sessionStorage）；同标签页单飞；跨标签页 Web Locks（`ao-refresh-lock`，不支持时 localStorage 租约锁）+ BroadcastChannel（`ao-auth`，消息 `auth:access` / `auth:logout` / `auth:who-has-token` / `auth:refresh-failed`）；持锁后重读 refresh，已被其它标签页轮换时不重复调用 `/auth/refresh`；刷新失败清会话并广播。
-- Query 默认值：查询重试 1 次、窗口聚焦不自动刷新、写请求不自动重试（内存缓存，不持久化）。
-- 路由骨架：`/login`（占位）、`/forbidden`（403）、`*`（404）、`/w/:ws`（AppShell 占位）。
+## 未落地（F1 之后 / 待接口）
 
-留给 F1（等 G1 接口 + lead 指令）：
-
-- 登录/注册/邮箱验证/邀请接受/工作区选择；`POST /auth/logout` 与登出广播流程；会话恢复后的路由守卫与 `next` 回跳。
-- `initSessionSync()` 已接入 `main.tsx`；`restoreSession()` 尚未在启动时调用（F1）。
-- G1 `GET /api/v1/workspaces/{ws}/me` 权限上下文、`useCan`、按权限渲染导航；切 ws 时 `['ws', id]` 缓存隔离。
-- 降级到 sessionStorage 时的顶部告警条；Refresh 状态机的完整错误/重试路径与测试。
-- MSW 契约测试（F1 起按后端真实 JSON 样本做 fixture）。
+- 邀请接受（`/invite/:token`）、成员/邀请/角色管理页（4.1/4.2 已落 API；随 F1 后续或下一批）；
+- **G1 真实后端接入**：小合 `GET /workspaces/{ws}/me` 合并后联调（当前按契约适配器 + MSW fixture 验证）；
+  角色/成员变更后 G1 失效重取（收到 403 时已可手动重试；自动失效重取待成员页）；
+- 改密/改资料/忘记密码 API 缺（G8）→ 页面只读 + “暂未开放”；
+- Refresh 状态机的多标签/复制标签真实浏览器并发 E2E（F6）；目前单测覆盖单飞/轮换/失败/登出/跨标签 storage 事件；
+- 业务模块（F2–F5）；MSW 仅测试环境，生产构建不含 msw。
 
 ## 安全约定（必须遵守）
 
@@ -116,7 +156,7 @@ frontend/
   不进入任何日志、错误消息、URL；广播只走同源 BroadcastChannel；
 - `VITE_*` 只放公开配置；任何密钥 / token / 私钥一律不得进入前端代码或构建产物；
 - 401 → 最多一次 refresh + 一次重放；403 不触发 refresh；refresh 请求自身不重试；
-- 测试 mock / 测试后门**仅测试环境**（F1 起）；生产构建不包含任何 mock 或回执模拟；
+- 测试 mock 仅测试环境（Vitest 的 MSW、Playwright 的 `page.route`）；生产构建不包含任何 mock 或回执模拟；
 - 不引入第三方 CDN、外部字体、统计脚本（CSP：`default-src 'self'`，由 Nginx 下发）。
 
 ## 约定
@@ -125,3 +165,5 @@ frontend/
 - 所有 workspace 作用域 query key 必须以 `['ws', workspaceId, ...]` 开头（`src/lib/queryKeys.ts`）。
 - 新增 shadcn/ui 组件用 CLI 或按源码提交到 `src/components/ui/`（不要引远程 CDN）。
 - 提交：conventional commit；只提交 `frontend/` 内文件；`package-lock.json` 必须入库。
+- 测试渲染完整应用用 `src/test/render-app.tsx`（`createMemoryRouter(appRoutes)` + `RouterProvider` 从 `react-router` 导入——
+  与组件同一模块实例；`main.tsx` 的浏览器入口用 `react-router/dom` 的 `RouterProvider`）。
