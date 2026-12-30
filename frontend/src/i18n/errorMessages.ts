@@ -1,0 +1,40 @@
+/**
+ * 错误码 → 中文文案（集中维护；设计 §7.1 / §7.5）。
+ * 未知 code 用 ProblemDetail.detail 兜底，再退到按 HTTP 状态的通用文案。
+ */
+export const errorMessages: Record<string, string> = {
+  UNAUTHENTICATED: '登录状态已失效，请重新登录',
+  INVALID_CREDENTIALS: '邮箱或密码错误',
+  INVALID_REFRESH_TOKEN: '登录状态已失效，请重新登录',
+  WORKSPACE_ACCESS_DENIED: '你没有访问该资源或执行该操作的权限',
+  VALIDATION_FAILED: '输入内容有误，请检查后重试',
+  DATA_CONFLICT: '数据已变更或冲突，请刷新后重试',
+  RATE_LIMITED: '操作过于频繁，请稍后重试',
+  RATE_LIMIT_SERVICE_UNAVAILABLE: '服务暂不可用，请稍后重试',
+  INTERNAL_SERVER_ERROR: '服务器内部错误，请稍后重试',
+  LAST_OWNER_PROTECTION: '至少保留一名 OWNER',
+  MEMBER_ROLES_REQUIRED: '成员至少需要一个角色',
+  INVITATION_NOT_AVAILABLE: '邀请已不可用',
+  INVITATION_ALREADY_PENDING: '该邮箱已有待处理的邀请',
+  INVITATION_NOT_PENDING: '邀请不处于待处理状态',
+  INVALID_WORKSPACE_INVITATION: '邀请链接无效或已过期',
+  INVALID_MEMBERSHIP_STATE: '成员状态已变更，请刷新后重试',
+  INVALID_CAMPAIGN_STATE: 'Campaign 状态已变更，请刷新后重试',
+  INVALID_AD_GROUP_STATE: '广告组状态已变更，请刷新后重试',
+  INVALID_TRACKING_LINK_STATE: '追踪链接状态已变更，请刷新后重试',
+  INVALID_PLACEMENT_STATE: 'Placement 状态已变更，请刷新后重试',
+  INVALID_LAUNCH_TASK_STATE: '任务状态已变更，请刷新后重试',
+  INVALID_TRAFFIC_SOURCE_ACCOUNT_STATE: '流量源账号状态已变更，请刷新后重试',
+};
+
+export const genericStatusMessages: Record<number, string> = {
+  400: '请求有误，请检查后重试',
+  401: '登录状态已失效，请重新登录',
+  403: '没有权限执行该操作',
+  404: '资源不存在或无权访问',
+  409: '操作与当前状态冲突，请刷新后重试',
+  413: '提交内容过大',
+  429: '操作过于频繁，请稍后重试',
+  500: '服务器内部错误，请稍后重试',
+  503: '服务暂不可用，请稍后重试',
+};
