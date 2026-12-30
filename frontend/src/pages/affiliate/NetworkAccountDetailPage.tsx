@@ -240,7 +240,7 @@ function CredentialsPanel({
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">凭证（仅 OWNER 可见/可写）</h2>
+          <h2 className="text-base font-semibold">凭证（仅所有者可见/可写）</h2>
         </CardTitle>
         <p className="text-sm text-muted-foreground">
           当前状态：

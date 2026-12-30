@@ -72,9 +72,10 @@ describe('F3 · Campaign 详情（概览 / 状态动作）', () => {
     fireEvent.click(screen.getByRole('button', { name: '归档' }));
     const archiveDialog = await screen.findByRole('dialog');
     expect(within(archiveDialog).getByText('归档 Campaign？')).toBeInTheDocument();
-    expect(
-      within(archiveDialog).getByText(/归档后保留 mappings \/ campaign_offers 历史归因/),
-    ).toBeInTheDocument();
+    expect(within(archiveDialog).getByText(/归档后保留历史归因记录/)).toBeInTheDocument();
+    // 高影响动作：未勾选「我已了解后果」时确认按钮禁用
+    expect(within(archiveDialog).getByRole('button', { name: '归档' })).toBeDisabled();
+    fireEvent.click(within(archiveDialog).getByRole('checkbox', { name: '我已了解后果' }));
     fireEvent.click(within(archiveDialog).getByRole('button', { name: '归档' }));
     await waitFor(() => {
       expect(screen.getByText('已归档')).toBeInTheDocument();
@@ -129,11 +130,17 @@ describe('F3 · Ad Groups Tab', () => {
     fireEvent.change(within(row).getByLabelText('名称'), { target: { value: 'Brand Three' } });
     fireEvent.change(within(row).getByLabelText('状态'), { target: { value: 'ARCHIVED' } });
     fireEvent.click(within(row).getByRole('button', { name: '保存' }));
+    // 归档 Ad Group 须经确认框 + 勾选「我已了解后果」
+    const archiveDialog = await screen.findByRole('dialog');
+    expect(within(archiveDialog).getByText('归档 Ad Group？')).toBeInTheDocument();
+    expect(within(archiveDialog).getByRole('button', { name: '归档' })).toBeDisabled();
+    fireEvent.click(within(archiveDialog).getByRole('checkbox', { name: '我已了解后果' }));
+    fireEvent.click(within(archiveDialog).getByRole('button', { name: '归档' }));
     await waitFor(() => {
       expect(screen.getByText('Brand Three')).toBeInTheDocument();
     });
     await waitFor(() => {
-      expect(within(row).getByText('已归档（终态）')).toBeInTheDocument();
+      expect(within(row).getByText('已归档（不可恢复）')).toBeInTheDocument();
     });
 
     // DRAFT 行：只能改名为 ARCHIVED（无 ACTIVE 直接激活）

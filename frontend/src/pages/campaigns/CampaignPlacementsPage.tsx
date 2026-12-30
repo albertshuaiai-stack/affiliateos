@@ -113,18 +113,26 @@ function PlacementEditRow({ ws, placement, onDone }: PlacementEditRowProps) {
               id={`pl-edit-name-${placement.id}`}
               maxLength={160}
               aria-invalid={errors.name ? true : undefined}
+              aria-describedby={errors.name ? `pl-edit-name-${placement.id}-error` : undefined}
               {...register('name')}
             />
-            <FieldError message={errors.name?.message} />
+            <FieldError id={`pl-edit-name-${placement.id}-error`} message={errors.name?.message} />
           </div>
           <div className="space-y-1">
             <Label htmlFor={`pl-edit-ext-${placement.id}`}>外部 Placement ID（编辑）</Label>
             <Input
               id={`pl-edit-ext-${placement.id}`}
               maxLength={255}
+              aria-invalid={errors.externalPlacementId ? true : undefined}
+              aria-describedby={
+                errors.externalPlacementId ? `pl-edit-ext-${placement.id}-error` : undefined
+              }
               {...register('externalPlacementId')}
             />
-            <FieldError message={errors.externalPlacementId?.message} />
+            <FieldError
+              id={`pl-edit-ext-${placement.id}-error`}
+              message={errors.externalPlacementId?.message}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor={`pl-edit-country-${placement.id}`}>Country（编辑）</Label>
@@ -132,9 +140,15 @@ function PlacementEditRow({ ws, placement, onDone }: PlacementEditRowProps) {
               id={`pl-edit-country-${placement.id}`}
               maxLength={2}
               aria-invalid={errors.country ? true : undefined}
+              aria-describedby={
+                errors.country ? `pl-edit-country-${placement.id}-error` : undefined
+              }
               {...register('country')}
             />
-            <FieldError message={errors.country?.message} />
+            <FieldError
+              id={`pl-edit-country-${placement.id}-error`}
+              message={errors.country?.message}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor={`pl-edit-status-${placement.id}`}>状态（编辑）</Label>
@@ -232,7 +246,7 @@ export function CampaignPlacementsPage() {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.campaigns.placements(ws, campaign.id),
       });
-      toast.success('已归档 Placement（终态，不可恢复）。');
+      toast.success('已归档 Placement（不可恢复）。');
       setArchiveTarget(null);
     } catch (error) {
       setArchiveError(isApiError(error) ? error.message : '归档失败，请稍后重试');
@@ -267,16 +281,17 @@ export function CampaignPlacementsPage() {
                 <Select
                   id="pl-source"
                   aria-invalid={errors.sourceId ? true : undefined}
+                  aria-describedby={errors.sourceId ? 'pl-source-error' : undefined}
                   {...register('sourceId')}
                 >
-                  <option value="">请选择流量源（ACTIVE）</option>
+                  <option value="">请选择启用中的流量源</option>
                   {activeSources.map((source) => (
                     <option key={source.id} value={source.id}>
                       {source.code} · {source.name}
                     </option>
                   ))}
                 </Select>
-                <FieldError message={errors.sourceId?.message} />
+                <FieldError id="pl-source-error" message={errors.sourceId?.message} />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="pl-name">Placement 名称</Label>
@@ -284,9 +299,10 @@ export function CampaignPlacementsPage() {
                   id="pl-name"
                   maxLength={160}
                   aria-invalid={errors.name ? true : undefined}
+                  aria-describedby={errors.name ? 'pl-name-error' : undefined}
                   {...register('name')}
                 />
-                <FieldError message={errors.name?.message} />
+                <FieldError id="pl-name-error" message={errors.name?.message} />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="pl-type">Placement 类型</Label>
@@ -300,13 +316,26 @@ export function CampaignPlacementsPage() {
               </div>
               <div className="space-y-1">
                 <Label htmlFor="pl-ext">外部 Placement ID（可选）</Label>
-                <Input id="pl-ext" maxLength={255} {...register('externalPlacementId')} />
-                <FieldError message={errors.externalPlacementId?.message} />
+                <Input
+                  id="pl-ext"
+                  maxLength={255}
+                  aria-invalid={errors.externalPlacementId ? true : undefined}
+                  aria-describedby={errors.externalPlacementId ? 'pl-ext-error' : undefined}
+                  {...register('externalPlacementId')}
+                />
+                <FieldError id="pl-ext-error" message={errors.externalPlacementId?.message} />
               </div>
               <div className="space-y-1">
                 <Label htmlFor="pl-country">Country（可选）</Label>
-                <Input id="pl-country" maxLength={2} placeholder="ISO-2" {...register('country')} />
-                <FieldError message={errors.country?.message} />
+                <Input
+                  id="pl-country"
+                  maxLength={2}
+                  placeholder="ISO-2"
+                  aria-invalid={errors.country ? true : undefined}
+                  aria-describedby={errors.country ? 'pl-country-error' : undefined}
+                  {...register('country')}
+                />
+                <FieldError id="pl-country-error" message={errors.country?.message} />
               </div>
               <div className="sm:col-span-5">
                 <Button type="submit" loading={creating}>
@@ -314,7 +343,7 @@ export function CampaignPlacementsPage() {
                 </Button>
               </div>
             </form>
-            <FieldError message={createError ?? undefined} />
+            <FieldError id="createError-error" message={createError ?? undefined} />
           </CardContent>
         </Card>
       ) : (
@@ -406,7 +435,7 @@ export function CampaignPlacementsPage() {
                           ) : (
                             <span className="text-xs text-muted-foreground">
                               {placement.status === 'ARCHIVED'
-                                ? '已归档（终态）'
+                                ? '已归档（不可恢复）'
                                 : !canManage
                                   ? '只读'
                                   : 'Campaign 已归档'}

@@ -80,10 +80,15 @@ function LaunchTaskDetail({ task }: { task: LaunchTask }) {
             </div>
           </div>
           <div className="sm:col-span-2">
-            <div className="text-muted-foreground">payload（只读）</div>
-            <pre className="mt-1 max-h-72 overflow-auto rounded border bg-card p-2 font-mono text-[11px] whitespace-pre-wrap">
-              {payloadText}
-            </pre>
+            <details className="rounded border bg-muted/30 p-2">
+              <summary className="cursor-pointer text-xs text-muted-foreground">
+                技术信息（payload / digest / 审批编号）
+              </summary>
+              <div className="mt-2 text-muted-foreground">payload（只读）</div>
+              <pre className="mt-1 max-h-72 overflow-auto rounded border bg-card p-2 font-mono text-[11px] whitespace-pre-wrap">
+                {payloadText}
+              </pre>
+            </details>
           </div>
         </div>
       </TableCell>
@@ -205,7 +210,7 @@ export function CampaignLaunchTasksPage() {
               value={accountId}
               onChange={(event) => setAccountId(event.target.value)}
             >
-              <option value="">请选择 GOOGLE_ADS 账号（ACTIVE）</option>
+              <option value="">请选择启用中的 Google Ads 账号</option>
               {activeAccounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name}（{account.externalAccountId}）
@@ -221,7 +226,7 @@ export function CampaignLaunchTasksPage() {
           将按当前 Campaign、Offer 与 Ad Groups
           生成待执行内容与校验摘要（提交前不提供预览）；相同内容的任务已经在执行或排队时会被拒绝；审批功能未启用。
         </p>
-        <FieldError message={createError ?? undefined} />
+        <FieldError id="createError-error" message={createError ?? undefined} />
       </div>
     );
   };

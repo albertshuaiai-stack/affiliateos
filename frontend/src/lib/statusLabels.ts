@@ -32,6 +32,17 @@ export function statusLabel(status: string): string {
   return STATUS_LABELS[status] ?? status;
 }
 
+/** 角色中文名（OWNER/ADMIN/MEMBER；未知角色退回原值，避免丢信息）。 */
+export const ROLE_LABELS: Record<string, string> = {
+  OWNER: '所有者',
+  ADMIN: '管理员',
+  MEMBER: '成员',
+};
+
+export function roleLabel(code: string): string {
+  return ROLE_LABELS[code] ?? code;
+}
+
 /**
  * 徽标文案：只显示中文标签（设计 v1.3 §6.3：徽标正文去掉英文原值；原值只放 title / 技术详情）。
  * 未知状态退回原值，避免新枚举丢信息。

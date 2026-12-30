@@ -65,7 +65,7 @@ export function CommissionRuleDetailPage() {
       await archiveCommissionRule(ws, ruleId);
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(ws) });
       setConfirmOpen(false);
-      toast.success('已归档（终态，不可恢复）。');
+      toast.success('已归档（不可恢复）。');
     } catch (error) {
       setArchiveError(isApiError(error) ? error.message : '归档失败，请稍后重试');
     } finally {

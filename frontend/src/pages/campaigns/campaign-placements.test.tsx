@@ -53,11 +53,12 @@ describe('F3 · Placements Tab', () => {
     fireEvent.click(within(row1).getByRole('button', { name: '归档' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('归档 Placement？')).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '我已了解后果' }));
     fireEvent.click(within(dialog).getByRole('button', { name: '归档' }));
     await waitFor(() => {
-      expect(within(row1).getByText('已归档（终态）')).toBeInTheDocument();
+      expect(within(row1).getByText('已归档（不可恢复）')).toBeInTheDocument();
     });
-    expect(screen.getByText('已归档 Placement（终态，不可恢复）。')).toBeInTheDocument();
+    expect(screen.getByText('已归档 Placement（不可恢复）。')).toBeInTheDocument();
   });
 
   it('MEMBER（只读）：无创建表单/编辑/归档按钮', async () => {

@@ -93,7 +93,7 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
       <CardContent>
         {activeNetworks.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            没有 ACTIVE 平台可选，请先在平台目录确认平台状态。
+            没有启用中的平台可选，请先在平台目录确认平台状态。
           </p>
         ) : (
           <form

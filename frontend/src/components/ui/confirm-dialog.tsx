@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Dialog } from '@/components/ui/dialog';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -9,6 +10,11 @@ interface ConfirmDialogProps {
   cancelLabel?: string;
   /** 危险操作（归档/删除/吊销等）使用 danger 按钮（设计 §6.3） */
   danger?: boolean;
+  /**
+   * 高影响确认（组件规范 §7.2）：归档/完成/吊销/轮换 token/删除凭证/移除成员等 ——
+   * 额外显示「我已了解后果」勾选（默认不勾），未勾选时确认按钮禁用。
+   */
+  acknowledge?: boolean;
   /** 提交中：禁用按钮、不可关闭 */
   pending?: boolean;
   /** 提交失败时的错误信息（保留对话框并展示，不吞错误） */
@@ -18,8 +24,8 @@ interface ConfirmDialogProps {
 }
 
 /**
- * 统一确认对话框（设计 §6.3）：列出后果 + 确认/取消；ESC / 点击遮罩关闭（提交中禁用）。
- * 失败时由调用方保留对话框并展示错误（不在此组件内吞掉错误）。
+ * 统一确认对话框（设计 §6.3 / 组件规范 §7.2）：列出后果 + 确认/取消；
+ * 基于 Dialog（焦点陷阱/初始焦点/关闭恢复/滚动锁/ESC/遮罩；提交中禁用关闭），失败由调用方保留并展示错误。
  */
 export function ConfirmDialog({
   open,
@@ -28,64 +34,75 @@ export function ConfirmDialog({
   confirmLabel = '确认',
   cancelLabel = '取消',
   danger = true,
+  acknowledge = true,
   pending = false,
   error = null,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
-  useEffect(() => {
-    if (!open) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !pending) onCancel();
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [open, pending, onCancel]);
+  const [acknowledged, setAcknowledged] = useState(false);
 
-  if (!open) return null;
+  // 每次重新打开都重置勾选
+  useEffect(() => {
+    if (open) setAcknowledged(false);
+  }, [open]);
+
+  const confirmDisabled = pending || (acknowledge && !acknowledged);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !pending) onCancel();
+    <Dialog
+      open={open}
+      onClose={() => {
+        if (!pending) onCancel();
       }}
+      labelledBy="confirm-dialog-title"
+      describedBy={description ? 'confirm-dialog-description' : undefined}
+      pending={pending}
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="confirm-dialog-title"
-        className="w-full max-w-md rounded-lg border bg-card p-6 shadow-lg"
-      >
-        <h2 id="confirm-dialog-title" className="text-base font-semibold">
-          {title}
-        </h2>
-        {description ? (
-          <p className="mt-2 text-sm leading-6 whitespace-pre-line text-muted-foreground">
-            {description}
-          </p>
-        ) : null}
-        {error ? (
-          <p
-            role="alert"
-            className="mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-          >
-            {error}
-          </p>
-        ) : null}
-        <div className="mt-5 flex justify-end gap-2">
-          <Button variant="outline" onClick={onCancel} disabled={pending}>
-            {cancelLabel}
-          </Button>
-          <Button
-            variant={danger ? 'destructive' : 'default'}
-            loading={pending}
-            onClick={onConfirm}
-          >
-            {confirmLabel}
-          </Button>
-        </div>
+      <h2 id="confirm-dialog-title" className="text-base font-semibold">
+        {title}
+      </h2>
+      {description ? (
+        <p
+          id="confirm-dialog-description"
+          className="mt-2 text-sm leading-6 whitespace-pre-line text-muted-foreground"
+        >
+          {description}
+        </p>
+      ) : null}
+      {error ? (
+        <p
+          role="alert"
+          className="mt-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+        >
+          {error}
+        </p>
+      ) : null}
+      {acknowledge ? (
+        <label className="mt-4 flex items-start gap-2 text-sm">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-4 w-4"
+            checked={acknowledged}
+            disabled={pending}
+            onChange={(event) => setAcknowledged(event.target.checked)}
+          />
+          <span>我已了解后果</span>
+        </label>
+      ) : null}
+      <div className="mt-5 flex justify-end gap-2">
+        <Button variant="outline" onClick={onCancel} disabled={pending}>
+          {cancelLabel}
+        </Button>
+        <Button
+          variant={danger ? 'destructive' : 'default'}
+          loading={pending}
+          disabled={confirmDisabled}
+          onClick={onConfirm}
+        >
+          {confirmLabel}
+        </Button>
       </div>
-    </div>
+    </Dialog>
   );
 }

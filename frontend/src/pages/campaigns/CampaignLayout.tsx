@@ -276,6 +276,7 @@ export function CampaignLayout() {
           description={meta?.description}
           confirmLabel={meta?.label}
           danger={meta?.danger}
+          acknowledge={meta?.acknowledge ?? false}
           pending={actionPending}
           error={actionError}
           onCancel={() => {

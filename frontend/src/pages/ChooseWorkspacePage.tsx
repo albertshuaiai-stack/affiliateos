@@ -120,7 +120,7 @@ export function ChooseWorkspacePage() {
           <CardTitle>
             <h2 className="text-base font-semibold">创建工作区</h2>
           </CardTitle>
-          <CardDescription>新工作区由你担任 OWNER。</CardDescription>
+          <CardDescription>新工作区由你担任所有者。</CardDescription>
         </CardHeader>
         <CardContent>
           <form

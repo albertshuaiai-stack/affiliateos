@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { SecretRevealDialog } from '@/components/feedback/SecretRevealDialog';
 import {
   createTrafficSourceAccount,
   listTrafficSourceAccounts,
@@ -60,7 +61,6 @@ export function TrafficSourceAccountsPage() {
     accountName: string;
     token: string;
   } | null>(null);
-  const [copied, setCopied] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -94,18 +94,6 @@ export function TrafficSourceAccountsPage() {
     defaultValues: trafficSourceAccountDefaults,
   });
 
-  const copyToken = async (token: string) => {
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(token);
-        setCopied(true);
-        window.setTimeout(() => setCopied(false), 2000);
-      }
-    } catch {
-      setCopied(false);
-    }
-  };
-
   const onSubmit = handleSubmit(async (values) => {
     setCreating(true);
     setCreateError(null);
@@ -114,7 +102,6 @@ export function TrafficSourceAccountsPage() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.trafficSourceAccounts(ws) });
       reset(trafficSourceAccountDefaults);
       if (created.token) {
-        setCopied(false);
         setRevealed({
           title: '账号已创建：token 仅显示一次',
           accountName: created.name,
@@ -142,7 +129,6 @@ export function TrafficSourceAccountsPage() {
       if (action.kind === 'rotate') {
         const rotated = await rotateTrafficSourceAccountToken(ws, action.account.id);
         if (rotated.token) {
-          setCopied(false);
           setRevealed({
             title: 'token 已轮换：新 token 仅显示一次',
             accountName: rotated.name,
@@ -235,9 +221,10 @@ export function TrafficSourceAccountsPage() {
                 id="tsa-external"
                 placeholder="Google Ads：123-456-7890 或 1234567890"
                 aria-invalid={errors.externalAccountId ? true : undefined}
+                aria-describedby={errors.externalAccountId ? 'tsa-external-error' : undefined}
                 {...register('externalAccountId')}
               />
-              <FieldError message={errors.externalAccountId?.message} />
+              <FieldError id="tsa-external-error" message={errors.externalAccountId?.message} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="tsa-name">账号名称</Label>
@@ -245,9 +232,10 @@ export function TrafficSourceAccountsPage() {
                 id="tsa-name"
                 maxLength={120}
                 aria-invalid={errors.name ? true : undefined}
+                aria-describedby={errors.name ? 'tsa-name-error' : undefined}
                 {...register('name')}
               />
-              <FieldError message={errors.name?.message} />
+              <FieldError id="tsa-name-error" message={errors.name?.message} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="tsa-currency">币种（ISO-4217）</Label>
@@ -256,9 +244,10 @@ export function TrafficSourceAccountsPage() {
                 maxLength={3}
                 placeholder="USD"
                 aria-invalid={errors.currency ? true : undefined}
+                aria-describedby={errors.currency ? 'tsa-currency-error' : undefined}
                 {...register('currency')}
               />
-              <FieldError message={errors.currency?.message} />
+              <FieldError id="tsa-currency-error" message={errors.currency?.message} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="tsa-timezone">时区（IANA）</Label>
@@ -266,9 +255,10 @@ export function TrafficSourceAccountsPage() {
                 id="tsa-timezone"
                 placeholder="UTC / Asia/Shanghai / America/New_York"
                 aria-invalid={errors.timezone ? true : undefined}
+                aria-describedby={errors.timezone ? 'tsa-timezone-error' : undefined}
                 {...register('timezone')}
               />
-              <FieldError message={errors.timezone?.message} />
+              <FieldError id="tsa-timezone-error" message={errors.timezone?.message} />
             </div>
             <div className="flex items-end">
               <Button type="submit" loading={creating}>
@@ -276,7 +266,7 @@ export function TrafficSourceAccountsPage() {
               </Button>
             </div>
             <div className="sm:col-span-3">
-              <FieldError message={createError ?? undefined} />
+              <FieldError id="createError-error" message={createError ?? undefined} />
             </div>
           </form>
         </CardContent>
@@ -361,7 +351,9 @@ export function TrafficSourceAccountsPage() {
                             吊销
                           </Button>
                           {revoked ? (
-                            <span className="text-xs text-muted-foreground">已吊销（幂等）</span>
+                            <span className="text-xs text-muted-foreground">
+                              已吊销（不可再次操作）
+                            </span>
                           ) : null}
                         </div>
                       </TableCell>
@@ -394,7 +386,8 @@ export function TrafficSourceAccountsPage() {
         title={dialogMeta?.title ?? ''}
         description={dialogMeta?.description}
         confirmLabel={dialogMeta?.confirmLabel}
-        danger={pendingAction?.kind === 'revoke'}
+        danger
+        acknowledge
         pending={pending}
         error={actionError}
         onCancel={() => {
@@ -408,43 +401,13 @@ export function TrafficSourceAccountsPage() {
       />
 
       {revealed ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="tsa-token-title"
-            className="w-full max-w-lg rounded-lg border bg-card p-6 shadow-lg"
-          >
-            <h2 id="tsa-token-title" className="text-base font-semibold">
-              {revealed.title}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {revealed.accountName}：token
-              仅显示一次（不会写入浏览器存储或日志；关闭后不可再查看）。
-            </p>
-            <div className="mt-3 flex items-center gap-2">
-              <code className="flex-1 rounded border bg-muted px-2 py-1 font-mono text-xs break-all select-all">
-                {revealed.token}
-              </code>
-              <Button size="sm" variant="outline" onClick={() => void copyToken(revealed.token)}>
-                {copied ? '已复制' : '复制'}
-              </Button>
-            </div>
-            <p className="mt-3 text-xs text-muted-foreground">
-              该 token 用于投放执行服务拉取 Launch Task 数据，请妥善保存。
-            </p>
-            <div className="mt-4 flex justify-end">
-              <Button
-                onClick={() => {
-                  setRevealed(null);
-                  setCopied(false);
-                }}
-              >
-                我已保存（关闭）
-              </Button>
-            </div>
-          </div>
-        </div>
+        <SecretRevealDialog
+          title={revealed.title}
+          description={`${revealed.accountName}：token 仅显示一次（不会写入浏览器存储或日志）。`}
+          secret={revealed.token}
+          warning="该 token 用于投放执行服务拉取 Launch Task 数据，请妥善保存。"
+          onClose={() => setRevealed(null)}
+        />
       ) : null}
     </div>
   );

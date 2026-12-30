@@ -72,9 +72,10 @@ describe('F3 · Tracking Links Tab', () => {
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('归档 Tracking Link？')).toBeInTheDocument();
     expect(within(dialog).getByText(/归档后不可恢复/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '我已了解后果' }));
     fireEvent.click(within(dialog).getByRole('button', { name: '归档' }));
     await waitFor(() => {
-      expect(within(row).getByText('已归档（终态）')).toBeInTheDocument();
+      expect(within(row).getByText('已归档（不可恢复）')).toBeInTheDocument();
     });
     expect(screen.queryByRole('dialog')).toBeNull();
   });

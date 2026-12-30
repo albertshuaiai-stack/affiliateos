@@ -60,6 +60,14 @@ describe('F3 · Campaigns 列表 /campaigns', () => {
     expect(
       await screen.findByText('Country 需为 ISO 3166-1 alpha-2（2 位字母）'),
     ).toBeInTheDocument();
+    // FieldError id + 输入 aria-describedby 关联（组件规范 P1）
+    expect(screen.getByLabelText('Offer').getAttribute('aria-describedby')).toBe('cc-offer-error');
+    expect(screen.getByLabelText('Campaign 名称').getAttribute('aria-describedby')).toBe(
+      'cc-name-error',
+    );
+    expect(screen.getByLabelText('Country').getAttribute('aria-describedby')).toBe(
+      'cc-country-error',
+    );
   });
 
   it('OWNER：新建 Campaign（/campaigns/new → 201）→ 进详情并提示默认关联', async () => {

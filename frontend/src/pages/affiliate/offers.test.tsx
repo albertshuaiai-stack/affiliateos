@@ -72,6 +72,7 @@ describe('F2 · Offers', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '归档 Offer' }));
     const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: '我已了解后果' }));
     fireEvent.click(within(dialog).getByRole('button', { name: '归档' }));
     await waitFor(() => {
       expect(screen.queryByRole('button', { name: '归档 Offer' })).toBeNull();

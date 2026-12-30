@@ -216,9 +216,11 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
   MSW 内存 store（`test/msw/campaign-handlers.ts`，角色 fixture：ws-1=OWNER 可写、ws-2=MEMBER 只读；offer 复用 4.3 fixture）。
   E2E：`e2e/affiliate.spec.ts`（P1 提交已加，7 条）；F3 未新增 E2E（首跑清单/投放任务 E2E 留待后续）。
 - **术语**：Tab 用中文（广告组 / 投放任务（Launch Tasks）/ 追踪链接 / 版位 / 映射）；字段名与部分说明保留英文业务名（见「未落地/后续」）。
-- **F3 走查 P1 未完全覆盖（后续 commit）**：FieldError 统一 `aria-describedby`、Dialog 基础组件（焦点陷阱/恢复/滚动锁，ConfirmDialog 与 SecretRevealDialog 复用）、
-  SecretRevealDialog（token 一次性弹窗抽取）、骨架屏（首屏/WorkspaceGate）、ConfirmDialog「高影响」分级（输入资源名/勾选）、未保存变更提醒、Pagination 跳页、axe 扫描；
-  页面内技术字段（payload/digest/字段名）保留英文原名。
+- **F3 走查 P1（第 3 个 commit）**：Dialog 基础（`components/ui/dialog.tsx`：portal / 焦点陷阱 / 初始焦点 / 关闭恢复 / 滚动锁 / ESC+遮罩可配 / aria-modal+labelledby）；
+  ConfirmDialog 基于 Dialog 并分级（`acknowledge` 高影响勾选「我已了解后果」默认不勾，低影响 pause/resume 传 false；AdGroup 归档改走确认框）；SecretRevealDialog（一次性 token 弹窗：
+  仅「我已保存（关闭）」，ESC/遮罩不关闭；复制失败选中 + Ctrl+C 提示；不写存储/日志）；文案清理（确认说明去状态箭头/内部表名、选择占位、`已归档（不可恢复）`、`已吊销（不可再次操作）`、
+  payload 包进「技术信息」折叠、设置/首页角色中文化、权限码列表移除、F2 残留英文状态机/OWNER 文案）。
+- **仍未覆盖（后续 commit）**：FieldError 已支持 `id`，但输入框 `aria-describedby` 尚未逐项接线；骨架屏；未保存变更提醒；Pagination 跳页；axe；部分字段名/术语仍英文。
 
 ## 未落地（F2 之后 / 待接口）
 

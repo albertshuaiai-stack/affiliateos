@@ -2,8 +2,9 @@ import { Link, useParams } from 'react-router';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuthMe } from '@/features/auth/useAuthMe';
 import { useCan, useWorkspaceMe } from '@/features/workspace/workspace-context';
+import { roleLabel, statusLabel } from '@/lib/statusLabels';
 
-/** 设置：个人资料只读（改密/改资料 API 暂未开放）+ 当前工作区权限上下文（G1）+ 4.4 流量源入口。 */
+/** 设置：个人资料只读（改密/改资料 API 暂未开放）+ 当前工作区权限概览 + 集成与流量源入口。 */
 export function SettingsPage() {
   const { ws = '' } = useParams<{ ws: string }>();
   const authMe = useAuthMe();
@@ -48,11 +49,15 @@ export function SettingsPage() {
             工作区 ID：<span className="font-mono text-xs">{me.workspaceId}</span>
           </p>
           <p>
-            成员状态：{me.membershipStatus}；角色：{me.roleCodes.join('、') || '—'}
+            成员状态：{statusLabel(me.membershipStatus)}；角色：
+            {me.roleCodes.map(roleLabel).join('、') || '—'}
           </p>
           <p>
-            权限码（{me.permissions.length}）：
-            <span className="font-mono text-xs">{me.permissions.join(', ') || '—'}</span>
+            可用权限：共 {me.permissions.length}{' '}
+            项（左侧导航只显示你有权限的功能；实际权限以后端校验为准）。
+          </p>
+          <p className="text-xs text-muted-foreground">
+            权限由工作区管理员分配；需要调整请联系管理员。
           </p>
         </CardContent>
       </Card>

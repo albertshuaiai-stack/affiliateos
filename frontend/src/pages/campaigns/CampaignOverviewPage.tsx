@@ -197,9 +197,10 @@ export function CampaignOverviewPage() {
                   id="ce-name"
                   maxLength={160}
                   aria-invalid={errors.name ? true : undefined}
+                  aria-describedby={errors.name ? 'ce-name-error' : undefined}
                   {...register('name')}
                 />
-                <FieldError message={errors.name?.message} />
+                <FieldError id="ce-name-error" message={errors.name?.message} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="ce-language-readonly">语言（创建后不可改）</Label>
@@ -216,9 +217,10 @@ export function CampaignOverviewPage() {
                   id="ce-description"
                   maxLength={2000}
                   aria-invalid={errors.description ? true : undefined}
+                  aria-describedby={errors.description ? 'ce-description-error' : undefined}
                   {...register('description')}
                 />
-                <FieldError message={errors.description?.message} />
+                <FieldError id="ce-description-error" message={errors.description?.message} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="ce-budget">Daily Budget</Label>
@@ -226,9 +228,10 @@ export function CampaignOverviewPage() {
                   id="ce-budget"
                   inputMode="decimal"
                   aria-invalid={errors.dailyBudget ? true : undefined}
+                  aria-describedby={errors.dailyBudget ? 'ce-budget-error' : undefined}
                   {...register('dailyBudget')}
                 />
-                <FieldError message={errors.dailyBudget?.message} />
+                <FieldError id="ce-budget-error" message={errors.dailyBudget?.message} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="ce-currency">预算币种</Label>
@@ -236,9 +239,10 @@ export function CampaignOverviewPage() {
                   id="ce-currency"
                   maxLength={3}
                   aria-invalid={errors.budgetCurrency ? true : undefined}
+                  aria-describedby={errors.budgetCurrency ? 'ce-currency-error' : undefined}
                   {...register('budgetCurrency')}
                 />
-                <FieldError message={errors.budgetCurrency?.message} />
+                <FieldError id="ce-currency-error" message={errors.budgetCurrency?.message} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="ce-target-type">Target Type</Label>
@@ -267,9 +271,10 @@ export function CampaignOverviewPage() {
                   readOnly={targetType === 'NONE'}
                   className={targetType === 'NONE' ? 'bg-muted/50' : undefined}
                   aria-invalid={errors.targetValue ? true : undefined}
+                  aria-describedby={errors.targetValue ? 'ce-target-value-error' : undefined}
                   {...register('targetValue')}
                 />
-                <FieldError message={errors.targetValue?.message} />
+                <FieldError id="ce-target-value-error" message={errors.targetValue?.message} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="ce-start-date">开始日期</Label>
@@ -277,9 +282,10 @@ export function CampaignOverviewPage() {
                   id="ce-start-date"
                   type="date"
                   aria-invalid={errors.startDate ? true : undefined}
+                  aria-describedby={errors.startDate ? 'ce-start-date-error' : undefined}
                   {...register('startDate')}
                 />
-                <FieldError message={errors.startDate?.message} />
+                <FieldError id="ce-start-date-error" message={errors.startDate?.message} />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="ce-end-date">结束日期</Label>
@@ -287,18 +293,20 @@ export function CampaignOverviewPage() {
                   id="ce-end-date"
                   type="date"
                   aria-invalid={errors.endDate ? true : undefined}
+                  aria-describedby={errors.endDate ? 'ce-end-date-error' : undefined}
                   {...register('endDate')}
                 />
-                <FieldError message={errors.endDate?.message} />
+                <FieldError id="ce-end-date-error" message={errors.endDate?.message} />
               </div>
               <div className="space-y-1.5 sm:col-span-2">
                 <Label htmlFor="ce-tags">标签（整包替换；逗号/空格分隔，最多 20 个）</Label>
                 <Input
                   id="ce-tags"
                   aria-invalid={errors.tags ? true : undefined}
+                  aria-describedby={errors.tags ? 'ce-tags-error' : undefined}
                   {...register('tags')}
                 />
-                <FieldError message={errors.tags?.message} />
+                <FieldError id="ce-tags-error" message={errors.tags?.message} />
               </div>
               {submitError ? (
                 <p role="alert" className="text-sm text-destructive sm:col-span-2">

@@ -248,7 +248,7 @@ test.describe('F2 Affiliate 4.3 流程', () => {
     // 详情 → 凭证（写-only）
     await row.getByRole('link', { name: '查看详情' }).click();
     await expect(page.getByRole('heading', { name: 'e2e-account' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '凭证（仅 OWNER 可见/可写）' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '凭证（仅所有者可见/可写）' })).toBeVisible();
     await page.getByLabel('凭证字段名 1').fill('apiKey');
     await page.getByLabel('凭证值 1').fill(secret);
     await page.getByRole('button', { name: '保存凭证' }).click();
@@ -261,7 +261,7 @@ test.describe('F2 Affiliate 4.3 流程', () => {
     // 刷新：会话恢复（refresh）→ 真实重取 G1/账号 → 仍为已配置，且不回显 secret
     await page.reload();
     await expect(page.getByRole('heading', { name: 'e2e-account' })).toBeVisible();
-    await expect(page.getByRole('heading', { name: '凭证（仅 OWNER 可见/可写）' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: '凭证（仅所有者可见/可写）' })).toBeVisible();
     await expect(page.getByText('已配置').first()).toBeVisible();
     await expect(page.locator('body')).not.toContainText(secret);
 
@@ -269,6 +269,8 @@ test.describe('F2 Affiliate 4.3 流程', () => {
     await page.getByRole('button', { name: '删除凭证' }).click();
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText('删除凭证？')).toBeVisible();
+    // 高影响确认：先勾选「我已了解后果」，确认按钮才可用
+    await dialog.getByRole('checkbox', { name: '我已了解后果' }).check();
     await dialog.getByRole('button', { name: '删除凭证' }).click();
     await expect(dialog).toBeHidden();
     await expect(page.getByText('未配置').first()).toBeVisible();

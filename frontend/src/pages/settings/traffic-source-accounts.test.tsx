@@ -70,6 +70,7 @@ describe('F3 · 流量源账号 /settings/traffic-source-accounts', () => {
     const rotateDialog = await screen.findByRole('dialog');
     expect(within(rotateDialog).getByText('轮换 token？')).toBeInTheDocument();
     expect(within(rotateDialog).getByText(/旧 token 立即失效/)).toBeInTheDocument();
+    fireEvent.click(within(rotateDialog).getByRole('checkbox', { name: '我已了解后果' }));
     fireEvent.click(within(rotateDialog).getByRole('button', { name: '轮换 token' }));
 
     expect(await screen.findByText('token 已轮换：新 token 仅显示一次')).toBeInTheDocument();
@@ -86,6 +87,7 @@ describe('F3 · 流量源账号 /settings/traffic-source-accounts', () => {
     const revokeDialog = await screen.findByRole('dialog');
     expect(within(revokeDialog).getByText('吊销流量源账号？')).toBeInTheDocument();
     expect(within(revokeDialog).getByText(/回传认证与数据推送将失败/)).toBeInTheDocument();
+    fireEvent.click(within(revokeDialog).getByRole('checkbox', { name: '我已了解后果' }));
     fireEvent.click(within(revokeDialog).getByRole('button', { name: '吊销' }));
     await waitFor(() => {
       expect(within(row).getByText('已吊销')).toBeInTheDocument();
@@ -93,7 +95,7 @@ describe('F3 · 流量源账号 /settings/traffic-source-accounts', () => {
     await waitFor(() => {
       expect(within(row).getByRole('button', { name: '轮换 token' })).toBeDisabled();
     });
-    expect(within(row).getByText('已吊销（幂等）')).toBeInTheDocument();
+    expect(within(row).getByText('已吊销（不可再次操作）')).toBeInTheDocument();
   });
 });
 

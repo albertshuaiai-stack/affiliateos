@@ -95,7 +95,7 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
       <CardContent>
         {activeAccounts.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            没有 ACTIVE 平台账号可选，请先创建/启用平台账号。
+            没有启用中的平台账号可选，请先创建/启用平台账号。
           </p>
         ) : (
           <form

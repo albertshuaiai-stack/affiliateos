@@ -100,6 +100,8 @@ export interface CampaignActionMeta {
   title: string;
   description: string;
   danger: boolean;
+  /** 高影响动作（完成 / 归档）：确认框需勾选「我已了解后果」 */
+  acknowledge: boolean;
 }
 
 /** 状态动作按钮/确认文案（设计 §5.1 G：仅内部登记状态，不改 Google Ads 侧）。 */
@@ -108,28 +110,31 @@ export const CAMPAIGN_ACTION_META: Record<CampaignAction, CampaignActionMeta> = 
     label: '暂停',
     title: '暂停 Campaign？',
     description:
-      '仅内部登记状态（→ PAUSED）；不改 Google Ads 侧（外部投放由 ads_front / 人工处理）。',
+      '仅内部登记为暂停状态，不会改动 Google Ads 侧的投放；外部投放由投放执行服务或人工处理。',
     danger: false,
+    acknowledge: false,
   },
   resume: {
     label: '恢复',
     title: '恢复 Campaign？',
-    description: '仅内部登记状态（→ ACTIVE）；不改 Google Ads 侧。',
+    description: '仅内部登记为启用状态，不会改动 Google Ads 侧。',
     danger: false,
+    acknowledge: false,
   },
   complete: {
     label: '完成',
     title: '标记 Campaign 已完成？',
-    description:
-      '仅内部登记状态（→ COMPLETED）；不改 Google Ads 侧。完成后不可再编辑（仅可归档）。',
+    description: '仅内部登记为已完成，不会改动 Google Ads 侧；完成后不可再编辑，仅可归档。',
     danger: true,
+    acknowledge: true,
   },
   archive: {
     label: '归档',
     title: '归档 Campaign？',
     description:
-      '仅内部登记状态（→ ARCHIVED）；不改 Google Ads 侧。归档后保留 mappings / campaign_offers 历史归因，不可恢复，且不能再用于新建 Campaign。',
+      '仅内部登记为归档状态，不会改动 Google Ads 侧；归档后保留历史归因记录，不可恢复，也不能再用于新建 Campaign。',
     danger: true,
+    acknowledge: true,
   },
 };
 

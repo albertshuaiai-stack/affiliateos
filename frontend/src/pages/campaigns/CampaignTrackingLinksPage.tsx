@@ -83,9 +83,7 @@ function ShortLinkResult({ link }: { link: TrackingLink }) {
       role="status"
       className="space-y-2 rounded-md border border-success/30 bg-success/10 p-3 text-sm"
     >
-      <p className="font-medium">
-        Tracking Link 已创建（短码 shortCode 不可改；状态 ACTIVE 才可跳转）：
-      </p>
+      <p className="font-medium">Tracking Link 已创建（短码不可修改；仅启用中的链接可跳转）：</p>
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">shortPath：</span>
@@ -168,9 +166,13 @@ function TrackingLinkEditRow({ ws, link, campaignArchived, onDone }: TrackingLin
             <Input
               id={`tl-edit-dest-${link.id}`}
               aria-invalid={errors.destinationUrl ? true : undefined}
+              aria-describedby={errors.destinationUrl ? `tl-edit-dest-${link.id}-error` : undefined}
               {...register('destinationUrl')}
             />
-            <FieldError message={errors.destinationUrl?.message} />
+            <FieldError
+              id={`tl-edit-dest-${link.id}-error`}
+              message={errors.destinationUrl?.message}
+            />
           </div>
           {(
             [
@@ -183,8 +185,17 @@ function TrackingLinkEditRow({ ws, link, campaignArchived, onDone }: TrackingLin
           ).map(([field, label]) => (
             <div key={field} className="space-y-1">
               <Label htmlFor={`tl-edit-${field}-${link.id}`}>{label}</Label>
-              <Input id={`tl-edit-${field}-${link.id}`} maxLength={200} {...register(field)} />
-              <FieldError message={errors[field]?.message} />
+              <Input
+                id={`tl-edit-${field}-${link.id}`}
+                maxLength={200}
+                aria-invalid={errors[field] ? true : undefined}
+                aria-describedby={errors[field] ? `tl-edit-${field}-${link.id}-error` : undefined}
+                {...register(field)}
+              />
+              <FieldError
+                id={`tl-edit-${field}-${link.id}-error`}
+                message={errors[field]?.message}
+              />
             </div>
           ))}
           {error ? (
@@ -346,9 +357,10 @@ export function CampaignTrackingLinksPage() {
                   id="tl-dest"
                   placeholder={offer ? `host 需为 ${offer.landingUrl} 等同域` : 'https://…'}
                   aria-invalid={errors.destinationUrl ? true : undefined}
+                  aria-describedby={errors.destinationUrl ? 'tl-dest-error' : undefined}
                   {...register('destinationUrl')}
                 />
-                <FieldError message={errors.destinationUrl?.message} />
+                <FieldError id="tl-dest-error" message={errors.destinationUrl?.message} />
               </div>
               {(
                 [
@@ -365,9 +377,10 @@ export function CampaignTrackingLinksPage() {
                     id={`tl-${field}`}
                     maxLength={200}
                     aria-invalid={errors[field] ? true : undefined}
+                    aria-describedby={errors[field] ? `tl-${field}-error` : undefined}
                     {...register(field)}
                   />
-                  <FieldError message={errors[field]?.message} />
+                  <FieldError id={`tl-${field}-error`} message={errors[field]?.message} />
                 </div>
               ))}
               <div className="space-y-1">
@@ -398,7 +411,7 @@ export function CampaignTrackingLinksPage() {
                 </Button>
               </div>
             </form>
-            <FieldError message={createError ?? undefined} />
+            <FieldError id="createError-error" message={createError ?? undefined} />
             {created ? <ShortLinkResult link={created} /> : null}
           </CardContent>
         </Card>
@@ -535,7 +548,7 @@ export function CampaignTrackingLinksPage() {
                           ) : (
                             <span className="text-xs text-muted-foreground">
                               {link.status === 'ARCHIVED'
-                                ? '已归档（终态）'
+                                ? '已归档（不可恢复）'
                                 : !canManage
                                   ? '只读'
                                   : 'Campaign 已归档'}

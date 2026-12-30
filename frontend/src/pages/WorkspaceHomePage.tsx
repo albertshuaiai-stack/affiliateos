@@ -6,7 +6,7 @@ import { useAuthMe } from '@/features/auth/useAuthMe';
 import { FirstRunChecklist } from '@/features/dashboard/FirstRunChecklist';
 import { useCan, useWorkspaceMe } from '@/features/workspace/workspace-context';
 import { queryKeys } from '@/lib/queryKeys';
-import { statusLabel } from '@/lib/statusLabels';
+import { roleLabel, statusLabel } from '@/lib/statusLabels';
 
 /** 工作区首页：欢迎信息 + 「下一步可以做什么」入口（按权限显示）。 */
 export function WorkspaceHomePage() {
@@ -36,7 +36,8 @@ export function WorkspaceHomePage() {
         </CardHeader>
         <CardContent className="space-y-2 text-sm leading-6 text-muted-foreground">
           <p>
-            当前成员状态：{statusLabel(me.membershipStatus)}；角色：{me.roleCodes.join('、') || '—'}
+            当前成员状态：{statusLabel(me.membershipStatus)}；角色：
+            {me.roleCodes.map(roleLabel).join('、') || '—'}
           </p>
           <p>左侧导航按你的权限显示；没有权限的模块不会出现。</p>
           <p className="text-xs">界面只控制可见性，实际权限以后端校验为准。</p>

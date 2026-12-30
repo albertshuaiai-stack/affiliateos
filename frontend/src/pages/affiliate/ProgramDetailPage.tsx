@@ -132,7 +132,8 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
               ))}
             </Select>
             <p className="text-xs text-muted-foreground">
-              状态机：ACTIVE→PAUSED/ENDED/ARCHIVED；ARCHIVED 为终态，不能回退。
+              状态说明：启用中的 Program 可更新为暂停 / 已结束 /
+              已归档；已归档为最终状态，不能回退。
             </p>
           </div>
           <div className="space-y-1.5">

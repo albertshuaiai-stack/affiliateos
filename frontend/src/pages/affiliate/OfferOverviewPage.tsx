@@ -142,7 +142,7 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
               ))}
             </Select>
             <p className="text-xs text-muted-foreground">
-              状态机：ACTIVE→PAUSED/EXPIRED/ARCHIVED；ARCHIVED 为终态，不能回退。
+              状态说明：启用中的 Offer 可更新为暂停 / 已过期 / 已归档；已归档为最终状态，不能回退。
             </p>
           </div>
           <div className="space-y-1.5">

@@ -6,6 +6,7 @@ import { EmptyState } from '@/components/feedback/EmptyState';
 import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -62,16 +63,10 @@ function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProp
     setEditing(true);
   };
 
-  const save = async () => {
+  const [confirmArchive, setConfirmArchive] = useState(false);
+
+  const doSave = async () => {
     const trimmed = nameDraft.trim();
-    if (trimmed === '') {
-      setError('请输入 Ad Group 名称');
-      return;
-    }
-    if (trimmed.length > 160) {
-      setError('Ad Group 名称最多 160 个字符');
-      return;
-    }
     setSaving(true);
     setError(null);
     try {
@@ -82,103 +77,140 @@ function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProp
       await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.all(ws) });
       toast.success('已保存。');
       setEditing(false);
+      setConfirmArchive(false);
     } catch (caught) {
       setError(
         isApiError(caught) && caught.status === 409
           ? `${errorText(caught, '保存失败')}`
           : errorText(caught, '保存失败，请稍后重试'),
       );
+      setConfirmArchive(false);
     } finally {
       setSaving(false);
     }
   };
 
+  const save = async () => {
+    const trimmed = nameDraft.trim();
+    if (trimmed === '') {
+      setError('请输入 Ad Group 名称');
+      return;
+    }
+    if (trimmed.length > 160) {
+      setError('Ad Group 名称最多 160 个字符');
+      return;
+    }
+    // 归档属高影响动作（组件规范 §7.2）：先确认 + 勾选「我已了解后果」
+    if (statusDraft === 'ARCHIVED' && adGroup.status !== 'ARCHIVED') {
+      setConfirmArchive(true);
+      return;
+    }
+    await doSave();
+  };
+
   return (
-    <TableRow>
-      <TableCell>
-        {editing ? (
-          <div className="space-y-1">
-            <Label htmlFor={nameId} className="text-xs">
-              名称
-            </Label>
-            <Input
-              id={nameId}
-              maxLength={160}
-              value={nameDraft}
-              onChange={(event) => setNameDraft(event.target.value)}
-            />
-          </div>
-        ) : (
-          <span className="font-medium">{adGroup.name}</span>
-        )}
-      </TableCell>
-      <TableCell>
-        {editing ? (
-          <div className="space-y-1">
-            <Label htmlFor={statusId} className="text-xs">
-              状态
-            </Label>
-            <Select
-              id={statusId}
-              className="h-8 w-36"
-              value={statusDraft}
-              onChange={(event) => setStatusDraft(event.target.value)}
-            >
-              <option value={adGroup.status}>{adGroup.status}（当前）</option>
-              {options.map((option) => (
-                <option key={option} value={option}>
-                  {option}
-                </option>
-              ))}
-            </Select>
-            {adGroup.status === 'DRAFT' ? (
-              <p className="text-xs text-muted-foreground">
-                草稿状态的 Ad Group 只能通过 Launch 成功后启用（不能直接切换）
-              </p>
-            ) : null}
-          </div>
-        ) : (
-          <CampaignStatusBadge status={adGroup.status} />
-        )}
-      </TableCell>
-      <TableCell className="whitespace-nowrap">{formatDateTime(adGroup.createdAt)}</TableCell>
-      <TableCell className="whitespace-nowrap">{formatDateTime(adGroup.updatedAt)}</TableCell>
-      <TableCell>
-        {editing ? (
-          <div className="space-y-1">
-            <div className="flex gap-2">
-              <Button size="sm" loading={saving} disabled={!changed} onClick={() => void save()}>
-                保存
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={saving}
-                onClick={() => {
-                  setEditing(false);
-                  setError(null);
-                }}
+    <>
+      <TableRow>
+        <TableCell>
+          {editing ? (
+            <div className="space-y-1">
+              <Label htmlFor={nameId} className="text-xs">
+                名称
+              </Label>
+              <Input
+                id={nameId}
+                maxLength={160}
+                value={nameDraft}
+                onChange={(event) => setNameDraft(event.target.value)}
+              />
+            </div>
+          ) : (
+            <span className="font-medium">{adGroup.name}</span>
+          )}
+        </TableCell>
+        <TableCell>
+          {editing ? (
+            <div className="space-y-1">
+              <Label htmlFor={statusId} className="text-xs">
+                状态
+              </Label>
+              <Select
+                id={statusId}
+                className="h-8 w-36"
+                value={statusDraft}
+                onChange={(event) => setStatusDraft(event.target.value)}
               >
-                取消
+                <option value={adGroup.status}>{adGroup.status}（当前）</option>
+                {options.map((option) => (
+                  <option key={option} value={option}>
+                    {option}
+                  </option>
+                ))}
+              </Select>
+              {adGroup.status === 'DRAFT' ? (
+                <p className="text-xs text-muted-foreground">
+                  草稿状态的 Ad Group 只能通过 Launch 成功后启用（不能直接切换）
+                </p>
+              ) : null}
+            </div>
+          ) : (
+            <CampaignStatusBadge status={adGroup.status} />
+          )}
+        </TableCell>
+        <TableCell className="whitespace-nowrap">{formatDateTime(adGroup.createdAt)}</TableCell>
+        <TableCell className="whitespace-nowrap">{formatDateTime(adGroup.updatedAt)}</TableCell>
+        <TableCell>
+          {editing ? (
+            <div className="space-y-1">
+              <div className="flex gap-2">
+                <Button size="sm" loading={saving} disabled={!changed} onClick={() => void save()}>
+                  保存
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={saving}
+                  onClick={() => {
+                    setEditing(false);
+                    setError(null);
+                  }}
+                >
+                  取消
+                </Button>
+              </div>
+              <FieldError id="error-error" message={error ?? undefined} />
+            </div>
+          ) : canManage && !archived && !campaignArchived ? (
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" onClick={startEdit}>
+                编辑
               </Button>
             </div>
-            <FieldError message={error ?? undefined} />
-          </div>
-        ) : canManage && !archived && !campaignArchived ? (
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" onClick={startEdit}>
-              编辑
-            </Button>
-          </div>
-        ) : archived ? (
-          <span className="text-xs text-muted-foreground">已归档（终态）</span>
-        ) : !canManage ? (
-          <span className="text-xs text-muted-foreground">只读</span>
-        ) : (
-          <span className="text-xs text-muted-foreground">Campaign 已归档</span>
-        )}
-      </TableCell>
-    </TableRow>
+          ) : archived ? (
+            <span className="text-xs text-muted-foreground">已归档（不可恢复）</span>
+          ) : !canManage ? (
+            <span className="text-xs text-muted-foreground">只读</span>
+          ) : (
+            <span className="text-xs text-muted-foreground">Campaign 已归档</span>
+          )}
+        </TableCell>
+      </TableRow>
+      <ConfirmDialog
+        open={confirmArchive}
+        title="归档 Ad Group？"
+        description={`${adGroup.name}：归档后不可恢复，也不会再出现在可用列表中；不会改动 Google Ads 侧。`}
+        confirmLabel="归档"
+        pending={saving}
+        error={error}
+        onCancel={() => {
+          if (saving) return;
+          setConfirmArchive(false);
+        }}
+        onConfirm={() => {
+          void doSave();
+        }}
+      />
+    </>
   );
 }
 
@@ -246,7 +278,7 @@ export function CampaignAdGroupsPage() {
                 创建 Ad Group
               </Button>
             </div>
-            <FieldError message={createError ?? undefined} />
+            <FieldError id="createError-error" message={createError ?? undefined} />
           </CardContent>
         </Card>
       ) : (
