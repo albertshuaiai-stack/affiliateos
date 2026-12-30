@@ -109,6 +109,7 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
               <Select
                 id="account-network"
                 aria-invalid={errors.networkId ? true : undefined}
+                aria-describedby={errors.networkId ? 'account-network-error' : undefined}
                 {...register('networkId')}
               >
                 <option value="">请选择平台</option>
@@ -119,7 +120,7 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
                 ))}
               </Select>
               {errors.networkId ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="account-network-error" role="alert" className="text-xs text-destructive">
                   {errors.networkId.message}
                 </p>
               ) : null}
@@ -130,10 +131,11 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
                 id="account-label"
                 maxLength={120}
                 aria-invalid={errors.label ? true : undefined}
+                aria-describedby={errors.label ? 'account-label-error' : undefined}
                 {...register('label')}
               />
               {errors.label ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="account-label-error" role="alert" className="text-xs text-destructive">
                   {errors.label.message}
                 </p>
               ) : null}
@@ -144,10 +146,11 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
                 id="account-external"
                 maxLength={255}
                 aria-invalid={errors.externalAccountId ? true : undefined}
+                aria-describedby={errors.externalAccountId ? 'account-external-error' : undefined}
                 {...register('externalAccountId')}
               />
               {errors.externalAccountId ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="account-external-error" role="alert" className="text-xs text-destructive">
                   {errors.externalAccountId.message}
                 </p>
               ) : null}

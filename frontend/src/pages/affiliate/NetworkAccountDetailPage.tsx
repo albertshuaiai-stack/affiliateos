@@ -109,10 +109,11 @@ function AccountEditForm({
               id="edit-account-label"
               maxLength={120}
               aria-invalid={errors.label ? true : undefined}
+              aria-describedby={errors.label ? 'edit-account-label-error' : undefined}
               {...register('label')}
             />
             {errors.label ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="edit-account-label-error" role="alert" className="text-xs text-destructive">
                 {errors.label.message}
               </p>
             ) : null}
@@ -123,10 +124,13 @@ function AccountEditForm({
               id="edit-account-external"
               maxLength={255}
               aria-invalid={errors.externalAccountId ? true : undefined}
+              aria-describedby={
+                errors.externalAccountId ? 'edit-account-external-error' : undefined
+              }
               {...register('externalAccountId')}
             />
             {errors.externalAccountId ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="edit-account-external-error" role="alert" className="text-xs text-destructive">
                 {errors.externalAccountId.message}
               </p>
             ) : null}

@@ -111,6 +111,7 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
               <Select
                 id="program-account"
                 aria-invalid={errors.networkAccountId ? true : undefined}
+                aria-describedby={errors.networkAccountId ? 'program-account-error' : undefined}
                 {...register('networkAccountId')}
               >
                 <option value="">请选择平台账号</option>
@@ -121,7 +122,7 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
                 ))}
               </Select>
               {errors.networkAccountId ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="program-account-error" role="alert" className="text-xs text-destructive">
                   {errors.networkAccountId.message}
                 </p>
               ) : null}
@@ -132,10 +133,11 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
                 id="program-name"
                 maxLength={200}
                 aria-invalid={errors.name ? true : undefined}
+                aria-describedby={errors.name ? 'program-name-error' : undefined}
                 {...register('name')}
               />
               {errors.name ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="program-name-error" role="alert" className="text-xs text-destructive">
                   {errors.name.message}
                 </p>
               ) : null}
@@ -155,10 +157,11 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
                 maxLength={2048}
                 placeholder="https://"
                 aria-invalid={errors.programUrl ? true : undefined}
+                aria-describedby={errors.programUrl ? 'program-url-error' : undefined}
                 {...register('programUrl')}
               />
               {errors.programUrl ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="program-url-error" role="alert" className="text-xs text-destructive">
                   {errors.programUrl.message}
                 </p>
               ) : null}

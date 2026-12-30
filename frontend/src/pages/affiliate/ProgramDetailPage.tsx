@@ -115,10 +115,11 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
               id="program-edit-name"
               maxLength={200}
               aria-invalid={errors.name ? true : undefined}
+              aria-describedby={errors.name ? 'program-edit-name-error' : undefined}
               {...register('name')}
             />
             {errors.name ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="program-edit-name-error" role="alert" className="text-xs text-destructive">
                 {errors.name.message}
               </p>
             ) : null}
@@ -148,10 +149,11 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
               maxLength={2048}
               placeholder="https://"
               aria-invalid={errors.programUrl ? true : undefined}
+              aria-describedby={errors.programUrl ? 'program-edit-url-error' : undefined}
               {...register('programUrl')}
             />
             {errors.programUrl ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="program-edit-url-error" role="alert" className="text-xs text-destructive">
                 {errors.programUrl.message}
               </p>
             ) : null}

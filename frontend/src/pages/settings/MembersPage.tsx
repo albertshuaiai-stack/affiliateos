@@ -342,6 +342,18 @@ export function MembersPage() {
                                     </Button>
                                   )}
                                 </div>
+                              ) : self && member.status === 'ACTIVE' ? (
+                                // 4-C：self-leave 免 members:manage（同一 remove 端点，userId==actor）→ 无管理权限的本人也可离开
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => {
+                                    setActionError(null);
+                                    setRowAction({ kind: 'leave', member });
+                                  }}
+                                >
+                                  离开工作区
+                                </Button>
                               ) : (
                                 <span className="text-xs text-muted-foreground">只读</span>
                               )}

@@ -123,6 +123,7 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
               <Select
                 id="offer-program"
                 aria-invalid={errors.programId ? true : undefined}
+                aria-describedby={errors.programId ? 'offer-program-error' : undefined}
                 {...register('programId')}
               >
                 <option value="">请选择 Program</option>
@@ -133,7 +134,7 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
                 ))}
               </Select>
               {errors.programId ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-program-error" role="alert" className="text-xs text-destructive">
                   {errors.programId.message}
                 </p>
               ) : null}
@@ -144,10 +145,11 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
                 id="offer-name"
                 maxLength={200}
                 aria-invalid={errors.name ? true : undefined}
+                aria-describedby={errors.name ? 'offer-name-error' : undefined}
                 {...register('name')}
               />
               {errors.name ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-name-error" role="alert" className="text-xs text-destructive">
                   {errors.name.message}
                 </p>
               ) : null}
@@ -177,10 +179,11 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
                 maxLength={2048}
                 placeholder="https://"
                 aria-invalid={errors.landingUrl ? true : undefined}
+                aria-describedby={errors.landingUrl ? 'offer-landing-error' : undefined}
                 {...register('landingUrl')}
               />
               {errors.landingUrl ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-landing-error" role="alert" className="text-xs text-destructive">
                   {errors.landingUrl.message}
                 </p>
               ) : null}
@@ -192,10 +195,11 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
                 maxLength={2048}
                 placeholder="https://"
                 aria-invalid={errors.trackingUrl ? true : undefined}
+                aria-describedby={errors.trackingUrl ? 'offer-tracking-error' : undefined}
                 {...register('trackingUrl')}
               />
               {errors.trackingUrl ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-tracking-error" role="alert" className="text-xs text-destructive">
                   {errors.trackingUrl.message}
                 </p>
               ) : null}
@@ -221,10 +225,11 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
                 maxLength={200}
                 placeholder="US, GB, DE（ISO-2，逗号分隔）"
                 aria-invalid={errors.countries ? true : undefined}
+                aria-describedby={errors.countries ? 'offer-countries-error' : undefined}
                 {...register('countries')}
               />
               {errors.countries ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-countries-error" role="alert" className="text-xs text-destructive">
                   {errors.countries.message}
                 </p>
               ) : null}
