@@ -290,6 +290,18 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
 - 首跑清单 E2E 另含 **MEMBER 只读**用例（Beta 工作区：3/5 已完成、无按钮/链接、「由管理员完成」、「稍后开放」）→ E2E 共 10 条。
 - F5 规划：`dev-fe/logs/2026-12-31_F5规划_小前.md`（4.7/4.10 页面/权限/预期 API/门禁 R3-02·R3-05/待确认清单；含 4.10 refresh Phase A 同步 200 契约预告）；门禁未关前不做利润披露/as-of 页面。
 
+## F5 只读骨架 / 门禁占位（4.7 Commission、4.10 Analytics；非业务实现）
+
+- **路由骨架**（设计 §4.2 L189-190；`RequirePermission`：`commission:read` / `analytics:read`，OWNER/ADMIN；MEMBER/无权限 → 403）：
+  - `/w/:ws/commission` → `/commission/transactions`；子导航：分录 / 事实 / 结算单（含 `settlements/:settlementId` 占位）/ 调整 / 截至报表 / 对账；
+  - `/w/:ws/analytics` → `/analytics/overview`；子导航：概览 / 表现 / 收入 / 异常 / 导出。
+  - 布局 `CommissionLayout` / `AnalyticsLayout`（同 TrackingLayout/SettingsLayout 模式）；其余子页为 `ModulePlaceholderPage`（用户语言「稍后开放」）。
+- **门禁禁用态**：`/commission/as-of`（`CommissionAsOfPage`：口径〔业务发生时间 vs 记录时间〕确认中，不展示任何试算数字）；`/analytics/revenue`（`AnalyticsRevenuePage`：利润口径确认中，暂不展示利润相关指标）；
+  `/analytics/overview`（`AnalyticsOverviewPage`：占位 + 禁用「刷新数据」按钮，注明「数据接口就绪后支持手动刷新（不自动轮询）」；**不调用接口**）。
+- **刷新契约预告**（小稽 2026-12-31，lead 拍板）：`POST /workspaces/{ws}/analytics/refresh` **Phase A 同步回 200**（非 202）；4.10.7 接调度后改后台；等 4.10 合入后按实际路径/参数对齐，当前占位不接线。
+- **未做**：F5 业务页面（等 4.7 小开 / 4.10 小合接口就绪 + R3-02/R3-05 门禁关闭）；`api/commission.ts` / `api/analytics.ts` 契约实现；测试 `pages/f5-gates.test.tsx` 覆盖路由/子导航/门禁文案/禁用按钮/403。
+- 规划文档：`dev-fe/logs/2026-12-31_F5规划_小前.md`。
+
 ## 未落地（F2 之后 / 待接口）
 
 - 邀请接受（`/invite/:token`）、成员/邀请/角色管理页（4.1/4.2 已落 API；随 F1 后续或下一批）；
