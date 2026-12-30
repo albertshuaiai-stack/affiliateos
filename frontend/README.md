@@ -286,7 +286,9 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
 - **首跑清单 E2E**：`e2e/first-run.spec.ts`（page.route mock）：① 数据齐 → 4/5 已完成 + 进度条 aria-valuenow=4 + 第 5 步「稍后开放」+ 三个下一步链接（`/settings/integrations#traffic-source-accounts`、`/campaigns/camp-1?tab=launch-tasks`、`/campaigns/new`）；
   ② 接口 500 → 该步「暂时无法检查」+「重试未加载的步骤」→ 恢复 4/5。E2E 共 9 条。
 - **axe 扫描**：未做（需新增 `@axe-core/playwright` 依赖，等依赖准入/确认后补；当前 a11y 靠组件规范人工走查 + 语义属性/焦点管理测试覆盖）。
-- 既有 P2 已关闭：F2 表单 `aria-describedby`（24 字段）、self-leave 核对 4-C（不升 P1）、Pagination 页码跳转、审计 IP/UA 口径、G9 Known limitation（见上）。
+- 既有 P2 已关闭：F2 表单 `aria-describedby`（28 字段：24 个有 aria-invalid 的字段 + 4 个无 aria-invalid 的字段〔账号状态 / Offer 币种 / Offer 条款链接〕）、self-leave 核对 4-C（不升 P1）、Pagination 页码跳转、审计 IP/UA 口径、G9 Known limitation（见上）。
+- 首跑清单 E2E 另含 **MEMBER 只读**用例（Beta 工作区：3/5 已完成、无按钮/链接、「由管理员完成」、「稍后开放」）→ E2E 共 10 条。
+- F5 规划：`dev-fe/logs/2026-12-31_F5规划_小前.md`（4.7/4.10 页面/权限/预期 API/门禁 R3-02·R3-05/待确认清单；含 4.10 refresh Phase A 同步 200 契约预告）；门禁未关前不做利润披露/as-of 页面。
 
 ## 未落地（F2 之后 / 待接口）
 
