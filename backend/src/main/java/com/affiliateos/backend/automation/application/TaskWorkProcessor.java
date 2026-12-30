@@ -37,15 +37,24 @@ public class TaskWorkProcessor implements WorkProcessor {
     private static final int MAX_OUTPUT_BYTES = 2048;
     private static final int MAX_ERROR_SUMMARY = 500;
 
+    private static final int HANDLER_POOL_SIZE = 4;
+    private static final int HANDLER_QUEUE_CAPACITY = 64;
+
     private final TaskHandlerRegistry registry;
     private final JsonMapper jsonMapper;
     private final Clock clock;
     private final AtomicInteger handlerThreadCounter = new AtomicInteger();
-    private final ExecutorService handlerExecutor = Executors.newCachedThreadPool(runnable -> {
-        Thread thread = new Thread(runnable, "automation-task-handler-" + handlerThreadCounter.incrementAndGet());
-        thread.setDaemon(true);
-        return thread;
-    });
+    // R2: bounded pool + bounded queue (no unbounded cached pool); saturation is a retryable failure.
+    private final ExecutorService handlerExecutor = new java.util.concurrent.ThreadPoolExecutor(
+            HANDLER_POOL_SIZE, HANDLER_POOL_SIZE, 60L, TimeUnit.SECONDS,
+            new java.util.concurrent.ArrayBlockingQueue<>(HANDLER_QUEUE_CAPACITY),
+            runnable -> {
+                Thread thread = new Thread(runnable,
+                        "automation-task-handler-" + handlerThreadCounter.incrementAndGet());
+                thread.setDaemon(true);
+                return thread;
+            },
+            new java.util.concurrent.ThreadPoolExecutor.AbortPolicy());
 
     public TaskWorkProcessor(TaskHandlerRegistry registry, JsonMapper jsonMapper, Clock clock) {
         this.registry = registry;
@@ -84,7 +93,12 @@ public class TaskWorkProcessor implements WorkProcessor {
         }
 
         TaskResult result;
-        Future<TaskResult> future = handlerExecutor.submit(() -> handler.execute(context));
+        Future<TaskResult> future;
+        try {
+            future = handlerExecutor.submit(() -> handler.execute(context));
+        } catch (java.util.concurrent.RejectedExecutionException exception) {
+            return WorkOutcome.failure("TRANSIENT_FAILURE", true, "Task handler capacity is exhausted");
+        }
         try {
             result = timeoutMillis == Long.MAX_VALUE
                     ? future.get()

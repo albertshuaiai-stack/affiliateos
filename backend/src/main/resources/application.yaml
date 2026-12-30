@@ -37,6 +37,11 @@ affiliateos:
       key-version: ${AFFILIATEOS_AFFILIATE_CREDENTIALS_ENCRYPTION_KEY_VERSION:}
 
 spring:
+  task:
+    scheduling:
+      pool:
+        size: ${AFFILIATEOS_SCHEDULING_POOL_SIZE:4}
+
   application:
     name: affiliateos-backend
 
