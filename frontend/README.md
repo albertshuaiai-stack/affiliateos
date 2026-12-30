@@ -243,6 +243,8 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
   ws-1 OWNER 可读可写，ws-2 MEMBER 无 tracking:read → 403）；页面测试：`tracking/conversions.test.tsx`、`conversion-detail.test.tsx`、`reconciliation.test.tsx`、`settings/webhook-tokens.test.tsx`。
 - **未覆盖/待接口**：`/tracking/sync`（日完整性/新鲜度/质量事件无读接口，占位）；对账 runs 列表无接口（仅 records）；对账 groupBy 未做筛选（后端参数透传保留）；归因历史多版本展示仅当前（详情接口只给 currentAttribution）；
   rematch「全部/按日期」入口未做（详情页单条）；首页首跑清单第 5 步数据接口仍 4.10 待接。
+  **Known limitation（小稽台账 M-22，不阻塞 Phase A）**：`/tracking/sync` 占位（4.6.4 as-built 无 sync/质量事件读接口；reconciliation 仅 records 无 runs）；后续接口就绪后按本页结构接入。
+- **负载下测试稳定性**：`test/setup.ts` `asyncUtilTimeout` 3s→5s、`vite.config.ts` `testTimeout` 15s（主队列重负载下长链路用例首屏/多查询偶发超时；小稽已认可）。
 
 ## 未落地（F2 之后 / 待接口）
 
