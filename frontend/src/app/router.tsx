@@ -19,6 +19,11 @@ import { ProgramsPage } from '@/pages/affiliate/ProgramsPage';
 import { CampaignCreatePage } from '@/pages/campaigns/CampaignCreatePage';
 import { CampaignLayout } from '@/pages/campaigns/CampaignLayout';
 import { CampaignsPage } from '@/pages/campaigns/CampaignsPage';
+import { AnalyticsLayout } from '@/pages/analytics/AnalyticsLayout';
+import { AnalyticsOverviewPage } from '@/pages/analytics/AnalyticsOverviewPage';
+import { AnalyticsRevenuePage } from '@/pages/analytics/AnalyticsRevenuePage';
+import { CommissionAsOfPage } from '@/pages/commission/CommissionAsOfPage';
+import { CommissionLayout } from '@/pages/commission/CommissionLayout';
 import { ChooseWorkspacePage } from '@/pages/ChooseWorkspacePage';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
 import { LoginPage } from '@/pages/LoginPage';
@@ -200,23 +205,107 @@ export const appRoutes: RouteObject[] = [
                 path: 'commission',
                 element: (
                   <RequirePermission permission="commission:read">
-                    <ModulePlaceholderPage
-                      title="Commission"
-                      description="佣金分录 / 结算 / 调整 / 报表功能建设中，敬请期待。"
-                    />
+                    <CommissionLayout />
                   </RequirePermission>
                 ),
+                children: [
+                  { index: true, element: <Navigate to="transactions" replace /> },
+                  {
+                    path: 'transactions',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="佣金分录"
+                        description="佣金分录与金额明细稍后开放；数据接口就绪后在此查看。"
+                      />
+                    ),
+                  },
+                  {
+                    path: 'facts',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="佣金事实"
+                        description="当前态佣金（已批准 / 待处理 / 已冲正）稍后开放；数据接口就绪后在此查看。"
+                      />
+                    ),
+                  },
+                  {
+                    path: 'settlements',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="结算单"
+                        description="结算单列表与创建稍后开放；创建结算将需要二次确认。"
+                      />
+                    ),
+                  },
+                  {
+                    path: 'settlements/:settlementId',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="结算单详情"
+                        description="结算单详情稍后开放；数据接口就绪后在此查看关联分录与合计。"
+                      />
+                    ),
+                  },
+                  {
+                    path: 'adjustments',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="佣金调整"
+                        description="调整 / 冲正稍后开放；提交时将要求填写原因并二次确认。"
+                      />
+                    ),
+                  },
+                  { path: 'as-of', element: <CommissionAsOfPage /> },
+                  {
+                    path: 'reconciliations',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="佣金对账"
+                        description="佣金对账记录稍后开放；数据接口就绪后在此查看。"
+                      />
+                    ),
+                  },
+                ],
               },
               {
                 path: 'analytics',
                 element: (
                   <RequirePermission permission="analytics:read">
-                    <ModulePlaceholderPage
-                      title="Analytics"
-                      description="数据看板 / 指标 / 导出功能建设中，敬请期待。"
-                    />
+                    <AnalyticsLayout />
                   </RequirePermission>
                 ),
+                children: [
+                  { index: true, element: <Navigate to="overview" replace /> },
+                  { path: 'overview', element: <AnalyticsOverviewPage /> },
+                  {
+                    path: 'performance',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="表现报表"
+                        description="按 Campaign / 广告组维度的花费与回报表现稍后开放；数据接口就绪后在此查看。"
+                      />
+                    ),
+                  },
+                  { path: 'revenue', element: <AnalyticsRevenuePage /> },
+                  {
+                    path: 'anomalies',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="异常"
+                        description="数据异常列表稍后开放；数据接口就绪后在此查看。"
+                      />
+                    ),
+                  },
+                  {
+                    path: 'exports',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="导出"
+                        description="导出任务与下载稍后开放（下载需登录鉴权、文件保留 7 天）。"
+                      />
+                    ),
+                  },
+                ],
               },
               {
                 path: 'settings',
