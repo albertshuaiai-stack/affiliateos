@@ -25,8 +25,14 @@ import { LoginPage } from '@/pages/LoginPage';
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { RegisterPage } from '@/pages/RegisterPage';
-import { SettingsPage } from '@/pages/SettingsPage';
+import { InviteAcceptPage } from '@/pages/InviteAcceptPage';
+import { SettingsLayout } from '@/pages/SettingsPage';
+import { AuditPage } from '@/pages/settings/AuditPage';
 import { IntegrationsPage } from '@/pages/settings/IntegrationsPage';
+import { InvitationsPage } from '@/pages/settings/InvitationsPage';
+import { MembersPage } from '@/pages/settings/MembersPage';
+import { ProfilePage } from '@/pages/settings/ProfilePage';
+import { WorkspacePage } from '@/pages/settings/WorkspacePage';
 import { ConversionDetailPage } from '@/pages/tracking/ConversionDetailPage';
 import { ConversionsPage } from '@/pages/tracking/ConversionsPage';
 import { ReconciliationPage } from '@/pages/tracking/ReconciliationPage';
@@ -72,6 +78,7 @@ export const appRoutes: RouteObject[] = [
         ),
       },
       { path: 'login', element: <LoginPage /> },
+      { path: 'invite/:token', element: <InviteAcceptPage /> },
       {
         path: 'register',
         element: (
@@ -211,14 +218,53 @@ export const appRoutes: RouteObject[] = [
                   </RequirePermission>
                 ),
               },
-              { path: 'settings', element: <SettingsPage /> },
               {
-                path: 'settings/integrations',
-                element: (
-                  <RequirePermission permission="campaigns:read">
-                    <IntegrationsPage />
-                  </RequirePermission>
-                ),
+                path: 'settings',
+                element: <SettingsLayout />,
+                children: [
+                  { index: true, element: <Navigate to="profile" replace /> },
+                  { path: 'profile', element: <ProfilePage /> },
+                  {
+                    path: 'members',
+                    element: (
+                      <RequirePermission permission="members:read">
+                        <MembersPage />
+                      </RequirePermission>
+                    ),
+                  },
+                  {
+                    path: 'invitations',
+                    element: (
+                      <RequirePermission permission="members:invite">
+                        <InvitationsPage />
+                      </RequirePermission>
+                    ),
+                  },
+                  {
+                    path: 'workspace',
+                    element: (
+                      <RequirePermission permission="workspace:read">
+                        <WorkspacePage />
+                      </RequirePermission>
+                    ),
+                  },
+                  {
+                    path: 'audit',
+                    element: (
+                      <RequirePermission permission="audit:read">
+                        <AuditPage />
+                      </RequirePermission>
+                    ),
+                  },
+                  {
+                    path: 'integrations',
+                    element: (
+                      <RequirePermission permission="campaigns:read">
+                        <IntegrationsPage />
+                      </RequirePermission>
+                    ),
+                  },
+                ],
               },
               // 旧设置子路径 → 集成与流量源（带锚点）
               {

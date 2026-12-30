@@ -1,120 +1,56 @@
-import { Link, useParams } from 'react-router';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { useAuthMe } from '@/features/auth/useAuthMe';
-import { useCan, useWorkspaceMe } from '@/features/workspace/workspace-context';
-import { roleLabel, statusLabel } from '@/lib/statusLabels';
+import { NavLink, Outlet } from 'react-router';
+import { useCan } from '@/features/workspace/workspace-context';
+import { cn } from '@/lib/utils';
 
-/** 设置：个人资料只读（改密/改资料 API 暂未开放）+ 当前工作区权限概览 + 集成与流量源入口。 */
-export function SettingsPage() {
-  const { ws = '' } = useParams<{ ws: string }>();
-  const authMe = useAuthMe();
-  const me = useWorkspaceMe();
-  const canReadCampaigns = useCan('campaigns:read');
-  const canManageCampaigns = useCan('campaigns:manage');
-  const canManageTracking = useCan('tracking:manage');
+/**
+ * 设置模块布局（小舍设置页 IA 对齐稿 v1）：`/w/:ws/settings/*` 六个可见分区（通知设置 Phase B 不显示入口）。
+ * 子导航按权限过滤；直达无权限路由由 router 的 RequirePermission 渲染 403 页。
+ * 入口 `/settings` → 重定向 `/settings/profile`（router 层）。
+ */
+export function SettingsLayout() {
+  const canMembersRead = useCan('members:read');
+  const canMembersInvite = useCan('members:invite');
+  const canWorkspaceRead = useCan('workspace:read');
+  const canAuditRead = useCan('audit:read');
+  const canCampaignsRead = useCan('campaigns:read');
+
+  const tabs = [
+    { to: 'profile', label: '我的资料', visible: true },
+    { to: 'members', label: '成员与角色', visible: canMembersRead },
+    { to: 'invitations', label: '邀请', visible: canMembersInvite },
+    { to: 'workspace', label: '工作区', visible: canWorkspaceRead },
+    { to: 'audit', label: '审计日志', visible: canAuditRead },
+    { to: 'integrations', label: '集成与流量源', visible: canCampaignsRead },
+  ].filter((tab) => tab.visible);
 
   return (
     <div className="space-y-4">
       <div>
         <p className="text-xs text-muted-foreground">工作区 / 设置</p>
         <h1 className="text-xl font-semibold">设置</h1>
+        <p className="text-sm text-muted-foreground">
+          个人资料、成员与角色、邀请、工作区信息、审计日志与集成配置；只显示你有权限查看的分区。
+        </p>
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2 className="text-base font-semibold">个人资料</h2>
-          </CardTitle>
-          <CardDescription>只读展示（改密 / 改资料 API 暂未开放）</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-1 text-sm">
-          <p>邮箱：{authMe.data?.email ?? '加载中…'}</p>
-          <p>
-            用户 ID：<span className="font-mono text-xs">{authMe.data?.userId ?? '—'}</span>
-          </p>
-          <p className="text-xs text-muted-foreground">
-            修改密码、修改显示名称、邮箱验证状态查询：暂未开放。
-          </p>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2 className="text-base font-semibold">当前工作区权限</h2>
-          </CardTitle>
-          <CardDescription>
-            按你在当前工作区的权限显示（仅影响界面可见性；实际权限以后端校验为准）
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-2 text-sm">
-          <p>
-            工作区 ID：<span className="font-mono text-xs">{me.workspaceId}</span>
-          </p>
-          <p>
-            成员状态：{statusLabel(me.membershipStatus)}；角色：
-            {me.roleCodes.map(roleLabel).join('、') || '—'}
-          </p>
-          <p>
-            可用权限：共 {me.permissions.length}{' '}
-            项（左侧导航只显示你有权限的功能；实际权限以后端校验为准）。
-          </p>
-          <p className="text-xs text-muted-foreground">
-            权限由工作区管理员分配；需要调整请联系管理员。
-          </p>
-        </CardContent>
-      </Card>
-      {canReadCampaigns ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2 className="text-base font-semibold">Campaign 资源</h2>
-            </CardTitle>
-            <CardDescription>
-              流量源目录只读；流量源账号（创建 / 轮换密钥 /
-              吊销，密钥一次性显示）需要管理权限；与「平台账号」是两类不同资源。
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-4 text-sm">
-            <Link
-              to={`/w/${ws}/settings/integrations#traffic-sources`}
-              className="text-primary underline-offset-4 hover:underline"
-            >
-              流量源（只读）
-            </Link>
-            {canManageCampaigns ? (
-              <Link
-                to={`/w/${ws}/settings/integrations#traffic-source-accounts`}
-                className="text-primary underline-offset-4 hover:underline"
-              >
-                流量源账号（创建 / 轮换 token / 吊销）
-              </Link>
-            ) : (
-              <span className="text-muted-foreground">
-                流量源账号：需要管理权限（只读成员不可见）
-              </span>
-            )}
-          </CardContent>
-        </Card>
-      ) : null}
-      {canManageTracking ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>
-              <h2 className="text-base font-semibold">Webhook 回调</h2>
-            </CardTitle>
-            <CardDescription>
-              为联盟平台账号生成 / 轮换回调令牌（令牌仅显示一次）；吊销后该账号回调地址立即失效。
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="text-sm">
-            <Link
-              to={`/w/${ws}/settings/integrations#webhook-tokens`}
-              className="text-primary underline-offset-4 hover:underline"
-            >
-              Webhook 令牌（回调地址）
-            </Link>
-          </CardContent>
-        </Card>
-      ) : null}
+      <nav aria-label="设置子导航" className="flex flex-wrap gap-1 border-b">
+        {tabs.map((tab) => (
+          <NavLink
+            key={tab.to}
+            to={tab.to}
+            className={({ isActive }) =>
+              cn(
+                '-mb-px border-b-2 px-3 py-2 text-sm transition-colors',
+                isActive
+                  ? 'border-primary font-medium text-primary'
+                  : 'border-transparent text-muted-foreground hover:text-foreground',
+              )
+            }
+          >
+            {tab.label}
+          </NavLink>
+        ))}
+      </nav>
+      <Outlet />
     </div>
   );
 }

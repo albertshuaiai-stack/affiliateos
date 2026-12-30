@@ -246,6 +246,31 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
   **Known limitation（小稽台账 M-22，不阻塞 Phase A）**：`/tracking/sync` 占位（4.6.4 as-built 无 sync/质量事件读接口；reconciliation 仅 records 无 runs）；后续接口就绪后按本页结构接入。
 - **负载下测试稳定性**：`test/setup.ts` `asyncUtilTimeout` 3s→5s、`vite.config.ts` `testTimeout` 15s（主队列重负载下长链路用例首屏/多查询偶发超时；小稽已认可）。
 
+## 4.1/4.2 已落地（设置页 IA v1：我的资料 / 成员与角色 / 邀请 / 工作区 / 审计日志 / 集成与流量源）
+
+- **路由与布局**：`/w/:ws/settings` → `/settings/profile`；`SettingsLayout`（h1 设置 + 子导航按权限过滤：我的资料〔登录即可〕、成员与角色〔members:read〕、邀请〔members:invite〕、工作区〔workspace:read〕、
+  审计日志〔audit:read〕、集成与流量源〔campaigns:read〕；无权限直达 → 403 页）；通知设置 Phase B 不显示入口；旧 `/settings/traffic-sources|traffic-source-accounts|webhook-tokens` → `/settings/integrations#…` 重定向保留。
+- **我的资料** `ProfilePage`：邮箱、成员状态/角色（中文）、改密/改显示名/邮箱验证状态「暂未开放」；权限码移入「技术信息（我的权限 / ID）」折叠；角色说明卡。
+- **成员与角色** `MembersPage`：列表（显示名/邮箱截断+title/角色徽标中文/状态/加入时间；分页 page 0 起；`含已移除成员` 仅 members:manage）；
+  操作：暂停/恢复（低影响确认，无勾选）、移除（高影响：勾选 + danger）、本人行「离开工作区」（高影响 → 成功后回 `/choose-workspace`）、
+  角色（`roles:manage`；`Dialog` 多选「所有者/管理员/成员」→ 提交「全量替换」；至少 1 个角色）；409 `LAST_OWNER_PROTECTION` → 「至少保留一名所有者。」；
+  变更后失效 `members` 查询与 G1 `me`（`['ws', ws, 'me']`）。
+- **邀请** `InvitationsPage`：邮箱创建 → 201 `{invitationId, token, expiresAt}` → `SecretRevealDialog` 一次性显示邀请链接
+  `${origin}/invite/${token}?ws=${ws}`（说明有效期/仅显示一次/丢失后重新创建）；**邀请列表/重发/撤销无列表接口（G9）→ 不做假列表**，页面注明「邀请记录查询暂未开放」。
+  **接受页** `InviteAcceptPage`（`/invite/:token?ws=`，匿名可访问）：缺参数 → 邀请链接无效；未登录 → 「去登录」（`/login?next=` 回跳本页）；已登录 → 接受邀请 → 成功后进 `/w/:ws`（URL 不保留 token）；
+  失败按 code 中文（无效/过期 404、已使用 409、403）。
+- **工作区** `WorkspacePage`：只读名称/slug/状态徽标；修改名称/删除/转让暂未开放（不渲染入口）；技术信息折叠（工作区 ID、配置密钥「由环境变量配置（不展示值）」）。
+- **审计日志** `AuditPage`（audit:read，仅 OWNER/ADMIN）：过滤（动作/操作人 ID/资源类型/资源 ID/结果〔成功/失败〕/起止时刻〔ISO-8601〕）入 URL + 应用/清除；
+  分页；表（时间/操作人+类型/动作/资源/结果徽标/摘要截断/查看详情）；详情展开行：附加信息只读 JSON（`<pre>`）、关联 ID/代理运行 ID、IP、User-Agent（技术信息）；空态（无过滤 → 「暂无审计记录」；有过滤 → 清除筛选）；错误重试；刷新。
+- **API** `api/members.ts`（as-built）：成员 `GET /members`（Spring Data → `Page<T>`）、`GET /members/{userId}`、`POST /{userId}/{suspend|reactivate|remove}`、`PUT /{userId}/roles {roleCodes}`；
+  邀请 `POST /members/invitations {email}`、`POST /members/invitations/accept {token}`、`POST /members/invitations/{id}/revoke`（204）；审计 `GET /audit-logs`（action/actorUserId/resourceType/resourceId/outcome/from/to/page/size）、`GET /audit-logs/{id}`；
+  `queryKeys.members/audit`；`statusLabels` 增补（SUCCESS/FAILURE/SUSPENDED/REMOVED/ACCEPTED/PENDING_ACCEPTANCE）。
+- **测试**：MSW `test/msw/settings-handlers.ts`（成员 5〔OWNER/ADMIN/MEMBER/SUSPENDED/REMOVED〕、末位 OWNER 保护 409、邀请创建/接受/撤销、审计 3 条；ws-1 OWNER 可读可写、ws-2 MEMBER → 403）；
+  页面测试：`settings/members.test.tsx`、`invitations.test.tsx`（含 `/invite/:token` 接受/无效/未登录/缺参）、`audit.test.tsx`、`profile-workspace.test.tsx`；
+  既有测试同步：settings 入口断言改子导航（TSA/webhook）、routing 会话过期 next → `/settings/profile`、LaunchTasks 无账号引导链接 → `/settings/integrations#traffic-source-accounts`。
+- **术语/动线**：角色中文（所有者/管理员/成员）；成员/邀请/工作区/审计日志；设置入口保持 AppShell 侧栏单入口「设置」；首跑清单第 ④ 步 `/settings/integrations#traffic-source-accounts` 不变。
+- **未做/后续**：邀请列表/重发（无接口，G9）；工作区改名/删除/转让（无接口，G8/G9）；改密/改 displayName（用户拍板 Phase A 不做）；通知设置 Phase B；403 页「可折叠所需权限码」为 P2（当前 403 组件行为见 F1）。
+
 ## 未落地（F2 之后 / 待接口）
 
 - 邀请接受（`/invite/:token`）、成员/邀请/角色管理页（4.1/4.2 已落 API；随 F1 后续或下一批）；

@@ -42,6 +42,12 @@ export const STATUS_LABELS: Record<string, string> = {
   STALE: '过期',
   DISCONNECTED: '已断开',
   FLAGGED: '已标记',
+  SUCCESS: '成功',
+  FAILURE: '失败',
+  SUSPENDED: '已暂停',
+  REMOVED: '已移除',
+  ACCEPTED: '已接受',
+  PENDING_ACCEPTANCE: '待接受',
 };
 
 export function statusLabel(status: string): string {
