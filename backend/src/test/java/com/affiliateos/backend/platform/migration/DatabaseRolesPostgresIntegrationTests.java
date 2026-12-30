@@ -452,7 +452,79 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "task_runs", "UPDATE", true);
             assertPrivilege(statement, "task_runs", "DELETE", false);
 
-            assertPrivilege(statement, "audit_logs", "SELECT", false);
+            // 4.12.1 audit extension: append-only for the application.
+            assertPrivilege(statement, "audit_logs", "SELECT", true);
+            assertPrivilege(statement, "audit_logs", "INSERT", true);
+            assertPrivilege(statement, "audit_logs", "UPDATE", false);
+            assertPrivilege(statement, "audit_logs", "DELETE", false);
+
+            // 4.11 Integration Hub (grants backfilled with 4.12): catalog read-only, tenant tables CRUD-less.
+            assertPrivilege(statement, "integration_providers", "SELECT", true);
+            assertPrivilege(statement, "integration_providers", "INSERT", false);
+            assertPrivilege(statement, "integration_providers", "UPDATE", false);
+            assertPrivilege(statement, "integration_providers", "DELETE", false);
+
+            assertPrivilege(statement, "integration_connections", "SELECT", true);
+            assertPrivilege(statement, "integration_connections", "INSERT", true);
+            assertPrivilege(statement, "integration_connections", "UPDATE", true);
+            assertPrivilege(statement, "integration_connections", "DELETE", false);
+
+            assertPrivilege(statement, "integration_credentials", "SELECT", true);
+            assertPrivilege(statement, "integration_credentials", "INSERT", true);
+            assertPrivilege(statement, "integration_credentials", "UPDATE", true);
+            assertPrivilege(statement, "integration_credentials", "DELETE", false);
+
+            assertPrivilege(statement, "integration_oauth_states", "SELECT", true);
+            assertPrivilege(statement, "integration_oauth_states", "INSERT", true);
+            assertPrivilege(statement, "integration_oauth_states", "UPDATE", true);
+            assertPrivilege(statement, "integration_oauth_states", "DELETE", false);
+
+            assertPrivilege(statement, "integration_sync_runs", "SELECT", true);
+            assertPrivilege(statement, "integration_sync_runs", "INSERT", true);
+            assertPrivilege(statement, "integration_sync_runs", "UPDATE", true);
+            assertPrivilege(statement, "integration_sync_runs", "DELETE", false);
+
+            assertPrivilege(statement, "integration_webhook_endpoints", "SELECT", true);
+            assertPrivilege(statement, "integration_webhook_endpoints", "INSERT", true);
+            assertPrivilege(statement, "integration_webhook_endpoints", "UPDATE", true);
+            assertPrivilege(statement, "integration_webhook_endpoints", "DELETE", false);
+
+            assertPrivilege(statement, "integration_webhook_deliveries", "SELECT", true);
+            assertPrivilege(statement, "integration_webhook_deliveries", "INSERT", true);
+            assertPrivilege(statement, "integration_webhook_deliveries", "UPDATE", true);
+            assertPrivilege(statement, "integration_webhook_deliveries", "DELETE", false);
+
+            // 4.12.2 notifications: tenant tables SELECT/INSERT/UPDATE; templates read-only.
+            assertPrivilege(statement, "notifications", "SELECT", true);
+            assertPrivilege(statement, "notifications", "INSERT", true);
+            assertPrivilege(statement, "notifications", "UPDATE", true);
+            assertPrivilege(statement, "notifications", "DELETE", false);
+
+            assertPrivilege(statement, "notification_preferences", "SELECT", true);
+            assertPrivilege(statement, "notification_preferences", "INSERT", true);
+            assertPrivilege(statement, "notification_preferences", "UPDATE", true);
+            assertPrivilege(statement, "notification_preferences", "DELETE", false);
+
+            assertPrivilege(statement, "notification_templates", "SELECT", true);
+            assertPrivilege(statement, "notification_templates", "INSERT", false);
+            assertPrivilege(statement, "notification_templates", "UPDATE", false);
+            assertPrivilege(statement, "notification_templates", "DELETE", false);
+
+            assertPrivilege(statement, "notification_deliveries", "SELECT", true);
+            assertPrivilege(statement, "notification_deliveries", "INSERT", true);
+            assertPrivilege(statement, "notification_deliveries", "UPDATE", true);
+            assertPrivilege(statement, "notification_deliveries", "DELETE", false);
+
+            assertPrivilege(statement, "system_alert_channels", "SELECT", true);
+            assertPrivilege(statement, "system_alert_channels", "INSERT", true);
+            assertPrivilege(statement, "system_alert_channels", "UPDATE", true);
+            assertPrivilege(statement, "system_alert_channels", "DELETE", false);
+
+            // 4.12.5 usage records: append-only (SELECT, INSERT).
+            assertPrivilege(statement, "usage_records", "SELECT", true);
+            assertPrivilege(statement, "usage_records", "INSERT", true);
+            assertPrivilege(statement, "usage_records", "UPDATE", false);
+            assertPrivilege(statement, "usage_records", "DELETE", false);
             assertPrivilege(
                     statement,
                     "flyway_schema_history",

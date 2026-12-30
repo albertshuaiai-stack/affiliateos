@@ -44,7 +44,7 @@ class ModuleBoundaryArchitectureTests {
     private static final Set<String> KNOWN_MODULES = Set.of(
             "platform", "identity", "workspace", "membership", "authorization", "audit",
             "affiliate", "automation", "campaign", "content", "tracking", "commission",
-            "analytics", "integration", "ai", "notification", "billing");
+            "analytics", "integration", "ai", "notification", "billing", "usage");
     private static final String[] EXTERNAL = {
             "java..", "javax..", "jakarta..", "org.springframework..", "org.hibernate..",
             "tools.jackson..", "com.fasterxml.jackson..", "org.slf4j..", "org.flywaydb.."
@@ -117,6 +117,10 @@ class ModuleBoundaryArchitectureTests {
                 "authorization.application.", "identity.application.", "identity.web.",
                 "membership.application.", "membership.web."));
         expected.put("platform.security.JwtKeyConfiguration", Set.of("identity.application."));
+        expected.put("integration.application.IntegrationOutboxPublisher", Set.of("automation.api."));
+        expected.put("integration.application.IntegrationSyncRequestedSubscriber", Set.of("automation.api."));
+        expected.put("notification.application.NotificationRecipientDirectory", Set.of("identity.domain.", "identity.infrastructure."));
+        expected.put("usage.application.UsageQuotaAlertService", Set.of("notification.application.", "notification.domain."));
         assertEquals(expected, allowlist());
     }
 
