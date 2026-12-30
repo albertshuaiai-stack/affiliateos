@@ -267,7 +267,7 @@ export function MembersPage() {
                                 {member.roles.map((role) => (
                                   <span
                                     key={role.code}
-                                    className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
+                                    className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground"
                                   >
                                     {roleLabel(role.code)}
                                   </span>
