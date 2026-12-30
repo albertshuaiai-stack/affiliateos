@@ -398,7 +398,8 @@ class TaskRuntimePostgresIntegrationTests {
 
     @Test
     void catalogRegistersSystemJobsIdempotentlyAndMaterializerRunsThem() {
-        assertEquals(2, catalogService.ensureJobsForWorkspace(workspace.getId()));
+        // catalog now has 3 system jobs: commission sync, analytics metric refresh and (4.6) tracking reconciliation
+        assertEquals(3, catalogService.ensureJobsForWorkspace(workspace.getId()));
         assertEquals(0, catalogService.ensureJobsForWorkspace(workspace.getId()));
 
         ScheduledJob commissionJob = scheduledJobRepository
@@ -446,7 +447,13 @@ class TaskRuntimePostgresIntegrationTests {
         scheduledJobRepository.saveAndFlush(metricJob);
         assertTrue(materializer.materializeOnce().runsCreated() >= 1);
         WorkerRuntime.TickResult metricTick = runtime.tick();
-        assertEquals(1, metricTick.succeeded());
+        // the catalog now also contains the 4.6 tracking reconciliation job, so an extra due run may
+        // be processed in the same tick; the metric job itself must still succeed and nothing may fail.
+        assertEquals(0, metricTick.retried());
+        assertEquals(0, metricTick.dead());
+        assertTrue(metricTick.succeeded() >= 1);
+        metricJob = scheduledJobRepository.findById(metricJob.getId()).orElseThrow();
+        assertEquals("SUCCEEDED", metricJob.getLastStatus());
     }
 
     @Test

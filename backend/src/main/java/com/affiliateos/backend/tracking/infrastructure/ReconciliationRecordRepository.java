@@ -23,6 +23,9 @@ public interface ReconciliationRecordRepository
     List<ReconciliationRecord> findAllByWorkspaceIdAndReportDateBetweenOrderByReportDateDescAsOfDesc(
             UUID workspaceId, LocalDate from, LocalDate to);
 
+    List<ReconciliationRecord> findAllByWorkspaceIdAndReportDateBetweenOrderByReportDateDescAsOfDescIdAsc(
+            UUID workspaceId, LocalDate from, LocalDate to);
+
     boolean existsByWorkspaceIdAndGoogleAdsCustomerIdAndGoogleAdsCampaignIdAndGoogleAdsAdgroupIdAndReportDateAndAsOf(
             UUID workspaceId, String googleAdsCustomerId, String googleAdsCampaignId,
             String googleAdsAdgroupId, LocalDate reportDate, Instant asOf);

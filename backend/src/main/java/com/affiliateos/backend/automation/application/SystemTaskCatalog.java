@@ -10,15 +10,16 @@ import java.util.Map;
 /**
  * Phase 1 system task catalog. Entries are only materialized into
  * scheduled_jobs when a TaskHandler for the task type is registered; the
- * optional analytics.export (ONE_OFF, created by 4.10) and
- * tracking.reconciliation.recompute (4.6 decides its own window config) are
- * not part of the static catalog in M1.
+ * optional analytics.export (ONE_OFF, created by 4.10) is not part of the static
+ * catalog in M1; tracking.reconciliation.recompute (4.6) is materialized daily
+ * at 01:45 UTC with windowDays=2 when its TaskHandler is registered.
  */
 @Component
 public class SystemTaskCatalog {
 
     public static final String TASK_KEY_COMMISSION_SYNC = "sys.commission.sync_conversions";
     public static final String TASK_KEY_METRIC_REFRESH = "sys.analytics.metric_refresh";
+    public static final String TASK_KEY_TRACKING_RECONCILIATION = "sys.tracking_reconciliation";
 
     public record Definition(
             String taskKey,
@@ -49,6 +50,15 @@ public class SystemTaskCatalog {
                     MisfirePolicy.SKIP,
                     1,
                     Map.of()
+            ),
+            new Definition(
+                    TASK_KEY_TRACKING_RECONCILIATION,
+                    "tracking.reconciliation.recompute",
+                    "0 45 1 * * *",
+                    "UTC",
+                    MisfirePolicy.SKIP,
+                    1,
+                    Map.of("windowDays", 2)
             )
     );
 
