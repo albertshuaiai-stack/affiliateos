@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'react-router';
 import {
@@ -37,6 +37,7 @@ import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import { statusLabel } from '@/lib/statusLabels';
+import { useUrlQuery } from '@/lib/url-state';
 import { Pagination } from '@/components/Pagination';
 
 const SOURCES = [
@@ -479,39 +480,49 @@ function ReportingSettingsCard({
   );
 }
 
-/** 核心指标卡（GET /overview，4.10.4）：时间窗/币种筛选；无 currency 时用 byCurrency[]（不跨币种合并）；NULL 显示「—」。 */
+/**
+ * 核心指标卡（GET /overview，4.10.4）：时间窗/币种筛选入 URL（URL 为状态权威；刷新/分享保留）；
+ * 无 currency 时用 byCurrency[]（不跨币种合并）；NULL 显示「—」。
+ */
 function KpiSection({ ws }: { ws: string }) {
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo] = useState('');
-  const [currency, setCurrency] = useState('');
-  const [applied, setApplied] = useState({ dateFrom: '', dateTo: '', currency: '' });
+  const { params, setQuery } = useUrlQuery();
+  const dateFrom = params.get('dateFrom') ?? '';
+  const dateTo = params.get('dateTo') ?? '';
+  const currency = params.get('currency') ?? '';
+  const [form, setForm] = useState({ dateFrom, dateTo, currency });
   const [applyError, setApplyError] = useState<string | null>(null);
+  // 前进/后退/清除或外部改写 URL 时，把表单控件同步回 URL 值
+  useEffect(() => {
+    setForm({ dateFrom, dateTo, currency });
+  }, [dateFrom, dateTo, currency]);
+
   const query = useQuery({
-    queryKey: queryKeys.analytics.overview(ws, applied),
+    queryKey: queryKeys.analytics.overview(ws, { dateFrom, dateTo, currency }),
     queryFn: () =>
       getAnalyticsOverview(ws, {
-        dateFrom: applied.dateFrom || undefined,
-        dateTo: applied.dateTo || undefined,
-        currency: applied.currency || undefined,
+        dateFrom: dateFrom || undefined,
+        dateTo: dateTo || undefined,
+        currency: currency || undefined,
       }),
   });
 
   const apply = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (dateFrom && dateTo && dateFrom > dateTo) {
+    if (form.dateFrom && form.dateTo && form.dateFrom > form.dateTo) {
       setApplyError('开始日期不能晚于结束日期。');
       return;
     }
     setApplyError(null);
-    setApplied({ dateFrom, dateTo, currency: currency.trim().toUpperCase() });
+    setQuery({
+      dateFrom: form.dateFrom || null,
+      dateTo: form.dateTo || null,
+      currency: form.currency.trim().toUpperCase() || null,
+    });
   };
 
   const clear = () => {
-    setDateFrom('');
-    setDateTo('');
-    setCurrency('');
     setApplyError(null);
-    setApplied({ dateFrom: '', dateTo: '', currency: '' });
+    setQuery({ dateFrom: null, dateTo: null, currency: null });
   };
 
   const data = query.data;
@@ -536,8 +547,8 @@ function KpiSection({ ws }: { ws: string }) {
             <Input
               id="kpi-date-from"
               type="date"
-              value={dateFrom}
-              onChange={(event) => setDateFrom(event.target.value)}
+              value={form.dateFrom}
+              onChange={(event) => setForm({ ...form, dateFrom: event.target.value })}
             />
           </div>
           <div className="space-y-1.5">
@@ -545,8 +556,8 @@ function KpiSection({ ws }: { ws: string }) {
             <Input
               id="kpi-date-to"
               type="date"
-              value={dateTo}
-              onChange={(event) => setDateTo(event.target.value)}
+              value={form.dateTo}
+              onChange={(event) => setForm({ ...form, dateTo: event.target.value })}
             />
           </div>
           <div className="space-y-1.5">
@@ -556,8 +567,8 @@ function KpiSection({ ws }: { ws: string }) {
               className="w-32"
               maxLength={3}
               placeholder="如 USD"
-              value={currency}
-              onChange={(event) => setCurrency(event.target.value)}
+              value={form.currency}
+              onChange={(event) => setForm({ ...form, currency: event.target.value })}
             />
           </div>
           <Button type="submit">应用筛选</Button>
