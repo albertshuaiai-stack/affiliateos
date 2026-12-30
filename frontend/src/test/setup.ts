@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
 import { afterAll, afterEach, beforeAll } from 'vitest';
 import { resetAffiliateStore } from './msw/affiliate-handlers';
+import { resetAnalyticsStore } from './msw/analytics-handlers';
 import { resetCampaignStore } from './msw/campaign-handlers';
 import { resetTrackingStore } from './msw/tracking-handlers';
 import { resetSettingsStore } from './msw/settings-handlers';
@@ -23,6 +24,7 @@ afterEach(() => {
   resetCampaignStore();
   resetTrackingStore();
   resetSettingsStore();
+  resetAnalyticsStore();
 });
 
 afterAll(() => {

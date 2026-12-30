@@ -48,6 +48,12 @@ export const STATUS_LABELS: Record<string, string> = {
   REMOVED: '已移除',
   ACCEPTED: '已接受',
   PENDING_ACCEPTANCE: '待接受',
+  SCHEDULED_INCREMENTAL: '定时增量',
+  SCHEDULED_NIGHTLY: '定时夜间',
+  MANUAL: '手动',
+  BACKFILL: '回填',
+  EVENT: '事件触发',
+  ALL: '全部来源',
 };
 
 export function statusLabel(status: string): string {

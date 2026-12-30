@@ -75,6 +75,17 @@ export const queryKeys = {
     list: (workspaceId: string, params: Record<string, unknown>) =>
       wsKey(workspaceId, 'audit', 'list', params),
   },
+  /** 4.10 Analytics（F5 概览 v1：新鲜度/刷新记录/显示设置）——全部以 ['ws', workspaceId, 'analytics', ...] 开头 */
+  analytics: {
+    all: (workspaceId: string) => wsKey(workspaceId, 'analytics'),
+    freshness: (workspaceId: string) => wsKey(workspaceId, 'analytics', 'freshness'),
+    refreshRunsAll: (workspaceId: string) => wsKey(workspaceId, 'analytics', 'refresh-runs'),
+    refreshRuns: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'analytics', 'refresh-runs', 'list', params),
+    refreshRun: (workspaceId: string, runId: string) =>
+      wsKey(workspaceId, 'analytics', 'refresh-runs', 'detail', runId),
+    settings: (workspaceId: string) => wsKey(workspaceId, 'analytics', 'settings'),
+  },
   trafficSources: (workspaceId: string) => wsKey(workspaceId, 'traffic-sources'),
   trafficSourceAccounts: (workspaceId: string) => wsKey(workspaceId, 'traffic-source-accounts'),
 } as const;
