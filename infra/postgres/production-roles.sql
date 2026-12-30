@@ -251,6 +251,47 @@ BEGIN
         END IF;
     END LOOP;
 
+    -- Commission / Revenue (4.7 Phase A): append-only ledger tables are INSERT + SELECT only;
+    -- mutable projection/settlement/payout/reconciliation tables additionally get UPDATE.
+    FOREACH table_name IN ARRAY ARRAY[
+        'commission_platform_observations',
+        'commission_transactions',
+        'commission_status_history',
+        'settlement_status_history',
+        'payout_status_history'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    FOREACH table_name IN ARRAY ARRAY[
+        'commission_estimates',
+        'commission_adjustments',
+        'commission_current_state',
+        'settlements',
+        'settlement_items',
+        'payout_records',
+        'commission_reconciliation_records',
+        'commission_reconciliation_runs'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    IF to_regclass('public.commission_facts') IS NOT NULL THEN
+        GRANT SELECT ON TABLE public.commission_facts TO affiliateos_app;
+    END IF;
+
     -- Flyway schema history: SELECT only.
     IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
         EXECUTE
