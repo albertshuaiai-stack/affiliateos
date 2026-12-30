@@ -14,4 +14,6 @@ export const queryKeys = {
   me: (workspaceId: string) => wsKey(workspaceId, 'me'),
   /** 工作区列表（非 ws 作用域） */
   workspaces: () => ['workspaces'] as const,
+  /** 当前登录用户（GET /auth/me；非 ws 作用域） */
+  authMe: () => ['auth', 'me'] as const,
 } as const;
