@@ -210,6 +210,47 @@ BEGIN
             TO affiliateos_app;
     END IF;
 
+    -- Tracking / attribution (4.6 Phase A): 4.6 owns these tables.
+    -- fx_rates is a GLOBAL reference table (no workspace_id) and append-only: SELECT/INSERT only.
+    IF to_regclass('public.fx_rates') IS NOT NULL THEN
+        GRANT SELECT, INSERT ON TABLE public.fx_rates TO affiliateos_app;
+    END IF;
+
+    FOREACH table_name IN ARRAY ARRAY[
+        'network_account_webhooks',
+        'webhook_events',
+        'conversions',
+        'attribution_records',
+        'google_ads_daily_metrics',
+        'reconciliation_runs',
+        'data_sync_state',
+        'metric_day_state',
+        'data_quality_events'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    -- Append-only / immutable tracking tables: SELECT + INSERT only.
+    FOREACH table_name IN ARRAY ARRAY[
+        'conversion_status_history',
+        'google_ads_metric_batches',
+        'reconciliation_records'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
     -- Flyway schema history: SELECT only.
     IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
         EXECUTE

@@ -372,6 +372,71 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "launch_task_results", "UPDATE", false);
             assertPrivilege(statement, "launch_task_results", "DELETE", false);
 
+            assertPrivilege(statement, "fx_rates", "SELECT", true);
+            assertPrivilege(statement, "fx_rates", "INSERT", true);
+            assertPrivilege(statement, "fx_rates", "UPDATE", false);
+            assertPrivilege(statement, "fx_rates", "DELETE", false);
+
+            assertPrivilege(statement, "network_account_webhooks", "SELECT", true);
+            assertPrivilege(statement, "network_account_webhooks", "INSERT", true);
+            assertPrivilege(statement, "network_account_webhooks", "UPDATE", true);
+            assertPrivilege(statement, "network_account_webhooks", "DELETE", false);
+
+            assertPrivilege(statement, "webhook_events", "SELECT", true);
+            assertPrivilege(statement, "webhook_events", "INSERT", true);
+            assertPrivilege(statement, "webhook_events", "UPDATE", true);
+            assertPrivilege(statement, "webhook_events", "DELETE", false);
+
+            assertPrivilege(statement, "conversions", "SELECT", true);
+            assertPrivilege(statement, "conversions", "INSERT", true);
+            assertPrivilege(statement, "conversions", "UPDATE", true);
+            assertPrivilege(statement, "conversions", "DELETE", false);
+
+            assertPrivilege(statement, "conversion_status_history", "SELECT", true);
+            assertPrivilege(statement, "conversion_status_history", "INSERT", true);
+            assertPrivilege(statement, "conversion_status_history", "UPDATE", false);
+            assertPrivilege(statement, "conversion_status_history", "DELETE", false);
+
+            assertPrivilege(statement, "attribution_records", "SELECT", true);
+            assertPrivilege(statement, "attribution_records", "INSERT", true);
+            assertPrivilege(statement, "attribution_records", "UPDATE", true);
+            assertPrivilege(statement, "attribution_records", "DELETE", false);
+
+            assertPrivilege(statement, "google_ads_metric_batches", "SELECT", true);
+            assertPrivilege(statement, "google_ads_metric_batches", "INSERT", true);
+            assertPrivilege(statement, "google_ads_metric_batches", "UPDATE", false);
+            assertPrivilege(statement, "google_ads_metric_batches", "DELETE", false);
+
+            assertPrivilege(statement, "google_ads_daily_metrics", "SELECT", true);
+            assertPrivilege(statement, "google_ads_daily_metrics", "INSERT", true);
+            assertPrivilege(statement, "google_ads_daily_metrics", "UPDATE", true);
+            assertPrivilege(statement, "google_ads_daily_metrics", "DELETE", false);
+
+            assertPrivilege(statement, "reconciliation_runs", "SELECT", true);
+            assertPrivilege(statement, "reconciliation_runs", "INSERT", true);
+            assertPrivilege(statement, "reconciliation_runs", "UPDATE", true);
+            assertPrivilege(statement, "reconciliation_runs", "DELETE", false);
+
+            assertPrivilege(statement, "reconciliation_records", "SELECT", true);
+            assertPrivilege(statement, "reconciliation_records", "INSERT", true);
+            assertPrivilege(statement, "reconciliation_records", "UPDATE", false);
+            assertPrivilege(statement, "reconciliation_records", "DELETE", false);
+
+            assertPrivilege(statement, "data_sync_state", "SELECT", true);
+            assertPrivilege(statement, "data_sync_state", "INSERT", true);
+            assertPrivilege(statement, "data_sync_state", "UPDATE", true);
+            assertPrivilege(statement, "data_sync_state", "DELETE", false);
+
+            assertPrivilege(statement, "metric_day_state", "SELECT", true);
+            assertPrivilege(statement, "metric_day_state", "INSERT", true);
+            assertPrivilege(statement, "metric_day_state", "UPDATE", true);
+            assertPrivilege(statement, "metric_day_state", "DELETE", false);
+
+            assertPrivilege(statement, "data_quality_events", "SELECT", true);
+            assertPrivilege(statement, "data_quality_events", "INSERT", true);
+            assertPrivilege(statement, "data_quality_events", "UPDATE", true);
+            assertPrivilege(statement, "data_quality_events", "DELETE", false);
+
             assertPrivilege(statement, "outbox_events", "SELECT", true);
             assertPrivilege(statement, "outbox_events", "INSERT", true);
             assertPrivilege(statement, "outbox_events", "UPDATE", true);
