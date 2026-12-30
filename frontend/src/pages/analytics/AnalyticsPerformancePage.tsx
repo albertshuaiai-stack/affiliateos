@@ -68,7 +68,7 @@ export function AnalyticsPerformancePage() {
   const groupBy = params.get('groupBy') ?? 'campaign';
   const dateFrom = params.get('dateFrom') ?? '';
   const dateTo = params.get('dateTo') ?? '';
-  const currency = params.get('currency') ?? '';
+  const currency = (params.get('currency') ?? '').toUpperCase();
   const sortBy = params.get('sortBy') ?? 'cost';
   const order = params.get('order') === 'asc' ? 'asc' : 'desc';
 
