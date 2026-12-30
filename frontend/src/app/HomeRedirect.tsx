@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { isApiError } from '@/api/problem';
 import { listWorkspaces } from '@/api/workspaces';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { getLastWorkspace } from '@/features/workspace/last-workspace';
 import { queryKeys } from '@/lib/queryKeys';
 
@@ -14,7 +14,7 @@ import { queryKeys } from '@/lib/queryKeys';
 export function HomeRedirect() {
   const query = useQuery({ queryKey: queryKeys.workspaces(), queryFn: listWorkspaces });
 
-  if (query.isPending) return <LoadingState label="正在加载工作区…" />;
+  if (query.isPending) return <PageSkeleton label="正在加载工作区…" />;
   if (query.isError) {
     return (
       <ErrorState
@@ -27,7 +27,7 @@ export function HomeRedirect() {
   }
 
   const workspaces = query.data;
-  if (!workspaces) return <LoadingState label="正在加载工作区…" />;
+  if (!workspaces) return <PageSkeleton label="正在加载工作区…" />;
   const remembered = getLastWorkspace();
   if (remembered && workspaces.some((workspace) => workspace.id === remembered)) {
     return <Navigate to={`/w/${remembered}`} replace />;

@@ -13,7 +13,7 @@ import {
 import { isApiError } from '@/api/problem';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -57,15 +57,20 @@ import { useCampaignLayout } from './CampaignLayout';
 
 function CopyButton({ text, label = '复制' }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
+  const toast = useToast();
   const copy = async () => {
     try {
       if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
         await navigator.clipboard.writeText(text);
         setCopied(true);
         window.setTimeout(() => setCopied(false), 2000);
+        return;
       }
+      throw new Error('clipboard unavailable');
     } catch {
+      // 复制降级（小舍 P2）：不静默失败，提示手动复制
       setCopied(false);
+      toast.error('复制失败，请手动选择文本后按 Ctrl+C 复制。');
     }
   };
   return (
@@ -424,7 +429,7 @@ export function CampaignTrackingLinksPage() {
       )}
 
       {linksQuery.isPending ? (
-        <LoadingState label="正在加载 Tracking Links…" />
+        <PageSkeleton label="正在加载 Tracking Links…" />
       ) : linksQuery.isError ? (
         <ErrorState
           message={

@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { isApiError } from '@/api/problem';
 import { getWorkspaceMe } from '@/api/workspaces';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
 import { queryKeys } from '@/lib/queryKeys';
 import { rememberWorkspace } from './last-workspace';
@@ -31,7 +31,7 @@ export function WorkspaceGate() {
   }, [meQuery.isSuccess, ws]);
 
   if (!ws) return <ForbiddenPage embedded />;
-  if (meQuery.isPending) return <LoadingState label="正在加载工作区权限…" />;
+  if (meQuery.isPending) return <PageSkeleton label="正在加载工作区权限…" />;
   if (meQuery.isError) {
     const error = meQuery.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {
@@ -48,7 +48,7 @@ export function WorkspaceGate() {
   }
 
   const me = meQuery.data;
-  if (!me) return <LoadingState label="正在加载工作区权限…" />;
+  if (!me) return <PageSkeleton label="正在加载工作区权限…" />;
 
   return (
     <WorkspaceMeContext.Provider value={me}>

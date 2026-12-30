@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getOffer } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { MissingResource } from '@/components/feedback/MissingResource';
 import { StatusBadge } from '@/features/affiliate/StatusBadge';
 import { queryKeys } from '@/lib/queryKeys';
@@ -17,7 +17,7 @@ export function OfferLayout() {
     queryFn: () => getOffer(ws, offerId),
   });
 
-  if (query.isPending) return <LoadingState label="正在加载 Offer…" />;
+  if (query.isPending) return <PageSkeleton label="正在加载 Offer…" />;
   if (query.isError) {
     const error = query.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {

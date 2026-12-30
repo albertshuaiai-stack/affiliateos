@@ -12,7 +12,7 @@ import {
 import { isApiError } from '@/api/problem';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { useToast } from '@/components/feedback/Toast';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -216,7 +216,7 @@ export function MembersPage() {
       </div>
 
       {listQuery.isPending ? (
-        <LoadingState label="正在加载成员…" />
+        <PageSkeleton label="正在加载成员…" />
       ) : listQuery.isError ? (
         <ErrorState
           message={isApiError(listQuery.error) ? listQuery.error.message : '加载成员列表失败'}

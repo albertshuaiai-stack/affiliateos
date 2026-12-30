@@ -6,7 +6,7 @@ import { listCampaigns } from '@/api/campaigns';
 import { isApiError } from '@/api/problem';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { Pagination } from '@/components/Pagination';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -266,7 +266,7 @@ export function CampaignsPage() {
       </Card>
 
       {listQuery.isPending ? (
-        <LoadingState label="正在加载 Campaign…" />
+        <PageSkeleton label="正在加载 Campaign…" />
       ) : listQuery.isError ? (
         <ErrorState
           message={isApiError(listQuery.error) ? listQuery.error.message : '加载 Campaign 列表失败'}

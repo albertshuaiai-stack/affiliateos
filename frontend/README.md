@@ -276,6 +276,18 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
   - P2-1 G9（Known limitation）：邀请列表/重发/撤销接口缺（页面已注明）；验收手册由小产/小稽改，README 记入 Known limitation。
   - P2-3 邀请接受页负向（改 ws / 改 token / 过期 / 已用）待联调验证；错误映射已覆盖 404/409/403。
 
+## P2 清理（小舍组件规范 / 小稽本轮 P2；commit 见下）
+
+- **骨架屏**（`components/feedback/PageSkeleton.tsx`）：页面级首次加载（列表/详情/首屏/WorkspaceGate/RootLayout 会话恢复）由 `LoadingState` 换为 `PageSkeleton`
+  （`role="status" aria-busy="true"` + `sr-only` 文案 + `aria-hidden` 占位脉冲）；`LoadingState` 仅保留用于行内/按钮旁（组件本身保留）。
+- **未保存变更提醒**（`features/campaigns/UnsavedChangesGuard.tsx`）：基于 `useBlocker` + `beforeunload`；表单 `isDirty` 时路由内跳转（含切 Tab/返回/侧栏）弹确认
+  「放弃未保存的更改？」（放弃并离开 / 继续编辑；低影响不勾选），刷新/关闭标签页触发浏览器提示；已接入 `CampaignOverviewPage`（编辑）与 `CampaignCreateForm`（新建独立页）。
+- **复制降级**（`CampaignTrackingLinksPage` 的 CopyButton）：剪贴板不可用/失败时不再静默 → toast「复制失败，请手动选择文本后按 Ctrl+C 复制。」（SecretRevealDialog 已有选中降级）。
+- **首跑清单 E2E**：`e2e/first-run.spec.ts`（page.route mock）：① 数据齐 → 4/5 已完成 + 进度条 aria-valuenow=4 + 第 5 步「稍后开放」+ 三个下一步链接（`/settings/integrations#traffic-source-accounts`、`/campaigns/camp-1?tab=launch-tasks`、`/campaigns/new`）；
+  ② 接口 500 → 该步「暂时无法检查」+「重试未加载的步骤」→ 恢复 4/5。E2E 共 9 条。
+- **axe 扫描**：未做（需新增 `@axe-core/playwright` 依赖，等依赖准入/确认后补；当前 a11y 靠组件规范人工走查 + 语义属性/焦点管理测试覆盖）。
+- 既有 P2 已关闭：F2 表单 `aria-describedby`（24 字段）、self-leave 核对 4-C（不升 P1）、Pagination 页码跳转、审计 IP/UA 口径、G9 Known limitation（见上）。
+
 ## 未落地（F2 之后 / 待接口）
 
 - 邀请接受（`/invite/:token`）、成员/邀请/角色管理页（4.1/4.2 已落 API；随 F1 后续或下一批）；
