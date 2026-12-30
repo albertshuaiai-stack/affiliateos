@@ -1,60 +1,19 @@
 import type { AnalyticsKpis, AnalyticsReportMeta, AnalyticsTotals } from '@/api/analytics';
-import { Badge, type BadgeVariant } from '@/components/ui/badge';
+import { Badge } from '@/components/ui/badge';
 import { statusLabel } from '@/lib/statusLabels';
+import {
+  formatCount,
+  formatMoney,
+  formatRatio,
+  formatRatioPercent,
+  reportStateVariant,
+} from './format';
 
 /**
- * 4.10.4 报表公共展示（概览 KPI / 表现页）：
- * - 金额/比率为后端 6 位 HALF_UP 字符串，前端只做展示格式化（不做金额算术）；NULL → 「—」，不显示 0 充数；
+ * 4.10.4 报表公共展示组件（概览 KPI / 表现页；非组件 helper 在 format.ts）：
+ * - 金额/比率为后端 6 位 HALF_UP 字符串，前端只做展示格式化；NULL → 「—」，不显示 0 充数；
  * - dataState 四态（FINAL/PROVISIONAL/PARTIAL/UNKNOWN）+ flags（词典 v1.1 中文）+ 后端 meta.disclosure（R3-05，不自拼）。
  */
-
-export function reportStateVariant(state: string): BadgeVariant {
-  switch (state) {
-    case 'FINAL':
-      return 'success';
-    case 'PROVISIONAL':
-      return 'info';
-    case 'PARTIAL':
-      return 'warning';
-    case 'UNKNOWN':
-      return 'secondary';
-    default:
-      return 'outline';
-  }
-}
-
-/** 展示用小数（仅展示格式化：四舍五入到 maxFraction 位；不参与金额汇总/换算）。NULL → 「—」。 */
-export function formatDecimal(value: string | null | undefined, maxFraction = 2): string {
-  if (value === null || value === undefined || value === '') return '—';
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return '—';
-  return parsed.toFixed(maxFraction);
-}
-
-export function formatMoney(value: string | null | undefined, currency?: string | null): string {
-  const text = formatDecimal(value);
-  if (text === '—') return text;
-  return currency ? `${text} ${currency}` : text;
-}
-
-export function formatRatioPercent(value: string | null | undefined): string {
-  if (value === null || value === undefined || value === '') return '—';
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return '—';
-  return `${(parsed * 100).toFixed(2)}%`;
-}
-
-export function formatRatio(value: string | null | undefined): string {
-  if (value === null || value === undefined || value === '') return '—';
-  const parsed = Number(value);
-  if (!Number.isFinite(parsed)) return '—';
-  return parsed.toFixed(2);
-}
-
-export function formatCount(value: number | null | undefined): string {
-  if (value === null || value === undefined) return '—';
-  return value.toLocaleString('zh-CN');
-}
 
 /** 数据状态 + flags + 时间窗/币种/公式版本/时区 + 刷新信息（R3-05 第 3 点必须带）。 */
 export function ReportMetaBar({ meta }: { meta: AnalyticsReportMeta }) {

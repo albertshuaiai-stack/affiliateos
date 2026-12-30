@@ -264,6 +264,73 @@ const PERFORMANCE_ROWS: Record<string, PerformanceRowFixture[]> = {
   ],
 };
 
+/** 后端 sortBy 白名单（与 AnalyticsReportService.SORT_FIELDS 一致；默认 cost；NULL 排最后）。 */
+const SORT_KEYS = [
+  'cost',
+  'clicks',
+  'impressions',
+  'conversions_approved',
+  'conversions_pending',
+  'commission_approved',
+  'commission_pending',
+  'roas',
+  'epc',
+  'cpa',
+  'cvr',
+  'ctr',
+  'contributionMargin',
+];
+
+function perfSortValue(row: PerformanceRowFixture, sortBy: string): number | null {
+  const measures = row.measures;
+  const kpis = row.kpis;
+  const num = (value: string | null): number | null =>
+    value === null || value === '' ? null : Number(value);
+  switch (sortBy) {
+    case 'cost':
+      return num(measures.cost);
+    case 'clicks':
+      return measures.clicks;
+    case 'impressions':
+      return measures.impressions;
+    case 'conversions_approved':
+      return measures.conversions.approved;
+    case 'conversions_pending':
+      return measures.conversions.pending;
+    case 'commission_approved':
+      return num(measures.commission.approved);
+    case 'commission_pending':
+      return num(measures.commission.pending);
+    case 'roas':
+      return num(kpis.roas);
+    case 'epc':
+      return num(kpis.epc);
+    case 'cpa':
+      return num(kpis.cpa);
+    case 'cvr':
+      return num(kpis.cvr);
+    case 'ctr':
+      return num(kpis.ctr);
+    default:
+      return num(kpis.contributionMargin);
+  }
+}
+
+function sortRows(
+  rows: PerformanceRowFixture[],
+  sortBy: string,
+  desc: boolean,
+): PerformanceRowFixture[] {
+  return [...rows].sort((left, right) => {
+    const a = perfSortValue(left, sortBy);
+    const b = perfSortValue(right, sortBy);
+    if (a === null && b === null) return 0;
+    if (a === null) return 1; // NULL 排最后（后端 compareNullable）
+    if (b === null) return -1;
+    return desc ? b - a : a - b;
+  });
+}
+
 function reportMeta(
   currency: string | null,
   dateFrom: string,
@@ -440,6 +507,15 @@ export const analyticsHandlers = [
     const currency = url.searchParams.get('currency');
     const page = Math.max(0, Number(url.searchParams.get('page') ?? '0'));
     const size = Math.max(1, Number(url.searchParams.get('size') ?? '20'));
+    const rawSortBy = url.searchParams.get('sortBy');
+    const sortBy = rawSortBy && rawSortBy.trim() !== '' ? rawSortBy.trim() : 'cost';
+    const desc = (url.searchParams.get('desc') ?? 'true') !== 'false';
+    if (!SORT_KEYS.includes(sortBy)) {
+      return HttpResponse.json(
+        { status: 400, title: 'Bad Request', code: 'INVALID_ANALYTICS_REQUEST' },
+        { status: 400 },
+      );
+    }
     if (!['campaign', 'offer', 'channel', 'content'].includes(groupBy)) {
       return HttpResponse.json(
         { status: 400, title: 'Bad Request', code: 'INVALID_ANALYTICS_REQUEST' },
@@ -455,21 +531,22 @@ export const analyticsHandlers = [
     const emptyRange = Boolean(dateFrom && dateFrom < '2026-01-01');
     const allRows = emptyRange ? [] : (PERFORMANCE_ROWS[groupBy] ?? []);
     const filtered = currency ? allRows.filter((row) => row.currency === currency) : allRows;
-    const content = filtered.slice(page * size, page * size + size);
+    const sorted = sortRows(filtered, sortBy, desc);
+    const content = sorted.slice(page * size, page * size + size);
     const meta = reportMeta(
       currency,
       dateFrom ?? '2026-12-01',
       dateTo ?? '2026-12-30',
-      filtered.length > 0 ? ['FX_MISSING'] : [],
-      filtered.length > 0 ? 'PROVISIONAL' : 'UNKNOWN',
+      sorted.length > 0 ? ['FX_MISSING'] : [],
+      sorted.length > 0 ? 'PROVISIONAL' : 'UNKNOWN',
     );
     return HttpResponse.json({
       meta,
       rows: content,
       page,
       size,
-      totalElements: filtered.length,
-      totalPages: Math.ceil(filtered.length / size),
+      totalElements: sorted.length,
+      totalPages: Math.ceil(sorted.length / size),
     });
   }),
 ];

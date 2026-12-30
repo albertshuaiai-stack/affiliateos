@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { http, HttpResponse } from 'msw';
 import { overrideWorkspaceMe, permissionsWithout, signInOwner } from '@/test/affiliate';
+import { API_BASE } from '@/test/msw/handlers';
+import { server } from '@/test/msw/server';
 import { renderApp } from '@/test/render-app';
 import { resetAuthState } from '@/test/reset-auth';
 
@@ -69,5 +72,55 @@ describe('F5 · Analytics 表现报表（4.10.4 performance）', () => {
     fireEvent.change(screen.getByLabelText('结束日期'), { target: { value: '2026-12-01' } });
     fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
     expect(await screen.findByText('开始日期不能晚于结束日期。')).toBeInTheDocument();
+  });
+
+  it('排序控件：默认花费降序（1000 CNY 在前）；切点击降序/升序改变行序；ROAS 升序时 NULL 排最后', async () => {
+    signInOwner();
+    overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
+    renderApp(['/w/ws-1/analytics/performance']);
+    await screen.findByText('US Cashback DRAFT');
+
+    const bodyRows = () => screen.getAllByRole('row').slice(1);
+    expect(within(bodyRows()[0]).getByText('UK Offer')).toBeInTheDocument();
+    expect(within(bodyRows()[1]).getByText('US Cashback DRAFT')).toBeInTheDocument();
+
+    // 点击降序：USD 2400 > CNY 800
+    fireEvent.change(screen.getByLabelText('排序字段'), { target: { value: 'clicks' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    await waitFor(() => {
+      expect(within(bodyRows()[0]).getByText('US Cashback DRAFT')).toBeInTheDocument();
+    });
+
+    // 点击升序：CNY 800 在前
+    fireEvent.change(screen.getByLabelText('排序顺序'), { target: { value: 'asc' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    await waitFor(() => {
+      expect(within(bodyRows()[0]).getByText('UK Offer')).toBeInTheDocument();
+    });
+
+    // ROAS 升序：CNY 0.72 在前；USD 为 NULL（不显示 0）→ 排最后
+    fireEvent.change(screen.getByLabelText('排序字段'), { target: { value: 'roas' } });
+    fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
+    await waitFor(() => {
+      expect(within(bodyRows()[0]).getByText('UK Offer')).toBeInTheDocument();
+    });
+    expect(within(bodyRows()[1]).getByText('US Cashback DRAFT')).toBeInTheDocument();
+  });
+
+  it('接口 400 → 中文提示（ErrorState）', async () => {
+    signInOwner();
+    overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
+    server.use(
+      http.get(`${API_BASE}/workspaces/:ws/analytics/performance`, () =>
+        HttpResponse.json(
+          { status: 400, title: 'Bad Request', code: 'INVALID_ANALYTICS_REQUEST' },
+          { status: 400 },
+        ),
+      ),
+    );
+    renderApp(['/w/ws-1/analytics/performance']);
+    expect(
+      await screen.findByText('查询参数无效（日期范围不合法或超过 366 天）。'),
+    ).toBeInTheDocument();
   });
 });
