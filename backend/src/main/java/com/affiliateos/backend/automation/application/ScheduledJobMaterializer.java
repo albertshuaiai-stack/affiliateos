@@ -58,13 +58,19 @@ public class ScheduledJobMaterializer {
         int skipped = 0;
         for (ScheduledJob job : jobs) {
             if (job.getJobKind() == ScheduledJobKind.ONE_OFF) {
+                Optional<TaskHandler> oneOffHandler = handlerRegistry.find(job.getTaskType());
+                if (oneOffHandler.isEmpty()) {
+                    job.recordError("HANDLER_NOT_FOUND",
+                            "No task handler is registered for task type " + job.getTaskType());
+                    job.markFailed(now);
+                    scheduledJobRepository.saveAndFlush(job);
+                    continue;
+                }
                 String key = job.getId() + ":once";
                 if (taskRunRepository.existsByWorkspaceIdAndIdempotencyKey(job.getWorkspaceId(), key)) {
                     skipped++;
                 } else {
-                    int maxAttempts = handlerRegistry.find(job.getTaskType())
-                            .map(handler -> Math.max(1, Math.min(handler.descriptor().maxAttempts(), 10)))
-                            .orElse(3);
+                    int maxAttempts = Math.max(1, Math.min(oneOffHandler.get().descriptor().maxAttempts(), 10));
                     taskRunRepository.save(TaskRun.createScheduled(
                             job.getWorkspaceId(), job.getId(), job.getTaskType(),
                             TaskTrigger.SCHEDULE, maxAttempts, key, now));

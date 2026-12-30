@@ -173,6 +173,11 @@ public class ScheduledJob {
         this.nextRunAt = null;
     }
 
+    public void markFailed(Instant now) {
+        this.status = ScheduledJobStatus.FAILED;
+        this.nextRunAt = null;
+    }
+
     @PrePersist
     protected void onCreate() {
         Instant now = Instant.now();

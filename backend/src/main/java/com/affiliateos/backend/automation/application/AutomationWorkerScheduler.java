@@ -30,8 +30,12 @@ public class AutomationWorkerScheduler {
         this.outboxWorkerRuntime = Objects.requireNonNull(outboxWorkerRuntime, "outboxWorkerRuntime cannot be null");
     }
 
+    /**
+     * Each loop runs on its own scheduler thread so a slow handler in one queue
+     * never blocks the materializer or the other queue (4.9 audit P2-2).
+     */
     @Scheduled(fixedDelayString = "${affiliateos.automation.worker.tick-interval-ms:3000}")
-    public void tick() {
+    public void materialize() {
         try {
             ScheduledJobMaterializer.MaterializeResult result = materializer.materializeOnce();
             if (result.runsCreated() > 0 || result.runsSkipped() > 0) {
@@ -41,6 +45,10 @@ public class AutomationWorkerScheduler {
         } catch (RuntimeException exception) {
             log.warn("Automation materializer tick failed: {}", exception.getClass().getSimpleName());
         }
+    }
+
+    @Scheduled(fixedDelayString = "${affiliateos.automation.worker.tick-interval-ms:3000}")
+    public void tickTasks() {
         try {
             WorkerRuntime.TickResult result = taskWorkerRuntime.tick();
             if (result.claimed() > 0 || result.recovered() > 0) {
@@ -50,6 +58,10 @@ public class AutomationWorkerScheduler {
         } catch (RuntimeException exception) {
             log.warn("Automation task worker tick failed: {}", exception.getClass().getSimpleName());
         }
+    }
+
+    @Scheduled(fixedDelayString = "${affiliateos.automation.worker.tick-interval-ms:3000}")
+    public void tickOutbox() {
         try {
             WorkerRuntime.TickResult result = outboxWorkerRuntime.tick();
             if (result.claimed() > 0 || result.recovered() > 0) {

@@ -146,6 +146,11 @@ class TaskRuntimePostgresIntegrationTests {
         TaskHandler slowHandler() {
             return new SlowHandler();
         }
+        @Bean
+        TaskHandler skipBigHandler() {
+            return new SkipBigHandler();
+        }
+
     }
 
     abstract static class BaseHandler implements TaskHandler {
@@ -315,6 +320,20 @@ class TaskRuntimePostgresIntegrationTests {
         }
     }
 
+
+    static class SkipBigHandler extends BaseHandler {
+        SkipBigHandler() {
+            super("test.skip_big", 3, 30);
+        }
+
+        @Override
+        public TaskResult execute(TaskContext context) {
+            ObjectNode output = JSON.createObjectNode();
+            output.put("blob", "x".repeat(3000));
+            return TaskResult.skipped(output);
+        }
+    }
+
     @Autowired
     private TaskRunRepository taskRunRepository;
 
@@ -449,6 +468,33 @@ class TaskRuntimePostgresIntegrationTests {
         WorkerRuntime runtime = runtime("task-one-off");
         assertEquals(1, runtime.tick().succeeded());
         assertEquals(TaskRunStatus.SUCCEEDED, taskRunRepository.findById(run.getId()).orElseThrow().getStatus());
+    }
+
+
+    @Test
+    void skippedBigOutputKeepsSkippedFlag() {
+        TaskRun run = createRun("test.skip_big", 3);
+        assertEquals(1, runtime("task-skip-big").tick().succeeded());
+        Map<String, Object> output = taskRunRepository.findById(run.getId()).orElseThrow().getOutputSummary();
+        assertEquals(Boolean.TRUE, output.get("truncated"));
+        assertEquals(Boolean.TRUE, output.get("skipped"));
+    }
+
+    @Test
+    void oneOffJobWithoutHandlerFailsSafely() {
+        ScheduledJob job = scheduledJobRepository.saveAndFlush(ScheduledJob.createOneOff(
+                workspace.getId(), "sys.one_off.missing", "test.no_such_handler", Map.of(),
+                Instant.now().minusSeconds(5), null));
+        ScheduledJobMaterializer.MaterializeResult result = materializer.materializeOnce();
+        assertEquals(0, result.runsCreated());
+        ScheduledJob after = scheduledJobRepository.findById(job.getId()).orElseThrow();
+        assertEquals(ScheduledJobStatus.FAILED, after.getStatus());
+        assertEquals("HANDLER_NOT_FOUND", after.getLastErrorCode());
+        assertNull(after.getNextRunAt());
+        assertEquals(0, count("SELECT COUNT(*) FROM task_runs WHERE scheduled_job_id = ?", job.getId()));
+        assertEquals(0, materializer.materializeOnce().runsCreated());
+        assertEquals(0, count("SELECT COUNT(*) FROM task_runs WHERE scheduled_job_id = ?", job.getId()));
+        assertEquals(0, runtime("task-one-off-missing").tick().claimed());
     }
 
     @Test

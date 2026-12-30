@@ -312,6 +312,21 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "commission_rule_tiers", "UPDATE", true);
             assertPrivilege(statement, "commission_rule_tiers", "DELETE", true);
 
+            assertPrivilege(statement, "outbox_events", "SELECT", true);
+            assertPrivilege(statement, "outbox_events", "INSERT", true);
+            assertPrivilege(statement, "outbox_events", "UPDATE", true);
+            assertPrivilege(statement, "outbox_events", "DELETE", false);
+
+            assertPrivilege(statement, "scheduled_jobs", "SELECT", true);
+            assertPrivilege(statement, "scheduled_jobs", "INSERT", true);
+            assertPrivilege(statement, "scheduled_jobs", "UPDATE", true);
+            assertPrivilege(statement, "scheduled_jobs", "DELETE", false);
+
+            assertPrivilege(statement, "task_runs", "SELECT", true);
+            assertPrivilege(statement, "task_runs", "INSERT", true);
+            assertPrivilege(statement, "task_runs", "UPDATE", true);
+            assertPrivilege(statement, "task_runs", "DELETE", false);
+
             assertPrivilege(statement, "audit_logs", "SELECT", false);
             assertPrivilege(
                     statement,

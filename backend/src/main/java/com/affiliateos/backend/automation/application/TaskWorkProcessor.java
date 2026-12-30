@@ -7,6 +7,8 @@ import com.affiliateos.backend.automation.application.runtime.WorkItem;
 import com.affiliateos.backend.automation.application.runtime.WorkOutcome;
 import com.affiliateos.backend.automation.application.runtime.WorkProcessor;
 
+import jakarta.annotation.PreDestroy;
+
 import org.springframework.stereotype.Component;
 
 import tools.jackson.core.type.TypeReference;
@@ -15,10 +17,19 @@ import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
 
 @Component
 public class TaskWorkProcessor implements WorkProcessor {
@@ -29,6 +40,12 @@ public class TaskWorkProcessor implements WorkProcessor {
     private final TaskHandlerRegistry registry;
     private final JsonMapper jsonMapper;
     private final Clock clock;
+    private final AtomicInteger handlerThreadCounter = new AtomicInteger();
+    private final ExecutorService handlerExecutor = Executors.newCachedThreadPool(runnable -> {
+        Thread thread = new Thread(runnable, "automation-task-handler-" + handlerThreadCounter.incrementAndGet());
+        thread.setDaemon(true);
+        return thread;
+    });
 
     public TaskWorkProcessor(TaskHandlerRegistry registry, JsonMapper jsonMapper, Clock clock) {
         this.registry = registry;
@@ -56,14 +73,40 @@ public class TaskWorkProcessor implements WorkProcessor {
                 item.deadlineAt(),
                 item.idempotencyKey()
         );
+
+        long timeoutMillis = Long.MAX_VALUE;
+        if (item.deadlineAt() != null) {
+            Duration remaining = Duration.between(clock.instant(), item.deadlineAt());
+            if (remaining.isNegative() || remaining.isZero()) {
+                return WorkOutcome.failure("TIMEOUT", true, "Task execution exceeded its deadline");
+            }
+            timeoutMillis = Math.max(1L, remaining.toMillis());
+        }
+
         TaskResult result;
+        Future<TaskResult> future = handlerExecutor.submit(() -> handler.execute(context));
         try {
-            result = handler.execute(context);
-        } catch (RuntimeException | Error exception) {
+            result = timeoutMillis == Long.MAX_VALUE
+                    ? future.get()
+                    : future.get(timeoutMillis, TimeUnit.MILLISECONDS);
+        } catch (TimeoutException exception) {
+            future.cancel(true);
+            return WorkOutcome.failure("TIMEOUT", true, "Task execution exceeded its deadline");
+        } catch (InterruptedException exception) {
+            future.cancel(true);
+            Thread.currentThread().interrupt();
+            return WorkOutcome.failure("TRANSIENT_FAILURE", true, "Task execution was interrupted");
+        } catch (ExecutionException exception) {
+            Throwable cause = exception.getCause() == null ? exception : exception.getCause();
+            return WorkOutcome.failure(
+                    "HANDLER_UNEXPECTED", false,
+                    "Handler threw an unexpected exception (" + cause.getClass().getSimpleName() + ")");
+        } catch (RuntimeException exception) {
             return WorkOutcome.failure(
                     "HANDLER_UNEXPECTED", false,
                     "Handler threw an unexpected exception (" + exception.getClass().getSimpleName() + ")");
         }
+
         if (item.deadlineAt() != null && clock.instant().isAfter(item.deadlineAt())) {
             return WorkOutcome.failure("TIMEOUT", true, "Task execution exceeded its deadline");
         }
@@ -80,6 +123,11 @@ public class TaskWorkProcessor implements WorkProcessor {
         };
     }
 
+    @PreDestroy
+    public void close() {
+        handlerExecutor.shutdownNow();
+    }
+
     private Map<String, Object> summarize(JsonNode outputSummary, boolean skipped) {
         Map<String, Object> summary = new LinkedHashMap<>();
         if (outputSummary != null && outputSummary.isObject()) {
@@ -94,10 +142,20 @@ public class TaskWorkProcessor implements WorkProcessor {
         try {
             String json = jsonMapper.writeValueAsString(summary);
             if (json.getBytes(StandardCharsets.UTF_8).length > MAX_OUTPUT_BYTES) {
-                return Map.of("truncated", true);
+                Map<String, Object> truncated = new LinkedHashMap<>();
+                truncated.put("truncated", true);
+                if (skipped) {
+                    truncated.put("skipped", true);
+                }
+                return truncated;
             }
         } catch (RuntimeException exception) {
-            return Map.of("truncated", true);
+            Map<String, Object> truncated = new LinkedHashMap<>();
+            truncated.put("truncated", true);
+            if (skipped) {
+                truncated.put("skipped", true);
+            }
+            return truncated;
         }
         return summary;
     }

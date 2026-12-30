@@ -12,6 +12,8 @@ import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
 
+import org.junit.jupiter.api.Test;
+
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -27,6 +29,7 @@ import java.util.Set;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Minimal ArchUnit rule set R1-R8 from 06 §4.4. New modules (affiliate,
@@ -79,6 +82,42 @@ class ModuleBoundaryArchitectureTests {
             throw new IllegalStateException("Unable to read archunit allowlist", exception);
         }
         return allowlist;
+    }
+
+    // P2-5: the allowlist is frozen; adding an entry requires updating the approved baseline here.
+    @Test
+    void allowlistMatchesApprovedBaseline() {
+        Map<String, Set<String>> expected = new LinkedHashMap<>();
+        expected.put("identity.application.UserRegistrationService", Set.of(
+                "authorization.domain.", "authorization.infrastructure.", "membership.domain.",
+                "membership.infrastructure.", "workspace.domain.", "workspace.infrastructure."));
+        expected.put("workspace.application.WorkspaceCreationService", Set.of(
+                "authorization.domain.", "authorization.infrastructure.", "identity.domain.",
+                "identity.infrastructure.", "membership.domain.", "membership.infrastructure."));
+        expected.put("membership.application.WorkspaceMemberManagementService", Set.of(
+                "authorization.domain.", "authorization.infrastructure.", "identity.domain.", "workspace.domain.",
+                "workspace.infrastructure."));
+        expected.put("membership.application.WorkspaceMemberInvitationService", Set.of(
+                "identity.domain.", "identity.infrastructure.", "workspace.domain.", "workspace.infrastructure."));
+        expected.put("membership.application.WorkspaceMemberInvitationAcceptanceService", Set.of(
+                "authorization.domain.", "authorization.infrastructure.", "identity.domain.",
+                "identity.infrastructure.", "workspace.domain.", "workspace.infrastructure."));
+        expected.put("membership.application.WorkspaceMemberInvitationRevocationService", Set.of(
+                "identity.domain.", "workspace.infrastructure."));
+        expected.put("membership.application.WorkspaceMembershipQueryService", Set.of("identity.domain."));
+        expected.put("membership.domain.WorkspaceMemberInvitation", Set.of("identity.domain.", "workspace.domain."));
+        expected.put("membership.domain.WorkspaceMembership", Set.of(
+                "authorization.domain.", "identity.domain.", "workspace.domain."));
+        expected.put("membership.web.MembershipRoleResponse", Set.of("authorization.domain."));
+        expected.put("membership.web.WorkspaceMembershipResponse", Set.of("authorization.domain.", "identity.domain."));
+        expected.put("authorization.application.WorkspaceAuthorizationService", Set.of(
+                "identity.domain.", "membership.domain.", "workspace.domain."));
+        expected.put("authorization.infrastructure.WorkspaceAuthorizationRepository", Set.of("membership.domain."));
+        expected.put("platform.exception.ApiExceptionHandler", Set.of(
+                "authorization.application.", "identity.application.", "identity.web.",
+                "membership.application.", "membership.web."));
+        expected.put("platform.security.JwtKeyConfiguration", Set.of("identity.application."));
+        assertEquals(expected, allowlist());
     }
 
     private static String relativeName(JavaClass javaClass) {

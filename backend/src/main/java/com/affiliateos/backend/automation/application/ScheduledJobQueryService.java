@@ -25,23 +25,21 @@ public class ScheduledJobQueryService {
 
     private final ScheduledJobRepository scheduledJobRepository;
     private final WorkspaceAuthorizationService authorizationService;
-    private final ScheduledJobCatalogService catalogService;
 
     public ScheduledJobQueryService(
             ScheduledJobRepository scheduledJobRepository,
-            WorkspaceAuthorizationService authorizationService,
-            ScheduledJobCatalogService catalogService
+            WorkspaceAuthorizationService authorizationService
     ) {
         this.scheduledJobRepository = scheduledJobRepository;
         this.authorizationService = authorizationService;
-        this.catalogService = catalogService;
     }
 
     /**
-     * Read endpoint for Phase 1. Ensures the system catalog jobs exist for the
-     * workspace (idempotent, under the workspace lock) before listing.
+     * Pure read endpoint for Phase 1. Catalog jobs are registered explicitly by
+     * the owning task modules (4.7/4.10) through ScheduledJobCatalogService;
+     * reading must not write (4.9 audit P2-6).
      */
-    @Transactional
+    @Transactional(readOnly = true)
     public Page<ScheduledJobView> list(
             UUID workspaceId,
             UUID actorUserId,
@@ -54,8 +52,6 @@ public class ScheduledJobQueryService {
         TaskRunQueryService.validatePagination(page, size);
         ScheduledJobStatus statusFilter = parseStatus(status);
         String taskTypeFilter = taskType == null || taskType.isBlank() ? null : taskType.trim();
-
-        catalogService.ensureJobsForWorkspace(workspaceId);
 
         Specification<ScheduledJob> specification = (root, query, cb) -> {
             List<Predicate> predicates = new ArrayList<>();

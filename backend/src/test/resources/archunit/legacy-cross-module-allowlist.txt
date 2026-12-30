@@ -1,18 +1,18 @@
-# Frozen legacy cross-module allowlist (06 §4.5; only shrink, never grow).
+# Frozen legacy cross-module allowlist (06 §4.5; measured baseline 2026-12-30; only shrink, never grow).
 # Format: <source class without com.affiliateos.backend. prefix> -> <allowed target package prefixes>
 # Shared kernel (platform.., workspace.api.., authorization.application.., audit.application..) is always allowed.
-identity.application.UserRegistrationService -> workspace., membership., authorization.
-workspace.application.WorkspaceCreationService -> identity., membership., authorization.
-membership.application.WorkspaceMemberManagementService -> workspace., identity., authorization.
-membership.application.WorkspaceMemberInvitationService -> workspace., identity.
-membership.application.WorkspaceMemberInvitationAcceptanceService -> workspace., identity., authorization.
-membership.application.WorkspaceMemberInvitationRevocationService -> workspace., identity.
-membership.application.WorkspaceMembershipQueryService -> identity.
-membership.domain.WorkspaceMemberInvitation -> workspace., identity.
-membership.domain.WorkspaceMembership -> workspace., identity., authorization.
-membership.web.MembershipRoleResponse -> authorization.
-membership.web.WorkspaceMembershipResponse -> authorization., identity.
-authorization.application.WorkspaceAuthorizationService -> membership., workspace., identity.
-authorization.infrastructure.WorkspaceAuthorizationRepository -> membership.
-platform.exception.ApiExceptionHandler -> identity., membership., authorization.
-platform.security.JwtKeyConfiguration -> identity.
+identity.application.UserRegistrationService -> authorization.domain., authorization.infrastructure., membership.domain., membership.infrastructure., workspace.domain., workspace.infrastructure.
+workspace.application.WorkspaceCreationService -> authorization.domain., authorization.infrastructure., identity.domain., identity.infrastructure., membership.domain., membership.infrastructure.
+membership.application.WorkspaceMemberManagementService -> authorization.domain., authorization.infrastructure., identity.domain., workspace.domain., workspace.infrastructure.
+membership.application.WorkspaceMemberInvitationService -> identity.domain., identity.infrastructure., workspace.domain., workspace.infrastructure.
+membership.application.WorkspaceMemberInvitationAcceptanceService -> authorization.domain., authorization.infrastructure., identity.domain., identity.infrastructure., workspace.domain., workspace.infrastructure.
+membership.application.WorkspaceMemberInvitationRevocationService -> identity.domain., workspace.infrastructure.
+membership.application.WorkspaceMembershipQueryService -> identity.domain.
+membership.domain.WorkspaceMemberInvitation -> identity.domain., workspace.domain.
+membership.domain.WorkspaceMembership -> authorization.domain., identity.domain., workspace.domain.
+membership.web.MembershipRoleResponse -> authorization.domain.
+membership.web.WorkspaceMembershipResponse -> authorization.domain., identity.domain.
+authorization.application.WorkspaceAuthorizationService -> identity.domain., membership.domain., workspace.domain.
+authorization.infrastructure.WorkspaceAuthorizationRepository -> membership.domain.
+platform.exception.ApiExceptionHandler -> authorization.application., identity.application., identity.web., membership.application., membership.web.
+platform.security.JwtKeyConfiguration -> identity.application.

@@ -203,6 +203,8 @@ class OutboxServicePostgresIntegrationTests {
         assertEquals(0, count("SELECT COUNT(*) FROM outbox_events WHERE aggregate_id = ?", "agg-rollback"));
 
         assertThrows(IllegalArgumentException.class, () -> tx.execute(status -> outboxEventService.append(
+                new OutboxEvent("offer.created", workspace.getId(), "OFFER", "x", jsonMapper.createObjectNode(), null))));
+        assertThrows(IllegalArgumentException.class, () -> tx.execute(status -> outboxEventService.append(
                 new OutboxEvent("Bad.Type.Name", workspace.getId(), "X", "x", jsonMapper.createObjectNode(), null))));
         assertThrows(IllegalArgumentException.class, () -> tx.execute(status -> outboxEventService.append(
                 new OutboxEvent("tracking.conversion.created", workspace.getId(), "X", "x",
