@@ -386,7 +386,8 @@ class TrackingManagementApiPostgresIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tried").value(1))
                 .andExpect(jsonPath("$.matched").value(1))
-                .andExpect(jsonPath("$.changed").value(0));
+                .andExpect(jsonPath("$.changed").value(0))
+                .andExpect(jsonPath("$.truncated").value(false));
         assertEquals(1, count("SELECT COUNT(*) FROM attribution_records WHERE conversion_id = ?", c1));
         assertEquals(1, count("SELECT attribution_version FROM conversions WHERE id = ?", c1));
         assertEquals(1, audit(ws, "TRACKING_CONVERSIONS_REMATCHED"));
@@ -445,7 +446,8 @@ class TrackingManagementApiPostgresIntegrationTests {
                 .andExpect(jsonPath("$.code").value("CONVERSION_NOT_FOUND"));
         assertEquals(auditsBefore, audit(ws, "TRACKING_CONVERSIONS_REMATCHED"));
         String auditMeta = stringQuery("SELECT metadata::text FROM audit_logs WHERE workspace_id = ? AND action = 'TRACKING_CONVERSIONS_REMATCHED' ORDER BY created_at DESC LIMIT 1", ws);
-        assertTrue(auditMeta.contains("tried") && auditMeta.contains("matched") && auditMeta.contains("unmatched") && auditMeta.contains("ambiguous"));
+        assertTrue(auditMeta.contains("tried") && auditMeta.contains("matched") && auditMeta.contains("unmatched")
+                && auditMeta.contains("ambiguous") && auditMeta.contains("truncated"));
         assertNotNull(rematch);
     }
 

@@ -87,7 +87,9 @@ public class RematchService {
         workspaceLookup.lockForUpdate(workspaceId).orElseThrow(WorkspaceAccessDeniedException::new);
         authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, TrackingPermissions.MANAGE);
 
-        List<UUID> candidateIds = selectCandidates(workspaceId, conversionIds, all, dateFrom, dateTo);
+        Selection selection = selectCandidates(workspaceId, conversionIds, all, dateFrom, dateTo);
+        List<UUID> candidateIds = selection.ids();
+        boolean truncated = selection.truncated();
         int tried = 0;
         int matched = 0;
         int unmatched = 0;
@@ -106,10 +108,24 @@ public class RematchService {
                 case AMBIGUOUS -> ambiguous++;
                 default -> unmatched++;
             }
-            if (current.isPresent() && sameAsCurrent(current.get(), resolution)) {
+            LocalDate campaignLocalDate = null;
+            if (resolution.attributed() && resolution.accountTimezone() != null) {
+                Instant effective = conversion.getConversionTime() == null
+                        ? conversion.getReceivedAt() : conversion.getConversionTime();
+                try {
+                    campaignLocalDate = effective.atZone(ZoneId.of(resolution.accountTimezone())).toLocalDate();
+                } catch (DateTimeException exception) {
+                    campaignLocalDate = null;
+                }
+            }
+            boolean same = current.isPresent() && sameAsCurrent(current.get(), resolution)
+                    && Objects.equals(conversion.getCampaignLocalDate(), campaignLocalDate);
+            if (same) {
                 continue;
             }
-            int nextVersion = current.map(record -> record.getAttributionVersion() + 1).orElse(1);
+            List<AttributionRecord> existingVersions = attributionRepository
+                    .findAllByWorkspaceIdAndConversionIdOrderByAttributionVersionDesc(workspaceId, conversionId);
+            int nextVersion = existingVersions.isEmpty() ? 1 : existingVersions.get(0).getAttributionVersion() + 1;
             if (current.isPresent()) {
                 AttributionRecord previous = current.get();
                 previous.deactivate(now);
@@ -124,16 +140,6 @@ public class RematchService {
                     AttributionMethod.PLATFORM_LAST_CLICK_SUBID, "platform", AttributionResolver.MODEL_VERSION,
                     nextVersion, true, AttributionResolver.RULE_VERSION, conversion.getSubidRaw(),
                     conversion.getSubid2Raw(), null, "v1", resolution.attributed() ? now : null, now));
-            LocalDate campaignLocalDate = null;
-            if (resolution.attributed() && resolution.accountTimezone() != null) {
-                Instant effective = conversion.getConversionTime() == null
-                        ? conversion.getReceivedAt() : conversion.getConversionTime();
-                try {
-                    campaignLocalDate = effective.atZone(ZoneId.of(resolution.accountTimezone())).toLocalDate();
-                } catch (DateTimeException exception) {
-                    campaignLocalDate = null;
-                }
-            }
             conversion.applyAttribution(
                     AttributionResolver.TRAFFIC_SOURCE_GOOGLE_ADS, resolution.externalAccountId(),
                     resolution.externalCampaignId(), resolution.externalAdgroupId(), "", resolution.externalClickId(),
@@ -149,13 +155,17 @@ public class RematchService {
         metadata.put("unmatched", unmatched);
         metadata.put("ambiguous", ambiguous);
         metadata.put("changed", changed);
+        metadata.put("truncated", truncated);
         auditLogService.recordSuccess(actorUserId, workspaceId, "TRACKING_CONVERSIONS_REMATCHED", "WORKSPACE",
                 workspaceId.toString(), metadata);
-        return new RematchResult(tried, matched, unmatched, ambiguous, changed);
+        return new RematchResult(tried, matched, unmatched, ambiguous, changed, truncated);
     }
 
-    private List<UUID> selectCandidates(UUID workspaceId, List<UUID> conversionIds, Boolean all,
-                                        LocalDate dateFrom, LocalDate dateTo) {
+    private record Selection(List<UUID> ids, boolean truncated) {
+    }
+
+    private Selection selectCandidates(UUID workspaceId, List<UUID> conversionIds, Boolean all,
+                                       LocalDate dateFrom, LocalDate dateTo) {
         boolean hasIds = conversionIds != null && !conversionIds.isEmpty();
         boolean selectAll = Boolean.TRUE.equals(all);
         boolean hasDates = dateFrom != null || dateTo != null;
@@ -185,16 +195,19 @@ public class RematchService {
                         .orElseThrow(ConversionNotFoundException::new);
                 ids.add(id);
             }
-            return ids;
+            return new Selection(ids, false);
         }
-        List<Conversion> scanned = selectAll
+        // Fetch one extra row to detect that more candidates exist beyond the scan cap.
+        List<Conversion> found = selectAll
                 ? conversionRepository.findAllByWorkspaceIdOrderByReceivedAtAscIdAsc(
-                        workspaceId, PageRequest.of(0, MAX_SCAN))
+                        workspaceId, PageRequest.of(0, MAX_SCAN + 1))
                 : conversionRepository.findAllByWorkspaceIdAndReceivedAtBetweenOrderByReceivedAtAscIdAsc(
                         workspaceId,
                         dateFrom.atStartOfDay(ZoneOffset.UTC).toInstant(),
                         dateTo.plusDays(1).atStartOfDay(ZoneOffset.UTC).toInstant(),
-                        PageRequest.of(0, MAX_SCAN));
+                        PageRequest.of(0, MAX_SCAN + 1));
+        boolean truncated = found.size() > MAX_SCAN;
+        List<Conversion> scanned = truncated ? found.subList(0, MAX_SCAN) : found;
         List<UUID> ids = new ArrayList<>();
         for (Conversion conversion : scanned) {
             Optional<AttributionRecord> current = attributionRepository
@@ -203,7 +216,7 @@ public class RematchService {
                 ids.add(conversion.getId());
             }
         }
-        return ids;
+        return new Selection(ids, truncated);
     }
 
     private static boolean sameAsCurrent(AttributionRecord record, AttributionResolver.Resolution resolution) {

@@ -211,6 +211,21 @@ class TrackingReconciliationPostgresIntegrationTests {
                 .findAllByWorkspaceIdAndReportDateBetweenOrderByReportDateDescAsOfDesc(
                         workspace.getId(), dayBefore, dayBefore);
         assertEquals(2, rows.size());
+        // P1-1: reconciliation.completed published in the same transaction as the run
+        assertEquals(1, count("SELECT COUNT(*) FROM outbox_events WHERE workspace_id = ? AND event_type = 'tracking.reconciliation.completed'",
+                workspace.getId()));
+        Map<String, Object> outbox = jdbcTemplate.queryForMap(
+                "SELECT aggregate_type, aggregate_id, dedupe_key, payload::text AS payload FROM outbox_events "
+                        + "WHERE workspace_id = ? AND event_type = 'tracking.reconciliation.completed'", workspace.getId());
+        assertEquals("RECONCILIATION_RUN", outbox.get("aggregate_type"));
+        assertEquals(run.runId().toString(), outbox.get("aggregate_id"));
+        assertEquals("reconciliation.completed:" + run.runId(), outbox.get("dedupe_key"));
+        // jsonb text output uses spaces after ":" and ","; normalize before substring checks
+        String outboxPayload = ((String) outbox.get("payload")).replaceAll("\\s", "");
+        assertTrue(outboxPayload.contains("\"cells\":2"), outboxPayload);
+        assertTrue(outboxPayload.contains("\"workspaceId\":\"" + workspace.getId() + "\""), outboxPayload);
+        assertTrue(outboxPayload.contains("\"trigger\":\"MANUAL\""), outboxPayload);
+        assertTrue(outboxPayload.contains("\"status\":\"SUCCEEDED\""), outboxPayload);
         ReconciliationRecord adGroupRow = rows.stream().filter(r -> "222".equals(r.getGoogleAdsAdgroupId())).findFirst().orElseThrow();
         assertEquals("CNY", adGroupRow.getCostCurrency());
         assertEquals(230L, adGroupRow.getClicks());
@@ -280,6 +295,11 @@ class TrackingReconciliationPostgresIntegrationTests {
                 now.minusSeconds(3600), null).isEmpty());
         assertTrue(reconciliationService.query(workspace.getId(), owner.getId(), campaign.getId(), offer.getId(),
                 dayBefore, dayBefore, null, "cell").size() == 2);
+        // P2-2: adgroup grouping keys on the internal adgroupId (campaign-level cell has none -> separate row)
+        List<ReconciliationRecordView> byAdgroup = reconciliationService.query(
+                workspace.getId(), owner.getId(), null, null, dayBefore, dayBefore, null, "adgroup");
+        assertEquals(2, byAdgroup.size());
+        assertTrue(byAdgroup.stream().anyMatch(v -> !v.flags().isEmpty() || v.conversionsApproved() == 1));
         assertThrows(RuntimeException.class, () -> reconciliationService.query(
                 workspace.getId(), member.getId(), null, null, dayBefore, dayBefore, null, null));
         assertThrows(RuntimeException.class, () -> reconciliationService.query(
@@ -311,7 +331,11 @@ class TrackingReconciliationPostgresIntegrationTests {
         FreshnessScanResult stale = freshnessService.scan(workspace.getId());
         assertEquals(1, stale.stale());
         assertEquals("STALE", stringQuery("SELECT status FROM data_sync_state WHERE workspace_id = ?", workspace.getId()));
-        assertTrue(count("SELECT COUNT(*) FROM data_quality_events WHERE workspace_id = ? AND code = 'STALE_FEED'", workspace.getId()) >= 1);
+        assertEquals(1, count("SELECT COUNT(*) FROM data_quality_events WHERE workspace_id = ? AND code = 'STALE_FEED'", workspace.getId()));
+        // P2-3: a second scan while still STALE on the same UTC day keeps exactly one quality event
+        FreshnessScanResult staleAgain = freshnessService.scan(workspace.getId());
+        assertEquals(1, staleAgain.stale());
+        assertEquals(1, count("SELECT COUNT(*) FROM data_quality_events WHERE workspace_id = ? AND code = 'STALE_FEED'", workspace.getId()));
         updateLastSuccess(workspace.getId(), now.minusSeconds(25 * 3600));
         FreshnessScanResult disconnected = freshnessService.scan(workspace.getId());
         assertEquals(1, disconnected.disconnected());

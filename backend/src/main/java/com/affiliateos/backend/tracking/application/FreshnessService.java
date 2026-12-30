@@ -65,15 +65,17 @@ public class FreshnessService {
             if (next != previous) {
                 state.changeStatus(next, now);
                 syncStateRepository.saveAndFlush(state);
-                if (next == SyncStatus.STALE) {
-                    recordQuality(workspaceId, state, "STALE_FEED", QualitySeverity.WARN,
-                            "feed has not delivered data within the stale threshold",
-                            "STALE_FEED:" + state.getTrafficSourceAccountId() + ":" + utcDay, now);
-                } else if (next == SyncStatus.DISCONNECTED) {
-                    recordQuality(workspaceId, state, "DISCONNECTED_ACCOUNT", QualitySeverity.ERROR,
-                            "feed has not delivered data within the disconnect threshold",
-                            "DISCONNECTED_ACCOUNT:" + state.getTrafficSourceAccountId() + ":" + utcDay, now);
-                }
+            }
+            // Daily alert semantics: a persistently stale/disconnected account records one quality event
+            // per account and UTC day (dedupe key), independent of status transitions.
+            if (next == SyncStatus.STALE) {
+                recordQuality(workspaceId, state, "STALE_FEED", QualitySeverity.WARN,
+                        "feed has not delivered data within the stale threshold",
+                        "STALE_FEED:" + state.getTrafficSourceAccountId() + ":" + utcDay, now);
+            } else if (next == SyncStatus.DISCONNECTED) {
+                recordQuality(workspaceId, state, "DISCONNECTED_ACCOUNT", QualitySeverity.ERROR,
+                        "feed has not delivered data within the disconnect threshold",
+                        "DISCONNECTED_ACCOUNT:" + state.getTrafficSourceAccountId() + ":" + utcDay, now);
             }
             switch (next) {
                 case FRESH -> fresh++;
