@@ -1,4 +1,3 @@
-import { env } from '@/lib/env';
 import {
   ApiError,
   NETWORK_ERROR_CODE,
@@ -7,6 +6,7 @@ import {
   type ApiFieldError,
 } from './problem';
 import { getAccessToken, refreshAccessToken } from './session';
+import { apiUrl } from './url';
 
 /**
  * API client 基础（F0）：
@@ -25,12 +25,9 @@ export interface ApiRequestOptions extends Omit<RequestInit, 'body' | 'headers'>
   retryOn401?: boolean;
 }
 
+/** 拼接 API URL（同源；只允许站内相对路径；实现在 ./url）。 */
 export function buildApiUrl(path: string): string {
-  if (/^[a-z][a-z0-9+.-]*:/i.test(path)) {
-    throw new Error('apiRequest: path must be site-relative (absolute URLs are not allowed)');
-  }
-  const normalized = path.startsWith('/') ? path : `/${path}`;
-  return `${env.apiBase}${normalized}`;
+  return apiUrl(path);
 }
 
 function isAbortError(error: unknown): boolean {

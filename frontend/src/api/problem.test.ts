@@ -29,6 +29,13 @@ describe('problem', () => {
       '你没有访问该资源或执行该操作的权限',
     );
     expect(problemMessage('INVALID_CREDENTIALS', 401)).toBe('邮箱或密码错误');
+    // 4.3 Affiliate（F2）
+    expect(problemMessage('INVALID_AFFILIATE_STATE', 409)).toBe(
+      '资源当前状态不允许该操作，请刷新后重试',
+    );
+    expect(problemMessage('COMMISSION_RULE_OVERLAP', 409)).toBe(
+      '佣金规则的生效期间与现有 ACTIVE 规则重叠',
+    );
   });
 
   it('未知 code 时 4xx 用 detail 兜底，5xx 不暴露 detail', () => {

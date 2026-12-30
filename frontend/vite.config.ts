@@ -31,6 +31,10 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
+    environmentOptions: {
+      // 固定 jsdom 源（MSW handlers 与 apiUrl() 的同源绝对 URL 都基于它）
+      jsdom: { url: 'http://localhost:3000/' },
+    },
     setupFiles: ['./src/test/setup.ts'],
     css: false,
     restoreMocks: true,

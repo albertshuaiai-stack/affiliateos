@@ -14,4 +14,28 @@ export const queryKeys = {
   me: (workspaceId: string) => wsKey(workspaceId, 'me'),
   /** 工作区列表（非 ws 作用域） */
   workspaces: () => ['workspaces'] as const,
+  /** 当前登录用户（GET /auth/me；非 ws 作用域） */
+  authMe: () => ['auth', 'me'] as const,
+  /** 4.3 Affiliate（F2）——全部以 ['ws', workspaceId, 'affiliate', ...] 开头，切 ws 时按 ['ws', id] 整体清除 */
+  affiliate: {
+    all: (workspaceId: string) => wsKey(workspaceId, 'affiliate'),
+    networks: (workspaceId: string, status = '') =>
+      wsKey(workspaceId, 'affiliate', 'networks', status),
+    networkAccounts: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'affiliate', 'network-accounts', 'list', params),
+    networkAccount: (workspaceId: string, accountId: string) =>
+      wsKey(workspaceId, 'affiliate', 'network-accounts', 'detail', accountId),
+    programs: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'affiliate', 'programs', 'list', params),
+    program: (workspaceId: string, programId: string) =>
+      wsKey(workspaceId, 'affiliate', 'programs', 'detail', programId),
+    offers: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'affiliate', 'offers', 'list', params),
+    offer: (workspaceId: string, offerId: string) =>
+      wsKey(workspaceId, 'affiliate', 'offers', 'detail', offerId),
+    commissionRules: (workspaceId: string, offerId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'affiliate', 'offers', offerId, 'commission-rules', 'list', params),
+    commissionRule: (workspaceId: string, ruleId: string) =>
+      wsKey(workspaceId, 'affiliate', 'commission-rules', 'detail', ruleId),
+  },
 } as const;

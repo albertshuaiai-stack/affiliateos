@@ -25,6 +25,14 @@ export const errorMessages: Record<string, string> = {
   INVALID_PLACEMENT_STATE: 'Placement 状态已变更，请刷新后重试',
   INVALID_LAUNCH_TASK_STATE: '任务状态已变更，请刷新后重试',
   INVALID_TRAFFIC_SOURCE_ACCOUNT_STATE: '流量源账号状态已变更，请刷新后重试',
+  // 4.3 Affiliate（F2）
+  AFFILIATE_NETWORK_NOT_FOUND: '平台不存在或已不可用',
+  NETWORK_ACCOUNT_NOT_FOUND: '平台账号不存在或已无权访问',
+  PROGRAM_NOT_FOUND: 'Program 不存在或已无权访问',
+  OFFER_NOT_FOUND: 'Offer 不存在或已无权访问',
+  COMMISSION_RULE_NOT_FOUND: '佣金规则不存在或已无权访问',
+  INVALID_AFFILIATE_STATE: '资源当前状态不允许该操作，请刷新后重试',
+  COMMISSION_RULE_OVERLAP: '佣金规则的生效期间与现有 ACTIVE 规则重叠',
 };
 
 export const genericStatusMessages: Record<number, string> = {

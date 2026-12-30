@@ -1,26 +1,20 @@
-import { env } from '@/lib/env';
+import { apiUrl } from './url';
 import { ApiError, NETWORK_ERROR_CODE, problemMessage, toProblemDetail } from './problem';
 
 /**
- * 会话与 refresh 协调 —— F0 骨架（设计 v1.1 §3.1 / §3.4）。
+ * 会话与 refresh 协调（F1：按前端设计 v1.1 §3.4 定稿）。
  *
- * 已按设计落地的骨架：
- * - access token 仅存内存；
- * - refresh token 存 localStorage（键 ao.refresh，同源共享，单一真相）；localStorage 不可用时降级 sessionStorage（单标签页）；
- * - 标签页内 refreshPromise 单飞；跨标签页用 Web Locks（ao-refresh-lock），不支持时降级 localStorage 租约锁；
- * - 持锁后重读 refresh：若已被其它标签页轮换，不再调用 /auth/refresh，改为等待其广播的新 access；
- * - BroadcastChannel(ao-auth) 广播 access / logout / who-has-token / refresh-failed；
- * - 刷新失败 → 清 refresh + 清内存 access + 广播，由 F1 负责跳转登录。
- *
- * 留给 F1 的完整状态机部分（标记 TODO(F1)）：
- * - 登录 / 登出（POST /auth/logout）/ 会话过期后跳 /login?next= 与提示；
- * - 启动时的路由守卫、403/404、workspace 切换与缓存隔离；
- * - 降级到 sessionStorage 时的顶部告警条；
- * - 轮换后 1s 内没收到广播时的最终处置（当前按"不再刷新、抛 superseded"处理）。
+ * - access token 仅存内存（不入 localStorage/sessionStorage/URL/日志）；
+ * - refresh token 存 localStorage（ao.refresh，同源共享，单一真相）；localStorage 不可用时降级 sessionStorage（单标签页）；
+ * - 标签页内 refreshPromise 单飞；跨标签页用 Web Locks（ao-refresh-lock），不支持时降级 localStorage 租约锁（ao.refresh.lock）；
+ * - 持锁后重读 refresh：若已被其它标签页轮换 → 不再调用 /auth/refresh，等待对方广播新 access（避免重放旧 refresh）；
+ * - BroadcastChannel（ao-auth）消息：auth:access / auth:logout / auth:who-has-token / auth:refresh-failed；
+ * - 刷新失败 → 清 refresh + 清内存 access + 写 ao.session-end 标记 + 广播 → 所有标签页回 /login?next=；
+ * - Logout = 退出当前浏览器全部标签页（POST /auth/logout 只由触发标签页调用一次；失败也继续清会话）。
  */
-
 const REFRESH_KEY = 'ao.refresh';
 const LEASE_KEY = 'ao.refresh.lock';
+const SESSION_END_KEY = 'ao.session-end';
 const AUTH_CHANNEL_NAME = 'ao-auth';
 const REFRESH_LOCK_NAME = 'ao-refresh-lock';
 
@@ -47,7 +41,16 @@ export interface TokenResponsePayload {
 }
 
 export type SessionEndReason = 'logout' | 'refresh-failed';
-export type SessionListener = (access: AccessToken | null) => void;
+
+/** 会话快照（React 用 useSyncExternalStore 订阅；对象引用只在变化时替换） */
+export interface SessionSnapshot {
+  accessToken: string | null;
+  expiresAt: number | null;
+  /** 最近一次会话结束的原因；由 UI 处理后调用 consumeSessionEnd() 清空（一次性事件） */
+  endReason: SessionEndReason | null;
+}
+
+export type SessionListener = () => void;
 
 type AuthMessage =
   | { type: 'auth:access'; token: string; expiresAt: number }
@@ -65,16 +68,22 @@ interface StoredLease {
   expiresAt: number;
 }
 
+interface StoredSessionEnd {
+  reason: SessionEndReason;
+  at: number;
+}
+
 /**
  * 当前标签页 ID：仅内存（每个标签页模块初始化时生成一个，复制标签页也会得到新值）。
- * 注：设计里写的 localStorage["ao.tab"] 是同源共享键，多个标签页会互相覆盖、无法区分标签页；
- * 这里改用内存实现同样的"租约锁归属"语义（已列入 F0 汇报的偏差说明）。
+ * 注：设计里写的 localStorage["ao.tab"] 是同源共享键，多标签页会互相覆盖、无法区分标签页；
+ * 这里用内存实现同样的"租约锁归属"语义（F0 偏差已报 lead/小审）。
  */
 const tabId = createId();
 const memory: { access: AccessToken | null } = { access: null };
 const listeners = new Set<SessionListener>();
 const accessWaiters = new Set<(access: AccessToken) => void>();
 
+let snapshot: SessionSnapshot = { accessToken: null, expiresAt: null, endReason: null };
 let refreshPromise: Promise<AccessToken | null> | null = null;
 let channel: BroadcastChannel | null | undefined;
 let syncInstalled = false;
@@ -105,7 +114,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function notifyListeners(): void {
-  listeners.forEach((listener) => listener(memory.access));
+  listeners.forEach((listener) => listener());
 }
 
 /* ---------------------------------------------------------------- 存储（refresh token） */
@@ -169,6 +178,42 @@ function removeStoredRefresh(): void {
   if (!storage) return;
   try {
     storage.removeItem(REFRESH_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/* ---------------------------------------------------------------- 会话结束原因（跨标签页） */
+
+function writeSessionEndMarker(reason: SessionEndReason): void {
+  const storage = refreshStorage();
+  if (!storage) return;
+  try {
+    const marker: StoredSessionEnd = { reason, at: Date.now() };
+    storage.setItem(SESSION_END_KEY, JSON.stringify(marker));
+  } catch {
+    // ignore
+  }
+}
+
+function readSessionEndMarker(): SessionEndReason | null {
+  const storage = refreshStorage();
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(SESSION_END_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { reason?: unknown };
+    return parsed.reason === 'logout' || parsed.reason === 'refresh-failed' ? parsed.reason : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearSessionEndMarker(): void {
+  const storage = refreshStorage();
+  if (!storage) return;
+  try {
+    storage.removeItem(SESSION_END_KEY);
   } catch {
     // ignore
   }
@@ -240,10 +285,24 @@ async function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
 
 /* ---------------------------------------------------------------- BroadcastChannel 协调 */
 
+function applyAccess(access: AccessToken): void {
+  memory.access = access;
+  clearSessionEndMarker();
+  snapshot = { accessToken: access.token, expiresAt: access.expiresAt, endReason: null };
+  notifyListeners();
+  accessWaiters.forEach((resolve) => resolve(access));
+  accessWaiters.clear();
+}
+
+function applySessionEnd(reason: SessionEndReason): void {
+  memory.access = null;
+  snapshot = { accessToken: null, expiresAt: null, endReason: reason };
+  notifyListeners();
+}
+
 function handleMessage(raw: unknown): void {
   if (!isRecord(raw)) return;
-  const type = raw.type;
-  if (type === 'auth:access') {
+  if (raw.type === 'auth:access') {
     const token = raw.token;
     const expiresAt = raw.expiresAt;
     if (typeof token === 'string' && typeof expiresAt === 'number') {
@@ -251,11 +310,15 @@ function handleMessage(raw: unknown): void {
     }
     return;
   }
-  if (type === 'auth:logout' || type === 'auth:refresh-failed') {
-    applySessionEnd();
+  if (raw.type === 'auth:logout') {
+    applySessionEnd('logout');
     return;
   }
-  if (type === 'auth:who-has-token') {
+  if (raw.type === 'auth:refresh-failed') {
+    applySessionEnd('refresh-failed');
+    return;
+  }
+  if (raw.type === 'auth:who-has-token') {
     const current = memory.access;
     if (current && current.expiresAt > Date.now()) {
       postMessage({ type: 'auth:access', token: current.token, expiresAt: current.expiresAt });
@@ -285,18 +348,6 @@ function postMessage(message: AuthMessage): void {
   }
 }
 
-function applyAccess(access: AccessToken): void {
-  memory.access = access;
-  notifyListeners();
-  accessWaiters.forEach((resolve) => resolve(access));
-  accessWaiters.clear();
-}
-
-function applySessionEnd(): void {
-  memory.access = null;
-  notifyListeners();
-}
-
 function waitForAccessBroadcast(timeoutMs: number): Promise<AccessToken | null> {
   return new Promise((resolve) => {
     let settled = false;
@@ -322,7 +373,7 @@ function waitForAccessBroadcast(timeoutMs: number): Promise<AccessToken | null> 
 async function requestRefresh(refreshToken: string): Promise<TokenResponsePayload> {
   let response: Response;
   try {
-    response = await fetch(`${env.apiBase}/auth/refresh`, {
+    response = await fetch(apiUrl('/auth/refresh'), {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken }),
@@ -374,7 +425,7 @@ async function performRefresh(startedWith: string): Promise<AccessToken | null> 
     return await withRefreshLock(async () => {
       const current = readStoredRefresh();
       if (!current) {
-        applySessionEnd();
+        applySessionEnd('refresh-failed');
         return null;
       }
       if (current !== startedWith) {
@@ -410,7 +461,9 @@ export function refreshAccessToken(): Promise<AccessToken | null> {
   if (refreshPromise) return refreshPromise;
   const startedWith = readStoredRefresh();
   if (!startedWith) {
-    applySessionEnd();
+    memory.access = null;
+    snapshot = { accessToken: null, expiresAt: null, endReason: null };
+    notifyListeners();
     return Promise.resolve(null);
   }
   refreshPromise = performRefresh(startedWith).finally(() => {
@@ -456,17 +509,22 @@ export function setSession(payload: TokenResponsePayload): void {
     throw new Error('setSession: token payload is invalid');
   }
   writeStoredRefresh(payload.refreshToken);
-  memory.access = {
+  applyAccess({
     token: payload.accessToken,
     expiresAt: Date.now() + payload.expiresIn * 1000,
-  };
-  notifyListeners();
+  });
 }
 
+/**
+ * 会话结束（内部）：写结束原因标记（供其它标签页从 storage 事件判断原因）→ 清 refresh →
+ * 广播 auth:logout / auth:refresh-failed → 更新快照（endReason 由 UI 处理并 consume）。
+ */
 function endSession(reason: SessionEndReason): void {
   memory.access = null;
+  writeSessionEndMarker(reason);
   removeStoredRefresh();
   postMessage({ type: reason === 'logout' ? 'auth:logout' : 'auth:refresh-failed' });
+  snapshot = { accessToken: null, expiresAt: null, endReason: reason };
   notifyListeners();
 }
 
@@ -476,10 +534,35 @@ export function clearSession(reason: SessionEndReason = 'logout'): void {
 }
 
 /**
+ * 登出（设计 §3.4 规则 6）：在刷新锁内取当前 refresh → POST /auth/logout（失败忽略，只由本标签页调用一次）
+ * → 清 refresh/access → 广播 logout → 所有标签页回 /login。
+ */
+export async function logoutCurrentBrowser(): Promise<void> {
+  try {
+    await withRefreshLock(async () => {
+      const refresh = readStoredRefresh();
+      if (!refresh) return;
+      try {
+        await fetch(apiUrl('/auth/logout'), {
+          method: 'POST',
+          headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: refresh }),
+          credentials: 'same-origin',
+        });
+      } catch {
+        // 登出接口失败也继续清本地会话（设计 §3.4 规则 6）
+      }
+    });
+  } catch {
+    // 锁超时等异常：仍然清本地会话
+  }
+  endSession('logout');
+}
+
+/**
  * 新标签页 / 刷新页面 / 冷启动时恢复会话（设计 §3.4 转换规则 3）：
  * 1) 先向存活标签页借 access（who-has-token?，等 200–300ms）；
- * 2) 借不到再进锁刷新恢复；失败清会话返回 null。
- * F1 在应用启动时调用并负责跳转 /login。
+ * 2) 借不到再进锁刷新恢复；失败清会话返回 null（endReason=refresh-failed 由 RootLayout 处理）。
  */
 export async function restoreSession(): Promise<AccessToken | null> {
   const current = memory.access;
@@ -503,16 +586,29 @@ export function initSessionSync(): void {
   window.addEventListener('storage', (event: StorageEvent) => {
     if (event.key !== REFRESH_KEY) return;
     if (event.newValue === null) {
-      // 其它标签页登出 / 会话失效：本页也清内存 access（设计 §3.1 登出）
-      applySessionEnd();
+      // 其它标签页登出 / 会话失效：本页也清内存 access（原因从共享标记读取）
+      applySessionEnd(readSessionEndMarker() ?? 'refresh-failed');
     }
   });
 }
 
-/** 订阅会话变化（F1 的 React Provider 用）。 */
+/* ---------------------------------------------------------------- React 集成 */
+
+export function getSessionSnapshot(): SessionSnapshot {
+  return snapshot;
+}
+
+/** 订阅会话变化（配合 useSyncExternalStore；监听器在快照变化时被调用）。 */
 export function subscribeSession(listener: SessionListener): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
   };
+}
+
+/** UI 处理完会话结束事件后调用（一次性事件语义；不会重复触发跳转/提示）。 */
+export function consumeSessionEnd(): void {
+  if (snapshot.endReason === null) return;
+  snapshot = { ...snapshot, endReason: null };
+  notifyListeners();
 }
