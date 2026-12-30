@@ -18,6 +18,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -207,6 +208,33 @@ public class TrackingFactsQuery {
                         rs.getObject("max_date", LocalDate.class)),
                 workspaceId
         );
+    }
+
+    /**
+     * 4.6 metric_day_state coverage per report_date (GOOGLE_ADS) for the
+     * window: value = [total cell states, COMPLETE cell states]. Used by the
+     * 4.10.4 data-state rule (FINAL needs every data day COMPLETE).
+     */
+    public Map<LocalDate, int[]> metricDayStates(UUID workspaceId, LocalDate from, LocalDate to) {
+        Map<LocalDate, int[]> states = new java.util.HashMap<>();
+        jdbcTemplate.query(
+                """
+                SELECT report_date,
+                       COUNT(*) AS total,
+                       COUNT(*) FILTER (WHERE state = 'COMPLETE') AS complete
+                FROM metric_day_state
+                WHERE workspace_id = ? AND traffic_source = 'GOOGLE_ADS'
+                  AND report_date BETWEEN ? AND ?
+                GROUP BY report_date
+                """,
+                rs -> {
+                    states.put(
+                            rs.getObject("report_date", LocalDate.class),
+                            new int[]{rs.getInt("total"), rs.getInt("complete")});
+                },
+                workspaceId, Date.valueOf(from), Date.valueOf(to)
+        );
+        return states;
     }
 
     private static Instant toInstant(Timestamp timestamp) {

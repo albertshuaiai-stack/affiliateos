@@ -456,7 +456,7 @@ class AnalyticsControllerPostgresIntegrationTests {
         assertEquals(new BigDecimal("3.000000"), daily.get("unmatched_commission"));
         assertNull(daily.get("fx_rate_avg"));
         String dailyFlags = (String) daily.get("flags");
-        assertTrue(dailyFlags.contains("MISSING_FX"), dailyFlags);
+        assertTrue(dailyFlags.contains("FX_MISSING"), dailyFlags);
         assertTrue(dailyFlags.contains("UNMATCHED_EXCLUDED"), dailyFlags);
 
         List<Map<String, Object>> campaigns = jdbcTemplate.queryForList(
@@ -474,7 +474,7 @@ class AnalyticsControllerPostgresIntegrationTests {
                 .filter(row -> row.get("campaign_id") != null).findFirst().orElseThrow();
         assertEquals(1, ((Number) mapped.get("conversions_approved")).intValue());
         assertEquals(new BigDecimal("0.000000"), mapped.get("commission_approved"));
-        assertTrue(((String) mapped.get("flags")).contains("MISSING_FX"));
+        assertTrue(((String) mapped.get("flags")).contains("FX_MISSING"));
         assertTrue(((String) mapped.get("flags")).contains("MISSING_METRICS"));
         // unmatched conversions never create a campaign bucket
         assertEquals(0, count(
@@ -497,7 +497,7 @@ class AnalyticsControllerPostgresIntegrationTests {
                 """, ws, DAY);
         assertEquals(new BigDecimal("35.500000"), dailyAfter.get("commission_approved"));
         assertEquals(new BigDecimal("7.10000000"), dailyAfter.get("fx_rate_avg"));
-        assertFalse(((String) dailyAfter.get("flags")).contains("MISSING_FX"));
+        assertFalse(((String) dailyAfter.get("flags")).contains("FX_MISSING"));
         assertTrue(((String) dailyAfter.get("flags")).contains("UNMATCHED_EXCLUDED"));
         assertEquals(1, count("SELECT COUNT(*) FROM daily_metrics WHERE workspace_id = ?", ws));
     }
