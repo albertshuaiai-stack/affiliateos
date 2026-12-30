@@ -190,7 +190,7 @@ export function CampaignLaunchTasksPage() {
         <p className="text-sm text-muted-foreground">
           没有可用的 Google Ads 流量源账号。请先到{' '}
           <Link
-            to={`/w/${ws}/settings/traffic-source-accounts`}
+            to={`/w/${ws}/settings/integrations#traffic-source-accounts`}
             className="text-primary underline-offset-4 hover:underline"
           >
             设置 → 流量源账号

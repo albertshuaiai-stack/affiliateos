@@ -79,12 +79,13 @@ describe('F4 · Webhook 令牌（/settings/webhook-tokens → integrations#webho
     expect(screen.queryByRole('button', { name: '吊销令牌' })).toBeNull();
   });
 
-  it('设置页入口：OWNER 可见 Webhook 令牌链接（指向 integrations 锚点）', async () => {
+  it('设置页入口：OWNER 子导航含「集成与流量源」（webhook 区在其 #webhook-tokens）', async () => {
     signInOwner();
     renderApp(['/w/ws-1/settings']);
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Webhook 令牌（回调地址）' }).getAttribute('href'),
-    ).toBe('/w/ws-1/settings/integrations#webhook-tokens');
+    expect(await screen.findByRole('heading', { name: '我的资料' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '集成与流量源' }).getAttribute('href')).toBe(
+      '/w/ws-1/settings/integrations',
+    );
   });
 });

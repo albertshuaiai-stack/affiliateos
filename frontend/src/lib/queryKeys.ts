@@ -62,6 +62,19 @@ export const queryKeys = {
     reconciliation: (workspaceId: string, params: Record<string, unknown>) =>
       wsKey(workspaceId, 'tracking', 'reconciliation', 'list', params),
   },
+  /** 4.1/4.2 成员与审计（F4 后）——全部以 ['ws', workspaceId, 'members' | 'audit', ...] 开头 */
+  members: {
+    all: (workspaceId: string) => wsKey(workspaceId, 'members'),
+    list: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'members', 'list', params),
+    detail: (workspaceId: string, userId: string) =>
+      wsKey(workspaceId, 'members', 'detail', userId),
+  },
+  audit: {
+    all: (workspaceId: string) => wsKey(workspaceId, 'audit'),
+    list: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'audit', 'list', params),
+  },
   trafficSources: (workspaceId: string) => wsKey(workspaceId, 'traffic-sources'),
   trafficSourceAccounts: (workspaceId: string) => wsKey(workspaceId, 'traffic-source-accounts'),
 } as const;

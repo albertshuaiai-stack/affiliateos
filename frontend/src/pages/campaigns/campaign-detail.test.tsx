@@ -238,7 +238,7 @@ describe('F3 · Launch Tasks Tab', () => {
     renderApp(['/w/ws-1/campaigns/camp-1/launch-tasks']);
     expect(await screen.findByText(/没有可用的 Google Ads 流量源账号/)).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '设置 → 流量源账号' }).getAttribute('href')).toContain(
-      '/w/ws-1/settings/traffic-source-accounts',
+      '/w/ws-1/settings/integrations#traffic-source-accounts',
     );
   });
 });
