@@ -1,4 +1,8 @@
 affiliateos:
+  integration:
+    credentials-encryption:
+      key: ${AFFILIATEOS_INTEGRATION_CREDENTIALS_ENCRYPTION_KEY:}
+      key-version: ${AFFILIATEOS_INTEGRATION_CREDENTIALS_ENCRYPTION_KEY_VERSION:}
   automation:
     worker:
       enabled: ${AFFILIATEOS_AUTOMATION_WORKER_ENABLED:true}

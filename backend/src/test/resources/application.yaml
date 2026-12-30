@@ -1,4 +1,8 @@
 affiliateos:
+  integration:
+    credentials-encryption:
+      key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
+      key-version: test-v1
   schema-compatibility:
     minimum-version: "9"
     maximum-version: "46"
