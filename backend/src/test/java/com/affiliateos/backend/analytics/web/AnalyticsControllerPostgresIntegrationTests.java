@@ -1,6 +1,8 @@
 package com.affiliateos.backend.analytics.web;
 
+import com.affiliateos.backend.analytics.application.AnalyticsRefreshInProgressException;
 import com.affiliateos.backend.analytics.application.MetricCalculator;
+import com.affiliateos.backend.analytics.application.MetricRefreshService;
 import com.affiliateos.backend.authorization.domain.Role;
 import com.affiliateos.backend.authorization.infrastructure.RoleRepository;
 import com.affiliateos.backend.identity.domain.UserAccount;
@@ -44,10 +46,17 @@ import java.security.interfaces.RSAPublicKey;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -114,6 +123,9 @@ class AnalyticsControllerPostgresIntegrationTests {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private MetricRefreshService metricRefreshService;
+
     @Test
     void shouldMaterializeSampleFactsRecomputeAndBeIdempotent() throws Exception {
         Workspace workspace = createWorkspace("analytics-sample");
@@ -131,7 +143,7 @@ class AnalyticsControllerPostgresIntegrationTests {
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"windowFrom\":\"2026-12-29\",\"windowTo\":\"2026-12-29\"}"))
-                .andExpect(status().isAccepted())
+                .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(header().string("Pragma", "no-cache"))
                 .andExpect(jsonPath("$.status").value("SUCCEEDED"))
@@ -220,7 +232,7 @@ class AnalyticsControllerPostgresIntegrationTests {
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"windowFrom\":\"2026-12-29\",\"windowTo\":\"2026-12-29\"}"))
-                .andExpect(status().isAccepted())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUCCEEDED"));
         UUID run2 = latestRun(ws);
         assertFalse(run1.equals(run2));
@@ -237,7 +249,7 @@ class AnalyticsControllerPostgresIntegrationTests {
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"windowFrom\":\"2026-12-29\",\"windowTo\":\"2026-12-29\"}"))
-                .andExpect(status().isAccepted())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUCCEEDED"));
         Map<String, Object> reversed = jdbcTemplate.queryForMap(
                 "SELECT conversions_approved, conversions_reversed, commission_approved, commission_reversed "
@@ -263,7 +275,7 @@ class AnalyticsControllerPostgresIntegrationTests {
                         .header("Idempotency-Key", "idem-1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(idemBody))
-                .andExpect(status().isAccepted())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUCCEEDED"));
         UUID idemRunId = latestRun(ws);
         int runsAfterIdem = count("SELECT COUNT(*) FROM metric_refresh_runs WHERE workspace_id = ?", ws);
@@ -272,7 +284,7 @@ class AnalyticsControllerPostgresIntegrationTests {
                         .header("Idempotency-Key", "idem-1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(idemBody))
-                .andExpect(status().isAccepted())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.refreshRunId").value(idemRunId.toString()));
         assertEquals(runsAfterIdem, count("SELECT COUNT(*) FROM metric_refresh_runs WHERE workspace_id = ?", ws));
         assertEquals(runsAfterIdem, count(
@@ -347,7 +359,7 @@ class AnalyticsControllerPostgresIntegrationTests {
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"windowFrom\":\"2026-12-29\",\"windowTo\":\"2026-12-29\"}"))
-                .andExpect(status().isAccepted())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUCCEEDED"));
         UUID runId = latestRun(ws);
 
@@ -427,7 +439,7 @@ class AnalyticsControllerPostgresIntegrationTests {
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"windowFrom\":\"2026-12-29\",\"windowTo\":\"2026-12-29\"}"))
-                .andExpect(status().isAccepted())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUCCEEDED"));
 
         Map<String, Object> daily = jdbcTemplate.queryForMap(
@@ -475,7 +487,7 @@ class AnalyticsControllerPostgresIntegrationTests {
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"windowFrom\":\"2026-12-29\",\"windowTo\":\"2026-12-29\"}"))
-                .andExpect(status().isAccepted())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUCCEEDED"));
         Map<String, Object> dailyAfter = jdbcTemplate.queryForMap(
                 """
@@ -520,7 +532,7 @@ class AnalyticsControllerPostgresIntegrationTests {
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"windowFrom\":\"2026-12-29\",\"windowTo\":\"2026-12-29\"}"))
-                .andExpect(status().isAccepted())
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUCCEEDED"));
         UUID runId = latestRun(ws);
         mockMvc.perform(get(BASE + "/data-freshness", ws)
@@ -575,16 +587,209 @@ class AnalyticsControllerPostgresIntegrationTests {
                 .andExpect(jsonPath("$.code").value("VALIDATION_FAILED"));
     }
 
+    @Test
+    void shouldKeepEachConversionInExactlyOneCurrencyBucket() throws Exception {
+        Workspace workspace = createWorkspace("analytics-multicurrency");
+        UUID ws = workspace.getId();
+        UserAccount owner = createActiveUser("multi-owner");
+        createMembership(owner, workspace, "OWNER");
+        Graph cny = seedGraphFor(workspace, CUSTOMER_ID, "CNY", "Asia/Shanghai", "ext-cny");
+        Graph usd = seedGraphFor(workspace, "4444555566", "USD", "America/New_York", "ext-usd");
+        insertFxRate("USD", "CNY", "7.1", LocalDate.parse("2026-12-01"));
+        insertMetric(ws, CUSTOMER_ID, "ext-cny", DAY, 1000, 10, "100.00", "CNY");
+        insertMetric(ws, "4444555566", "ext-usd", DAY, 500, 5, "50.00", "USD");
+        insertConversion(ws, cny.networkAccountId(), "conv-cny", "APPROVED", "MATCHED",
+                "5.00", "USD", Instant.parse("2026-12-29T10:00:00Z"), false,
+                cny.campaignId(), cny.offerId(), DAY, CUSTOMER_ID);
+        insertConversion(ws, usd.networkAccountId(), "conv-usd", "APPROVED", "MATCHED",
+                "7.00", "USD", Instant.parse("2026-12-29T11:00:00Z"), false,
+                usd.campaignId(), usd.offerId(), DAY, "4444555566");
+        insertConversion(ws, usd.networkAccountId(), "conv-unmatched-usd", "PENDING", "UNMATCHED",
+                "3.00", "USD", Instant.parse("2026-12-29T12:00:00Z"), false,
+                null, null, null, "4444555566");
+
+        mockMvc.perform(post(BASE + "/refresh", ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"windowFrom\":\"2026-12-29\",\"windowTo\":\"2026-12-29\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCEEDED"));
+
+        List<Map<String, Object>> daily = jdbcTemplate.queryForList(
+                "SELECT currency, cost_amount, conversions_approved, commission_approved, unmatched_conversions, unmatched_commission "
+                        + "FROM daily_metrics WHERE workspace_id = ? AND metric_date = ? ORDER BY currency", ws, DAY);
+        assertEquals(2, daily.size());
+        Map<String, Object> cnyRow = daily.get(0);
+        Map<String, Object> usdRow = daily.get(1);
+        assertEquals("CNY", cnyRow.get("currency"));
+        assertEquals("USD", usdRow.get("currency"));
+        assertEquals(new BigDecimal("100.000000"), cnyRow.get("cost_amount"));
+        assertEquals(1, ((Number) cnyRow.get("conversions_approved")).intValue());
+        assertEquals(new BigDecimal("35.500000"), cnyRow.get("commission_approved"));
+        assertEquals(0, ((Number) cnyRow.get("unmatched_conversions")).intValue());
+        assertEquals(new BigDecimal("50.000000"), usdRow.get("cost_amount"));
+        assertEquals(1, ((Number) usdRow.get("conversions_approved")).intValue());
+        assertEquals(new BigDecimal("7.000000"), usdRow.get("commission_approved"));
+        assertEquals(1, ((Number) usdRow.get("unmatched_conversions")).intValue());
+        assertEquals(new BigDecimal("3.000000"), usdRow.get("unmatched_commission"));
+        // every conversion is counted exactly once across currency buckets (review P2-2)
+        assertEquals(2, count(
+                "SELECT COALESCE(SUM(conversions_approved), 0) FROM daily_metrics WHERE workspace_id = ? AND metric_date = ?",
+                ws, DAY));
+        assertEquals(1, count(
+                "SELECT COALESCE(SUM(unmatched_conversions), 0) FROM daily_metrics WHERE workspace_id = ? AND metric_date = ?",
+                ws, DAY));
+        assertEquals(2, count(
+                "SELECT COALESCE(SUM(conversions_approved), 0) FROM campaign_metrics WHERE workspace_id = ? AND metric_date = ?",
+                ws, DAY));
+        assertEquals(2, count("SELECT COUNT(*) FROM campaign_metrics WHERE workspace_id = ? AND metric_date = ?", ws, DAY));
+        assertEquals(2, count(
+                "SELECT COALESCE(SUM(conversions_approved), 0) FROM campaign_metrics WHERE workspace_id = ? AND metric_date = ?",
+                ws, DAY));
+    }
+
+    @Test
+    void shouldRecomputeOnlyRequestedWindowAndRemoveVanishedDimensions() throws Exception {
+        Workspace workspace = createWorkspace("analytics-window");
+        UUID ws = workspace.getId();
+        UserAccount owner = createActiveUser("window-owner");
+        createMembership(owner, workspace, "OWNER");
+        Graph graph = seedGraph(workspace, "ext-win");
+        LocalDate day1 = LocalDate.parse("2026-12-27");
+        LocalDate day2 = LocalDate.parse("2026-12-28");
+        insertMetric(ws, CUSTOMER_ID, "ext-win", day1, 100, 10, "10.00", "CNY");
+        insertMetric(ws, CUSTOMER_ID, "ext-win", day2, 200, 20, "20.00", "CNY");
+
+        mockMvc.perform(post(BASE + "/refresh", ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"windowFrom\":\"2026-12-27\",\"windowTo\":\"2026-12-28\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCEEDED"));
+        assertEquals(2, count("SELECT COUNT(*) FROM daily_metrics WHERE workspace_id = ?", ws));
+        assertEquals(2, count("SELECT COUNT(*) FROM campaign_metrics WHERE workspace_id = ?", ws));
+        // both days are mapped to the same campaign: two mapped campaign rows
+        assertEquals(2, count(
+                "SELECT COUNT(*) FROM campaign_metrics WHERE workspace_id = ? AND campaign_id = ?",
+                ws, graph.campaignId()));
+        UUID firstRun = jdbcTemplate.queryForObject(
+                "SELECT refreshed_by_run_id FROM daily_metrics WHERE workspace_id = ? AND metric_date = ?",
+                UUID.class, ws, day1);
+
+        // mapping archived: recomputing day2 must remove the vanished mapped dimension row
+        jdbcTemplate.update(
+                "UPDATE campaign_ad_mappings SET mapping_status = 'ARCHIVED' WHERE workspace_id = ? AND external_campaign_id = 'ext-win'",
+                ws);
+        mockMvc.perform(post(BASE + "/refresh", ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"windowFrom\":\"2026-12-28\",\"windowTo\":\"2026-12-28\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCEEDED"));
+        assertEquals(1, count(
+                "SELECT COUNT(*) FROM campaign_metrics WHERE workspace_id = ? AND metric_date = ?", ws, day2));
+        assertEquals(0, count(
+                "SELECT COUNT(*) FROM campaign_metrics WHERE workspace_id = ? AND metric_date = ? AND campaign_id = ?",
+                ws, day2, graph.campaignId()));
+        Map<String, Object> day2Campaign = jdbcTemplate.queryForMap(
+                "SELECT campaign_id, flags::text AS flags FROM campaign_metrics WHERE workspace_id = ? AND metric_date = ?",
+                ws, day2);
+        assertNull(day2Campaign.get("campaign_id"));
+        assertTrue(((String) day2Campaign.get("flags")).contains("MISSING_MAPPING"));
+        // day1 was not in the requested window: untouched (same run id, same mapped row)
+        assertEquals(firstRun, jdbcTemplate.queryForObject(
+                "SELECT refreshed_by_run_id FROM daily_metrics WHERE workspace_id = ? AND metric_date = ?",
+                UUID.class, ws, day1));
+        assertEquals(graph.campaignId(), jdbcTemplate.queryForObject(
+                "SELECT campaign_id FROM campaign_metrics WHERE workspace_id = ? AND metric_date = ?",
+                UUID.class, ws, day1));
+        // day1 + day2 daily rows (the window delete never dropped the untouched day)
+        assertEquals(2, count("SELECT COUNT(*) FROM daily_metrics WHERE workspace_id = ?", ws));
+        assertEquals(1, count("SELECT COUNT(*) FROM daily_metrics WHERE workspace_id = ? AND metric_date = ?", ws, day2));
+
+        // workspace scope of the window delete: another workspace's same-day rows stay intact
+        Workspace other = createWorkspace("analytics-window-other");
+        UserAccount otherOwner = createActiveUser("window-other-owner");
+        createMembership(otherOwner, other, "OWNER");
+        insertMetric(other.getId(), CUSTOMER_ID, "ext-win", day2, 300, 30, "30.00", "CNY");
+        mockMvc.perform(post(BASE + "/refresh", other.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(otherOwner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"windowFrom\":\"2026-12-28\",\"windowTo\":\"2026-12-28\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCEEDED"));
+        UUID otherRun = jdbcTemplate.queryForObject(
+                "SELECT refreshed_by_run_id FROM daily_metrics WHERE workspace_id = ? AND metric_date = ?",
+                UUID.class, other.getId(), day2);
+        // recompute ws day2 again: the other workspace's row keeps its run id (DELETE is workspace+day scoped)
+        mockMvc.perform(post(BASE + "/refresh", ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"windowFrom\":\"2026-12-28\",\"windowTo\":\"2026-12-28\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCEEDED"));
+        assertEquals(otherRun, jdbcTemplate.queryForObject(
+                "SELECT refreshed_by_run_id FROM daily_metrics WHERE workspace_id = ? AND metric_date = ?",
+                UUID.class, other.getId(), day2));
+        assertEquals(1, count("SELECT COUNT(*) FROM daily_metrics WHERE workspace_id = ?", other.getId()));
+    }
+
+    @Test
+    void shouldAllowOnlyOneConcurrentRefreshRequest() throws Exception {
+        Workspace workspace = createWorkspace("analytics-concurrent");
+        UUID ws = workspace.getId();
+        UserAccount owner = createActiveUser("concurrent-owner");
+        createMembership(owner, workspace, "OWNER");
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        AtomicInteger successes = new AtomicInteger();
+        AtomicInteger conflicts = new AtomicInteger();
+        List<Throwable> unexpected = Collections.synchronizedList(new ArrayList<>());
+        for (int i = 0; i < 2; i++) {
+            pool.submit(() -> {
+                try {
+                    ready.countDown();
+                    start.await(5, TimeUnit.SECONDS);
+                    metricRefreshService.requestRefresh(owner.getId(), ws, DAY, DAY, null, null);
+                    successes.incrementAndGet();
+                } catch (AnalyticsRefreshInProgressException exception) {
+                    conflicts.incrementAndGet();
+                } catch (Throwable throwable) {
+                    unexpected.add(throwable);
+                }
+            });
+        }
+        assertTrue(ready.await(10, TimeUnit.SECONDS));
+        start.countDown();
+        pool.shutdown();
+        assertTrue(pool.awaitTermination(30, TimeUnit.SECONDS));
+        assertTrue(unexpected.isEmpty(), unexpected.toString());
+        assertEquals(1, successes.get());
+        assertEquals(1, conflicts.get());
+        assertEquals(1, count("SELECT COUNT(*) FROM metric_refresh_runs WHERE workspace_id = ?", ws));
+    }
+
     private record Graph(UUID networkAccountId, UUID offerId, UUID campaignId) {
     }
 
     private Graph seedGraph(Workspace workspace, String externalCampaignId) {
+        return seedGraphFor(workspace, CUSTOMER_ID, "CNY", "Asia/Shanghai", externalCampaignId);
+    }
+
+    private Graph seedGraphFor(
+            Workspace workspace,
+            String customerId,
+            String currency,
+            String timezone,
+            String externalCampaignId
+    ) {
         UUID ws = workspace.getId();
         UUID networkAccountId = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO network_accounts (id, workspace_id, network_id, label) "
-                        + "VALUES (?, ?, (SELECT id FROM affiliate_networks WHERE code = 'bonusarrive'), 'BonusArrive Main')",
-                networkAccountId, ws);
+                        + "VALUES (?, ?, (SELECT id FROM affiliate_networks WHERE code = 'bonusarrive'), ?)",
+                networkAccountId, ws, "BonusArrive " + customerId);
         UUID programId = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO programs (id, workspace_id, network_account_id, name) VALUES (?, ?, ?, 'Patchology')",
@@ -601,12 +806,12 @@ class AnalyticsControllerPostgresIntegrationTests {
                 campaignId, ws, offerId, "c" + UUID.randomUUID().toString().replace("-", "").substring(0, 12));
         jdbcTemplate.update(
                 "INSERT INTO traffic_source_accounts (workspace_id, traffic_source, external_account_id, name, currency, timezone) "
-                        + "VALUES (?, 'GOOGLE_ADS', ?, 'Google Ads Main', 'CNY', 'Asia/Shanghai')",
-                ws, CUSTOMER_ID);
+                        + "VALUES (?, 'GOOGLE_ADS', ?, ?, ?, ?)",
+                ws, customerId, "Google Ads " + customerId, currency, timezone);
         jdbcTemplate.update(
                 "INSERT INTO campaign_ad_mappings (workspace_id, traffic_source, external_account_id, external_campaign_id, campaign_id, offer_id, country) "
                         + "VALUES (?, 'GOOGLE_ADS', ?, ?, ?, ?, 'US')",
-                ws, CUSTOMER_ID, externalCampaignId, campaignId, offerId);
+                ws, customerId, externalCampaignId, campaignId, offerId);
         return new Graph(networkAccountId, offerId, campaignId);
     }
 
@@ -651,9 +856,12 @@ class AnalyticsControllerPostgresIntegrationTests {
     }
 
     private void insertFxRate(String base, String quote, String rate, LocalDate effectiveFrom) {
+        // fx_rates is global (not workspace-scoped) and shared by all tests in this
+        // container: keep the insert idempotent (same rate/effective/version).
         jdbcTemplate.update(
                 "INSERT INTO fx_rates (base_currency, quote_currency, rate, effective_from, version, fetched_at, source) "
-                        + "VALUES (?, ?, ?, ?, 1, now(), 'MANUAL')",
+                        + "VALUES (?, ?, ?, ?, 1, now(), 'MANUAL') "
+                        + "ON CONFLICT (base_currency, quote_currency, effective_from, version) DO NOTHING",
                 base, quote, new BigDecimal(rate), effectiveFrom);
     }
 

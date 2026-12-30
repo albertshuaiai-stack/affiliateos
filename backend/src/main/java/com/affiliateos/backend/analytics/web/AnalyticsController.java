@@ -32,6 +32,13 @@ import java.util.UUID;
  * analytics:read, writes analytics:manage (OWNER/ADMIN only). Query endpoints
  * (overview/timeseries/performance) and exports/anomalies land in later 4.10
  * steps (4.10.4+).
+ *
+ * <p>Review P1-2 / design deviation (phase A): POST /refresh executes the
+ * refresh synchronously inside the request and therefore returns 200 OK with
+ * the final status (not 202 Accepted). The refresh-run state machine,
+ * single-active-run constraint and per-day transactions are already shaped
+ * for an asynchronous worker; the scheduler/worker switch (4.10.7) will change
+ * the endpoint back to 202 + polling without changing the DB model.</p>
  */
 @RestController
 @RequestMapping("/api/v1/workspaces/{workspaceId}/analytics")
@@ -58,9 +65,10 @@ public class AnalyticsController {
     }
 
     /**
-     * Requests a refresh and executes it in Phase A (no scheduler yet, 4.10.7).
-     * A repeated Idempotency-Key returns the existing run without creating a
-     * second one. 409 when another run is QUEUED/RUNNING.
+     * Requests a refresh and executes it synchronously in Phase A (no
+     * scheduler yet, 4.10.7) - 200 OK with the final status. A repeated
+     * Idempotency-Key returns the existing run without creating a second one.
+     * 409 when another run is QUEUED/RUNNING.
      */
     @PostMapping("/refresh")
     public ResponseEntity<RefreshQueuedResponse> refresh(
@@ -82,7 +90,7 @@ public class AnalyticsController {
         if ("QUEUED".equals(requested.status())) {
             effective = refreshExecutor.execute(workspaceId, requested.id());
         }
-        return noStore(HttpStatus.ACCEPTED,
+        return noStore(HttpStatus.OK,
                 new RefreshQueuedResponse(effective.id(), effective.status()));
     }
 

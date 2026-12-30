@@ -16,7 +16,6 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,8 +37,15 @@ import java.util.UUID;
  *   <li>commission is normalized into the cost currency using 4.6 fx_rates
  *       (effective_from &lt;= metric_date and fetched_at &lt;= as_of, max
  *       version per pair/effective date); missing FX =&gt; amount 0 +
- *       MISSING_FX (never 1:1); more than one commission currency =&gt;
- *       amounts 0 + MULTI_CURRENCY;</li>
+ *       MISSING_FX (never 1:1); more than one commission currency inside a
+ *       bucket =&gt; amounts 0 + MULTI_CURRENCY;</li>
+ *   <li>every conversion is counted in exactly ONE currency bucket (review
+ *       4.10 P2-2): the currency of the traffic source account that produced
+ *       it (conversions.external_account_id -&gt; traffic_source_accounts),
+ *       falling back to the single cost currency of the day, then the
+ *       commission currency, then the first cost currency of the day, then
+ *       USD. Currency buckets are additive per (day, currency); callers must
+ *       NOT sum counts across currencies (4.10.4 query layer).</li>
  *   <li>campaign dimensions are resolved through campaign_ad_mappings
  *       (exact adgroup match first, then campaign-level mapping); unmapped
  *       cost rows land in the NULL-dimension bucket with MISSING_MAPPING;</li>
@@ -121,29 +127,32 @@ public final class MetricAggregator {
             }
         }
 
-        // ---- pass 2: conversion facts ----
-        Map<LocalDate, List<ConversionFact>> attributedByDay = new TreeMap<>();
-        Map<LocalDate, Unmatched> unmatchedByDay = new TreeMap<>();
+        // ---- pass 2: conversion facts (each conversion -> exactly one currency bucket) ----
+        Map<LocalDate, TreeMap<String, List<ConversionFact>>> attributedByBucket = new TreeMap<>();
+        Map<LocalDate, TreeMap<String, Unmatched>> unmatchedByBucket = new TreeMap<>();
         for (ConversionFact conversion : facts.conversions()) {
             if (conversion.metricDate() == null) {
                 continue;
             }
+            String currency = conversionBucketCurrency(
+                    conversion, conversion.metricDate(), accountCurrencies, dailyByDay);
             if (!conversion.attributed()) {
-                Unmatched unmatched = unmatchedByDay.computeIfAbsent(
-                        conversion.metricDate(), key -> new Unmatched());
+                Unmatched unmatched = unmatchedByBucket
+                        .computeIfAbsent(conversion.metricDate(), key -> new TreeMap<>())
+                        .computeIfAbsent(currency, key -> new Unmatched());
                 unmatched.count++;
                 if (conversion.commissionAmount() != null) {
                     unmatched.commission = unmatched.commission.add(conversion.commissionAmount());
                 }
                 continue;
             }
-            attributedByDay.computeIfAbsent(conversion.metricDate(), key -> new ArrayList<>())
+            attributedByBucket
+                    .computeIfAbsent(conversion.metricDate(), key -> new TreeMap<>())
+                    .computeIfAbsent(currency, key -> new ArrayList<>())
                     .add(conversion);
             if (conversion.campaignId() != null && campaigns.containsKey(conversion.campaignId())) {
                 CampaignFact campaign = campaigns.get(conversion.campaignId());
                 OfferFact offer = offers.get(conversion.offerId());
-                String currency = conversionCurrency(
-                        conversion, conversion.metricDate(), accountCurrencies, dailyByDay);
                 CampKey key = new CampKey(
                         conversion.metricDate(), currency, conversion.campaignId(), conversion.offerId(),
                         campaign.channelCode(), campaign.contentAssetId());
@@ -155,8 +164,8 @@ public final class MetricAggregator {
         // ---- build daily rows ----
         TreeSet<LocalDate> days = new TreeSet<>();
         days.addAll(dailyByDay.keySet());
-        days.addAll(attributedByDay.keySet());
-        days.addAll(unmatchedByDay.keySet());
+        days.addAll(attributedByBucket.keySet());
+        days.addAll(unmatchedByBucket.keySet());
 
         List<DailyMetric> dailyMetrics = new ArrayList<>();
         for (LocalDate day : days) {
@@ -164,31 +173,42 @@ public final class MetricAggregator {
                 continue;
             }
             TreeMap<String, DailyBucket> buckets = dailyByDay.computeIfAbsent(day, key -> new TreeMap<>());
-            List<ConversionFact> attributed = attributedByDay.getOrDefault(day, List.of());
-            Unmatched unmatched = unmatchedByDay.get(day);
-            if (buckets.isEmpty()) {
-                String currency = firstCurrency(attributed, unmatched, accountCurrencies);
-                DailyBucket created = new DailyBucket();
-                created.flags.add(unmatched != null ? "NO_COST_CURRENCY" : "MISSING_METRICS");
-                buckets.put(currency, created);
-            }
-            boolean first = true;
-            for (Map.Entry<String, DailyBucket> entry : buckets.entrySet()) {
-                DailyBucket bucket = entry.getValue();
+            TreeMap<String, List<ConversionFact>> attributed =
+                    attributedByBucket.getOrDefault(day, new TreeMap<>());
+            TreeMap<String, Unmatched> unmatched =
+                    unmatchedByBucket.getOrDefault(day, new TreeMap<>());
+            TreeSet<String> currencies = new TreeSet<>();
+            currencies.addAll(buckets.keySet());
+            currencies.addAll(attributed.keySet());
+            currencies.addAll(unmatched.keySet());
+            for (String currency : currencies) {
+                DailyBucket bucket = buckets.get(currency);
+                if (bucket == null) {
+                    DailyBucket created = new DailyBucket();
+                    if (attributed.containsKey(currency)) {
+                        created.flags.add("MISSING_METRICS");
+                    } else {
+                        created.flags.add("NO_COST_CURRENCY");
+                    }
+                    buckets.put(currency, created);
+                    bucket = created;
+                }
                 Set<String> flags = new TreeSet<>(bucket.flags);
-                if (!attributed.isEmpty() && !bucket.hasCost) {
+                List<ConversionFact> bucketConversions = attributed.getOrDefault(currency, List.of());
+                Unmatched bucketUnmatched = unmatched.get(currency);
+                if (!bucketConversions.isEmpty() && !bucket.hasCost) {
                     flags.add("MISSING_METRICS");
                 }
-                if (unmatched != null && first) {
+                if (bucketUnmatched != null) {
                     flags.add("UNMATCHED_EXCLUDED");
                 }
-                CommissionResult commissions = commissions(attributed, entry.getKey(), day, fxIndex, flags);
-                int unmatchedConversions = unmatched != null && first ? unmatched.count : 0;
-                BigDecimal unmatchedCommission = unmatched != null && first
-                        ? unmatched.commission.setScale(MetricCalculator.SCALE, RoundingMode.HALF_UP)
-                        : ZERO;
+                CommissionResult commissions =
+                        commissions(bucketConversions, currency, day, fxIndex, flags);
+                int unmatchedConversions = bucketUnmatched == null ? 0 : bucketUnmatched.count;
+                BigDecimal unmatchedCommission = bucketUnmatched == null
+                        ? ZERO : bucketUnmatched.commission.setScale(MetricCalculator.SCALE, RoundingMode.HALF_UP);
                 dailyMetrics.add(DailyMetric.create(
-                        workspaceId, day, entry.getKey(),
+                        workspaceId, day, currency,
                         bucket.impressions, bucket.clicks,
                         bucket.costAmount.setScale(MetricCalculator.SCALE, RoundingMode.HALF_UP),
                         commissions.pending(), commissions.approved(),
@@ -199,7 +219,6 @@ public final class MetricAggregator {
                         commissions.fxRate(),
                         new ArrayList<>(flags), formulaVersion, runId, refreshedAt
                 ));
-                first = false;
             }
         }
 
@@ -235,51 +254,33 @@ public final class MetricAggregator {
         return new Result(dailyMetrics, campaignMetrics);
     }
 
-    private static String conversionCurrency(
+    /**
+     * Exactly one currency bucket per conversion (review P2-2): the cost
+     * currency of the traffic source account that produced the conversion,
+     * else the single cost currency of the day, else the commission currency,
+     * else the first cost currency of the day, else USD.
+     */
+    private static String conversionBucketCurrency(
             ConversionFact conversion,
             LocalDate day,
             Map<String, String> accountCurrencies,
             TreeMap<LocalDate, TreeMap<String, DailyBucket>> dailyByDay
     ) {
-        String accountCurrency = conversion.externalAccountId() == null
-                ? null : accountCurrencies.get(conversion.externalAccountId());
-        if (accountCurrency != null) {
-            return accountCurrency;
+        if (conversion.externalAccountId() != null) {
+            String accountCurrency = accountCurrencies.get(conversion.externalAccountId());
+            if (accountCurrency != null) {
+                return accountCurrency;
+            }
         }
         TreeMap<String, DailyBucket> buckets = dailyByDay.get(day);
-        if (buckets != null && !buckets.isEmpty()) {
+        if (buckets != null && buckets.size() == 1) {
             return buckets.firstKey();
         }
         if (conversion.commissionCurrency() != null) {
             return conversion.commissionCurrency();
         }
-        return "USD";
-    }
-
-    private static String firstCurrency(
-            List<ConversionFact> attributed,
-            Unmatched unmatched,
-            Map<String, String> accountCurrencies
-    ) {
-        for (ConversionFact conversion : attributed) {
-            if (conversion.externalAccountId() != null
-                    && accountCurrencies.containsKey(conversion.externalAccountId())) {
-                return accountCurrencies.get(conversion.externalAccountId());
-            }
-        }
-        for (ConversionFact conversion : attributed) {
-            if (conversion.commissionCurrency() != null) {
-                return conversion.commissionCurrency();
-            }
-        }
-        for (ConversionFact conversion : attributed) {
-            if (conversion.externalAccountId() != null) {
-                for (Map.Entry<String, String> entry : accountCurrencies.entrySet()) {
-                    if (entry.getKey().equals(conversion.externalAccountId())) {
-                        return entry.getValue();
-                    }
-                }
-            }
+        if (buckets != null && !buckets.isEmpty()) {
+            return buckets.firstKey();
         }
         return "USD";
     }

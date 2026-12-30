@@ -1,10 +1,10 @@
 -- ============================================================
--- V25: Analytics & Reporting (4.10.1 data layer; 4.10.2 first
+-- V47: Analytics & Reporting (4.10.1 data layer; 4.10.2 first
 -- 4.6-source slice). Formula version v2 (4.10 §4 / 指标词典 v1).
 -- Scope of this migration: daily_metrics, campaign_metrics,
 -- metric_refresh_runs, workspace_reporting_settings.
 -- revenue_metrics / metric_anomalies / export_jobs are added by
--- later 4.10 migrations (V27/V28) - not created here.
+-- later 4.10 migrations (next contiguous numbers; not created here).
 -- 4.10 only reads 4.6 tracking facts (read-only SQL, no FK to
 -- 4.6 tables).
 -- ============================================================

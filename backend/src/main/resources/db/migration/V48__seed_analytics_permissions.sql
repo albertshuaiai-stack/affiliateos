@@ -1,5 +1,5 @@
 -- ============================================================
--- V26: Analytics & Reporting (4.10) permissions (X-03).
+-- V48: Analytics & Reporting (4.10) permissions (X-03).
 -- analytics:read / analytics:export / analytics:manage -> OWNER, ADMIN only.
 -- MEMBER deliberately gets none (financial-sensitive reads: analytics:read
 -- is OWNER/ADMIN only; see 4.10 design §6.1 / X-03).
