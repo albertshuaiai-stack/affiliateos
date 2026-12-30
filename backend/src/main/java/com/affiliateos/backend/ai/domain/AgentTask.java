@@ -241,6 +241,7 @@ public class AgentTask {
         this.status = Status.QUEUED;
         this.failureCode = null;
         this.finishedAt = null;
+        this.finalRunId = null;
         this.updatedAt = now;
     }
 

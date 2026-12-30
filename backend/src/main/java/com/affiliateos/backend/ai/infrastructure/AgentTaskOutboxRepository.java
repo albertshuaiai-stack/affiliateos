@@ -15,6 +15,8 @@ public interface AgentTaskOutboxRepository extends JpaRepository<AgentTaskOutbox
 
     List<AgentTaskOutbox> findByTaskIdOrderByCreatedAtAsc(UUID taskId);
 
+    long countByTaskId(UUID taskId);
+
     List<AgentTaskOutbox> findByTaskIdAndEventTypeOrderByCreatedAtAsc(UUID taskId, AgentTaskOutbox.EventType eventType);
 
     /**

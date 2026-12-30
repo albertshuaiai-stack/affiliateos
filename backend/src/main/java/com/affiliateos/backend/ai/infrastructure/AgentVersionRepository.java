@@ -19,6 +19,8 @@ public interface AgentVersionRepository extends JpaRepository<AgentVersion, UUID
 
     Optional<AgentVersion> findFirstByAgentIdOrderByVersionDesc(UUID agentId);
 
+    Optional<AgentVersion> findFirstByAgentIdAndStatusOrderByVersionDesc(UUID agentId, AgentVersion.Status status);
+
     List<AgentVersion> findByAgentIdOrderByVersionDesc(UUID agentId);
 
     Optional<AgentVersion> findByIdAndAgentId(UUID id, UUID agentId);

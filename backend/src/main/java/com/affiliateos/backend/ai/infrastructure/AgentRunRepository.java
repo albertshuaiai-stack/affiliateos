@@ -2,6 +2,8 @@ package com.affiliateos.backend.ai.infrastructure;
 
 import com.affiliateos.backend.ai.domain.AgentRun;
 import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -19,9 +21,13 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     Optional<AgentRun> findFirstByTaskIdOrderByAttemptDesc(UUID taskId);
 
+    Optional<AgentRun> findFirstByTaskIdAndWorkspaceIdOrderByAttemptDesc(UUID taskId, UUID workspaceId);
+
     List<AgentRun> findByTaskIdOrderByAttemptDesc(UUID taskId);
 
     List<AgentRun> findByTaskIdAndWorkspaceIdOrderByAttemptAsc(UUID taskId, UUID workspaceId);
+
+    Page<AgentRun> findByTaskIdAndWorkspaceId(UUID taskId, UUID workspaceId, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from AgentRun r where r.id = :id and r.workspaceId = :workspaceId")
