@@ -22,7 +22,7 @@ import java.util.UUID;
  * Workspace daily aggregate (4.10 §3.3.1). Grain: workspace x metric_date x
  * cost currency. Commission amounts are normalized into the cost currency
  * (fx from 4.6 fx_rates); when fx is missing the amount is 0 and the
- * MISSING_FX flag is set (never 1:1). Commission amounts at other statuses
+ * FX_MISSING flag is set (never 1:1). Commission amounts at other statuses
  * are converted with the same rate. All amounts are 6-digit HALF_UP.
  */
 @Entity

@@ -43,6 +43,7 @@ import java.security.interfaces.RSAPublicKey;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
@@ -154,7 +155,8 @@ class AnalyticsReportControllerPostgresIntegrationTests {
                 .andExpect(jsonPath("$.meta.dateFrom").value("2026-12-28"))
                 .andExpect(jsonPath("$.meta.dateTo").value("2026-12-29"))
                 .andExpect(jsonPath("$.meta.formulaVersion").value("v2"))
-                .andExpect(jsonPath("$.meta.dataState").value("FINAL"))
+                // recent days (< 92 days) are never FINAL per 词典 v1 FINAL rule (review P1-2)
+                .andExpect(jsonPath("$.meta.dataState").value("PROVISIONAL"))
                 .andExpect(jsonPath("$.meta.flags.length()").value(0))
                 .andExpect(jsonPath("$.meta.freshness.lastRefreshRunId").exists())
                 .andExpect(jsonPath("$.meta.freshness.maxMetricDate").value("2026-12-29"))
@@ -477,7 +479,7 @@ class AnalyticsReportControllerPostgresIntegrationTests {
                         .param("currency", "CNY"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.meta.dataState").value("PROVISIONAL"))
-                .andExpect(jsonPath("$.meta.flags[0]").value("MISSING_FX"))
+                .andExpect(jsonPath("$.meta.flags[0]").value("FX_MISSING"))
                 .andExpect(jsonPath("$.meta.disclosure", containsString("未含 FX")))
                 .andExpect(jsonPath("$.meta.disclosure", containsString("不是净利润")))
                 .andExpect(jsonPath("$.meta.disclosure", not(containsString("Realized Profit"))))
@@ -506,7 +508,103 @@ class AnalyticsReportControllerPostgresIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.rows.length()").value(1))
                 .andExpect(jsonPath("$.rows[0].kpis.roas").doesNotExist())
-                .andExpect(jsonPath("$.rows[0].kpis.contributionMargin").doesNotExist());
+                .andExpect(jsonPath("$.rows[0].kpis.contributionMargin").doesNotExist())
+                .andExpect(jsonPath("$.meta.dataState").value("PROVISIONAL"))
+                .andExpect(jsonPath("$.meta.flags[0]").value("FX_MISSING"));
+        mockMvc.perform(get(BASE + "/timeseries", ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .param("metric", "commission_approved")
+                        .param("dateFrom", "2026-12-29")
+                        .param("dateTo", "2026-12-29"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.meta.dataState").value("PROVISIONAL"))
+                .andExpect(jsonPath("$.meta.flags[0]").value("FX_MISSING"));
+    }
+
+    @Test
+    void shouldApplyFinalDataStateRulesWithDayStateCutoffAndPending() throws Exception {
+        Workspace workspace = createWorkspace("report-final");
+        UUID ws = workspace.getId();
+        UserAccount owner = createActiveUser("final-owner");
+        createMembership(owner, workspace, "OWNER");
+        Graph graph = seedGraph(workspace, "ext-old");
+        LocalDate oldDay1 = LocalDate.now(ZoneOffset.UTC).minusDays(100);
+        LocalDate oldDay2 = oldDay1.plusDays(1);
+        insertFxRate("USD", "CNY", "7.1", oldDay1.minusDays(10));
+        insertMetric(ws, CUSTOMER_ID, "ext-old", oldDay1, 1000, 100, "80.00", "CNY");
+        insertMetric(ws, CUSTOMER_ID, "ext-old", oldDay2, 500, 50, "40.00", "CNY");
+        insertConversion(ws, graph.networkAccountId(), "conv-old-approved", "APPROVED", "MATCHED",
+                "9.60", "USD", Instant.parse(oldDay1 + "T10:00:00Z"), false,
+                graph.campaignId(), graph.offerId(), oldDay1, CUSTOMER_ID);
+
+        String oldWindow = "{\"windowFrom\":\"" + oldDay1 + "\",\"windowTo\":\"" + oldDay2 + "\"}";
+        mockMvc.perform(post(BASE + "/refresh", ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(oldWindow))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCEEDED"));
+
+        // old days + no flags + no pending, but no metric_day_state rows: not FINAL yet
+        mockMvc.perform(get(BASE + "/overview", ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .param("dateFrom", oldDay1.toString())
+                        .param("dateTo", oldDay2.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.meta.flags.length()").value(0))
+                .andExpect(jsonPath("$.meta.dataState").value("PROVISIONAL"));
+
+        // every data day COMPLETE -> FINAL
+        insertDayState(ws, oldDay1, "COMPLETE");
+        insertDayState(ws, oldDay2, "COMPLETE");
+        mockMvc.perform(get(BASE + "/overview", ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .param("dateFrom", oldDay1.toString())
+                        .param("dateTo", oldDay2.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.meta.dataState").value("FINAL"))
+                .andExpect(jsonPath("$.meta.disclosure", containsString("数据状态：FINAL")))
+                .andExpect(jsonPath("$.meta.freshness.maxMetricDate").value(oldDay2.toString()));
+        mockMvc.perform(get(BASE + "/performance", ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .param("groupBy", "campaign")
+                        .param("dateFrom", oldDay1.toString())
+                        .param("dateTo", oldDay2.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.meta.dataState").value("FINAL"));
+
+        // only one of two data days COMPLETE -> PARTIAL
+        jdbcTemplate.update(
+                "UPDATE metric_day_state SET state = 'PARTIAL' WHERE workspace_id = ? AND report_date = ?",
+                ws, oldDay2);
+        mockMvc.perform(get(BASE + "/overview", ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .param("dateFrom", oldDay1.toString())
+                        .param("dateTo", oldDay2.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.meta.dataState").value("PARTIAL"));
+
+        // pending conversion in the window -> PROVISIONAL even with COMPLETE days
+        jdbcTemplate.update(
+                "UPDATE metric_day_state SET state = 'COMPLETE' WHERE workspace_id = ? AND report_date = ?",
+                ws, oldDay2);
+        insertConversion(ws, graph.networkAccountId(), "conv-old-pending", "PENDING", "MATCHED",
+                "1.00", "USD", Instant.parse(oldDay1 + "T11:00:00Z"), false,
+                graph.campaignId(), graph.offerId(), oldDay1, CUSTOMER_ID);
+        mockMvc.perform(post(BASE + "/refresh", ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(oldWindow))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCEEDED"));
+        mockMvc.perform(get(BASE + "/overview", ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                        .param("dateFrom", oldDay1.toString())
+                        .param("dateTo", oldDay2.toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.meta.flags.length()").value(0))
+                .andExpect(jsonPath("$.meta.dataState").value("PROVISIONAL"))
+                .andExpect(jsonPath("$.byCurrency[0].totals.conversions.pending").value(1));
     }
 
     private record Graph(UUID networkAccountId, UUID offerId, UUID campaignId) {
@@ -602,6 +700,17 @@ class AnalyticsReportControllerPostgresIntegrationTests {
                         + "VALUES (?, ?, ?, ?, 1, now(), 'MANUAL') "
                         + "ON CONFLICT (base_currency, quote_currency, effective_from, version) DO NOTHING",
                 base, quote, new BigDecimal(rate), effectiveFrom);
+    }
+
+    private void insertDayState(UUID workspaceId, LocalDate day, String state) {
+        UUID accountId = jdbcTemplate.queryForObject(
+                "SELECT id FROM traffic_source_accounts WHERE workspace_id = ? AND traffic_source = 'GOOGLE_ADS' "
+                        + "AND external_account_id = ?",
+                UUID.class, workspaceId, CUSTOMER_ID);
+        jdbcTemplate.update(
+                "INSERT INTO metric_day_state (workspace_id, traffic_source, traffic_source_account_id, report_date, cutoff_at, state) "
+                        + "VALUES (?, 'GOOGLE_ADS', ?, ?, now(), ?)",
+                workspaceId, accountId, day, state);
     }
 
     private String bearerToken(UserAccount user) {

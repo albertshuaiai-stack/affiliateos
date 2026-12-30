@@ -13,6 +13,20 @@ public class AnalyticsProperties {
 
     private Freshness freshness = new Freshness();
 
+    /**
+     * FINAL data-state cutoff (词典 v1 / 4.6.4): a metric day can only be
+     * FINAL when report_date &lt;= today (UTC, conservative) - this many days.
+     */
+    private long finalCutoffDays = 92;
+
+    public long getFinalCutoffDays() {
+        return finalCutoffDays;
+    }
+
+    public void setFinalCutoffDays(long finalCutoffDays) {
+        this.finalCutoffDays = finalCutoffDays;
+    }
+
     public Freshness getFreshness() {
         return freshness;
     }

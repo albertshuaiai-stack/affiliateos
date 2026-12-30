@@ -10,6 +10,7 @@ import com.affiliateos.backend.analytics.infrastructure.CampaignMetricRepository
 import com.affiliateos.backend.analytics.infrastructure.DailyMetricRepository;
 import com.affiliateos.backend.analytics.infrastructure.MetricRefreshRunRepository;
 import com.affiliateos.backend.analytics.infrastructure.ReportingSettingsRepository;
+import com.affiliateos.backend.analytics.infrastructure.TrackingFactsQuery;
 import com.affiliateos.backend.authorization.application.WorkspaceAuthorizationService;
 
 import org.springframework.stereotype.Service;
@@ -50,7 +51,7 @@ import java.util.function.Function;
  * currency). Counts are never summed across currency buckets by this service
  * and must not be summed by callers.</p>
  *
- * <p>R3-05: when any row in the selected window carries MISSING_FX or
+ * <p>R3-05: when any row in the selected window carries FX_MISSING or
  * MULTI_CURRENCY the normalized commission is unknown, so epc/roas/roi and the
  * contribution margin (estimate) are NULL (never 0 or an estimate).</p>
  */
@@ -71,26 +72,32 @@ public class AnalyticsReportService {
             "commission_approved", "commission_pending", "roas", "epc", "cpa", "cvr", "ctr",
             "contributionMargin");
 
-    private static final Set<String> NORMALIZATION_FLAGS = Set.of("MISSING_FX", "MULTI_CURRENCY");
+    private static final Set<String> NORMALIZATION_FLAGS = Set.of("FX_MISSING", "MULTI_CURRENCY");
 
     private final WorkspaceAuthorizationService authorizationService;
     private final DailyMetricRepository dailyMetricRepository;
     private final CampaignMetricRepository campaignMetricRepository;
     private final MetricRefreshRunRepository runRepository;
     private final ReportingSettingsRepository settingsRepository;
+    private final TrackingFactsQuery factsQuery;
+    private final AnalyticsProperties properties;
 
     public AnalyticsReportService(
             WorkspaceAuthorizationService authorizationService,
             DailyMetricRepository dailyMetricRepository,
             CampaignMetricRepository campaignMetricRepository,
             MetricRefreshRunRepository runRepository,
-            ReportingSettingsRepository settingsRepository
+            ReportingSettingsRepository settingsRepository,
+            TrackingFactsQuery factsQuery,
+            AnalyticsProperties properties
     ) {
         this.authorizationService = authorizationService;
         this.dailyMetricRepository = dailyMetricRepository;
         this.campaignMetricRepository = campaignMetricRepository;
         this.runRepository = runRepository;
         this.settingsRepository = settingsRepository;
+        this.factsQuery = factsQuery;
+        this.properties = properties;
     }
 
     // ------------------------------------------------------------------ overview
@@ -115,7 +122,11 @@ public class AnalyticsReportService {
                 : rows.stream().filter(row -> currency.equals(row.getCurrency())).toList();
 
         Map<String, Aggregate> byCurrency = new TreeMap<>();
+        Set<LocalDate> dataDays = new TreeSet<>();
+        long pendingConversions = 0;
         for (DailyMetric row : filtered) {
+            dataDays.add(row.getMetricDate());
+            pendingConversions += row.getConversionsPending();
             byCurrency.computeIfAbsent(row.getCurrency(), key -> new Aggregate()).add(row);
         }
         List<AnalyticsReportViews.CurrencyBreakdown> breakdowns = new ArrayList<>();
@@ -138,7 +149,8 @@ public class AnalyticsReportService {
             }
         }
         Set<String> flags = flags(filtered);
-        AnalyticsReportViews.Meta meta = meta(workspaceId, range, currency, flags, !filtered.isEmpty());
+        AnalyticsReportViews.Meta meta = meta(
+                workspaceId, range, currency, flags, !filtered.isEmpty(), dataDays, pendingConversions);
         return new AnalyticsReportViews.Overview(meta, totals, kpis, breakdowns);
     }
 
@@ -167,6 +179,8 @@ public class AnalyticsReportService {
         boolean filtered = campaignId != null || offerId != null || channelFilter != null || contentAssetId != null;
 
         Map<BucketKey, Aggregate> buckets = new TreeMap<>(BucketKey.ORDER);
+        Set<LocalDate> dataDays = new TreeSet<>();
+        long pendingConversions = 0;
         boolean anyRow = false;
         if (!filtered) {
             for (DailyMetric row : dailyMetricRepository
@@ -176,6 +190,8 @@ public class AnalyticsReportService {
                     continue;
                 }
                 anyRow = true;
+                dataDays.add(row.getMetricDate());
+                pendingConversions += row.getConversionsPending();
                 buckets.computeIfAbsent(
                         bucketKey(granularity, row.getMetricDate(), row.getCurrency()),
                         key -> new Aggregate()).add(row);
@@ -200,6 +216,8 @@ public class AnalyticsReportService {
                     continue;
                 }
                 anyRow = true;
+                dataDays.add(row.getMetricDate());
+                pendingConversions += row.getConversionsPending();
                 buckets.computeIfAbsent(
                         bucketKey(granularity, row.getMetricDate(), row.getCurrency()),
                         key -> new Aggregate()).add(row);
@@ -215,7 +233,8 @@ public class AnalyticsReportService {
                     entry.getKey().start(), entry.getKey().end(),
                     timeseriesValue(metric, aggregate), entry.getKey().currency()));
         }
-        AnalyticsReportViews.Meta meta = meta(workspaceId, range, currency, allFlags, anyRow);
+        AnalyticsReportViews.Meta meta = meta(
+                workspaceId, range, currency, allFlags, anyRow, dataDays, pendingConversions);
         return new AnalyticsReportViews.Timeseries(meta, points);
     }
 
@@ -246,6 +265,8 @@ public class AnalyticsReportService {
         }
 
         Map<PerfKey, Aggregate> groups = new LinkedHashMap<>();
+        Set<LocalDate> dataDays = new TreeSet<>();
+        long pendingConversions = 0;
         boolean anyRow = false;
         Set<String> allFlags = new TreeSet<>();
         for (CampaignMetric row : campaignMetricRepository
@@ -255,6 +276,8 @@ public class AnalyticsReportService {
                 continue;
             }
             anyRow = true;
+            dataDays.add(row.getMetricDate());
+            pendingConversions += row.getConversionsPending();
             allFlags.addAll(row.getFlags());
             groups.computeIfAbsent(performanceKey(groupBy, row), key -> new Aggregate()).add(row);
         }
@@ -293,7 +316,8 @@ public class AnalyticsReportService {
                     entry.getKey().key(), entry.getKey().currency(),
                     measures(aggregate), kpis(aggregate)));
         }
-        AnalyticsReportViews.Meta meta = meta(workspaceId, range, currency, allFlags, anyRow);
+        AnalyticsReportViews.Meta meta = meta(
+                workspaceId, range, currency, allFlags, anyRow, dataDays, pendingConversions);
         return new AnalyticsReportViews.Performance(meta, rows, page, size, total, totalPages);
     }
 
@@ -373,7 +397,7 @@ public class AnalyticsReportService {
         }
 
         boolean normalizedUnavailable() {
-            return flags.contains("MISSING_FX") || flags.contains("MULTI_CURRENCY");
+            return flags.contains("FX_MISSING") || flags.contains("MULTI_CURRENCY");
         }
 
         BigDecimal normalizedCommission() {
@@ -609,7 +633,9 @@ public class AnalyticsReportService {
             DateRange range,
             String currency,
             Set<String> flags,
-            boolean hasRows
+            boolean hasRows,
+            Set<LocalDate> dataDays,
+            long pendingConversions
     ) {
         Instant now = Instant.now();
         MetricRefreshRun lastSucceeded = runRepository
@@ -626,13 +652,62 @@ public class AnalyticsReportService {
         String displayTimezone = settingsRepository.findById(workspaceId)
                 .map(ReportingSettings::getDisplayTimezone)
                 .orElse(ReportingSettings.DEFAULT_TIMEZONE);
-        String dataState = !hasRows ? "UNKNOWN" : (flags.isEmpty() ? "FINAL" : "PROVISIONAL");
+        String dataState = dataState(workspaceId, flags, hasRows, dataDays, pendingConversions);
         return new AnalyticsReportViews.Meta(
                 range.from(), range.to(), currency, now, freshness,
                 AnalyticsFormulaVersion.CURRENT,
                 "metric_date = source account-local date; display=" + displayTimezone,
                 dataState, new ArrayList<>(flags),
                 disclosure(range, currency, dataState, flags));
+    }
+
+    /**
+     * Data state per 词典 v1 / 4.6.4 FINAL rule (review 4.10.4 P1-2):
+     * UNKNOWN when the window has no rows; PROVISIONAL when any row carries a
+     * quality flag (FX_MISSING / MULTI_CURRENCY / MISSING_MAPPING /
+     * MISSING_METRICS / NO_COST_CURRENCY / UNMATCHED_EXCLUDED), when pending
+     * conversions exist in the window, or when any data day is newer than
+     * today (UTC) - 92 days (affiliateos.analytics.final-cutoff-days,
+     * conservative UTC instead of the account time zone); otherwise FINAL only
+     * when every data day is COMPLETE in 4.6 metric_day_state, PARTIAL when
+     * only some data days are COMPLETE. STATUS_RESTATED is not emitted by 4.10
+     * in Phase A.
+     */
+    private String dataState(
+            UUID workspaceId,
+            Set<String> flags,
+            boolean hasRows,
+            Set<LocalDate> dataDays,
+            long pendingConversions
+    ) {
+        if (!hasRows) {
+            return "UNKNOWN";
+        }
+        if (!flags.isEmpty() || pendingConversions > 0) {
+            return "PROVISIONAL";
+        }
+        LocalDate cutoff = LocalDate.now(ZoneOffset.UTC).minusDays(properties.getFinalCutoffDays());
+        for (LocalDate day : dataDays) {
+            if (day.isAfter(cutoff)) {
+                return "PROVISIONAL";
+            }
+        }
+        if (dataDays.isEmpty()) {
+            return "PROVISIONAL";
+        }
+        Map<LocalDate, int[]> states = factsQuery.metricDayStates(
+                workspaceId, dataDays.iterator().next(), dataDays.stream().max(LocalDate::compareTo).orElseThrow());
+        int completeDays = 0;
+        for (LocalDate day : dataDays) {
+            int[] counts = states.get(day);
+            if (counts != null && counts[0] > 0 && counts[1] == counts[0]) {
+                completeDays++;
+            }
+        }
+        if (completeDays == dataDays.size()) {
+            return "FINAL";
+        }
+        return completeDays > 0 ? "PARTIAL" : "PROVISIONAL";
     }
 
     private static String disclosure(
@@ -643,7 +718,7 @@ public class AnalyticsReportService {
     ) {
         String scope = currency == null ? "按币种分列" : currency;
         String flagText = flags.isEmpty() ? "无" : String.join(",", flags);
-        String fx = flags.contains("MISSING_FX") || flags.contains("MULTI_CURRENCY")
+        String fx = flags.contains("FX_MISSING") || flags.contains("MULTI_CURRENCY")
                 ? "未含 FX" : "见行内 fx_rate_avg";
         return "本报表为可归因贡献毛利（估算）/贡献利润，不是净利润；未含其他成本（内容、工具/软件、人工、退款/税、其他渠道投放等）。"
                 + "时间窗 " + range.from() + "–" + range.to() + "（源账户本地日）｜币种 " + scope

@@ -37,7 +37,7 @@ import java.util.UUID;
  *   <li>commission is normalized into the cost currency using 4.6 fx_rates
  *       (effective_from &lt;= metric_date and fetched_at &lt;= as_of, max
  *       version per pair/effective date); missing FX =&gt; amount 0 +
- *       MISSING_FX (never 1:1); more than one commission currency inside a
+ *       FX_MISSING (never 1:1); more than one commission currency inside a
  *       bucket =&gt; amounts 0 + MULTI_CURRENCY;</li>
  *   <li>every conversion is counted in exactly ONE currency bucket (review
  *       4.10 P2-2): the currency of the traffic source account that produced
@@ -368,7 +368,7 @@ public final class MetricAggregator {
         }
         BigDecimal rate = fxIndex.rate(commissionCurrency, costCurrency, day);
         if (rate == null) {
-            flags.add("MISSING_FX");
+            flags.add("FX_MISSING");
             return new CommissionResult(pending, approved, rejected, reversed,
                     ZERO, ZERO, ZERO, ZERO, null);
         }

@@ -24,7 +24,7 @@ import java.util.UUID;
  * the DB unique constraint). Labels are snapshots taken at refresh time.
  * Unmapped cost rows land in the NULL-dimension bucket with the
  * MISSING_MAPPING flag. Commission amounts are normalized into the cost
- * currency (MISSING_FX / MULTI_CURRENCY flags, same rules as DailyMetric).
+ * currency (FX_MISSING / MULTI_CURRENCY flags, same rules as DailyMetric).
  */
 @Entity
 @Table(name = "campaign_metrics")
