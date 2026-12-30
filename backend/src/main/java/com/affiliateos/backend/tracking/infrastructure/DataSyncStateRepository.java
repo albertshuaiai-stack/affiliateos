@@ -8,6 +8,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,4 +28,6 @@ public interface DataSyncStateRepository extends Repository<DataSyncState, UUID>
     Optional<DataSyncState> findForUpdateByAccount(UUID workspaceId, UUID trafficSourceAccountId);
 
     boolean existsByWorkspaceIdAndTrafficSourceAccountId(UUID workspaceId, UUID trafficSourceAccountId);
+
+    List<DataSyncState> findAllByWorkspaceIdOrderByUpdatedAtAsc(UUID workspaceId);
 }

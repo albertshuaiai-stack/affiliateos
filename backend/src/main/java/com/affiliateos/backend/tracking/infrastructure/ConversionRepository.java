@@ -4,11 +4,16 @@ import com.affiliateos.backend.tracking.domain.Conversion;
 
 import jakarta.persistence.LockModeType;
 
+import com.affiliateos.backend.tracking.domain.ConversionStatus;
+import com.affiliateos.backend.tracking.domain.MatchStatus;
+
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
@@ -57,4 +62,14 @@ public interface ConversionRepository extends Repository<Conversion, UUID> {
             + "order by c.campaignLocalDate asc, c.id asc")
     List<Conversion> findPageByCampaignLocalDateAfter(
             UUID workspaceId, LocalDate from, LocalDate to, LocalDate afterDate, UUID afterId, Pageable pageable);
+
+    List<Conversion> findAllByWorkspaceIdOrderByReceivedAtAscIdAsc(UUID workspaceId, Pageable pageable);
+
+    List<Conversion> findAllByWorkspaceIdAndReceivedAtBetweenOrderByReceivedAtAscIdAsc(
+            UUID workspaceId, Instant fromInstant, Instant toInstant, Pageable pageable);
+
+    List<Conversion> findAllByWorkspaceIdAndCampaignLocalDateBetweenAndTestFalseOrderByCampaignLocalDateAscIdAsc(
+            UUID workspaceId, LocalDate from, LocalDate to);
+
+    List<Conversion> findAllByWorkspaceIdOrderByConversionTimeDescIdDesc(UUID workspaceId);
 }
