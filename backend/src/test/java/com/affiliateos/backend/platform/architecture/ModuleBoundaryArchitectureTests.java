@@ -195,7 +195,8 @@ class ModuleBoundaryArchitectureTests {
                     "com.affiliateos.backend.authorization.application..",
                     "com.affiliateos.backend.audit.application..",
                     "com.affiliateos.backend.affiliate.api..",
-                    "com.affiliateos.backend.campaign.api.."
+                    "com.affiliateos.backend.campaign.api..",
+                    "com.affiliateos.backend.automation.api.."
             }));
 
     // R2: direction matrix for new modules.
@@ -229,7 +230,8 @@ class ModuleBoundaryArchitectureTests {
                     "..affiliate.application..", "..affiliate.domain..", "..affiliate.infrastructure..", "..affiliate.web..",
                     "..campaign.application..", "..campaign.domain..", "..campaign.infrastructure..", "..campaign.web..",
                     "..identity..", "..membership..", "..content..", "..commission..",
-                    "..analytics..", "..integration..", "..ai..", "..notification..", "..billing..", "..automation..");
+                    "..analytics..", "..integration..", "..ai..", "..notification..", "..billing..",
+                    "..automation.application..", "..automation.domain..", "..automation.infrastructure..", "..automation.web..");
 
     // R3: legacy modules are frozen by the allowlist (shared kernel remains allowed).
     @ArchTest
@@ -269,6 +271,13 @@ class ModuleBoundaryArchitectureTests {
             .that().resideInAPackage("..affiliate.api..")
             .should().onlyDependOnClassesThat().resideInAnyPackage(concat(EXTERNAL, new String[]{
                     "com.affiliateos.backend.affiliate.api.."
+            }));
+
+    @ArchTest
+    static final ArchRule r6CampaignApiIsPure = classes()
+            .that().resideInAPackage("..campaign.api..")
+            .should().onlyDependOnClassesThat().resideInAnyPackage(concat(EXTERNAL, new String[]{
+                    "com.affiliateos.backend.campaign.api.."
             }));
 
     @ArchTest

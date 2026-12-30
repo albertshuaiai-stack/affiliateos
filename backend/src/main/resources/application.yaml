@@ -3,6 +3,11 @@ affiliateos:
     worker:
       enabled: ${AFFILIATEOS_AUTOMATION_WORKER_ENABLED:true}
       tick-interval-ms: ${AFFILIATEOS_AUTOMATION_WORKER_TICK_MS:3000}
+  tracking:
+    postback:
+      hmac-secret: ${AFFILIATEOS_POSTBACK_HMAC_SECRET:}
+      hmac-window-seconds: ${AFFILIATEOS_POSTBACK_HMAC_WINDOW_SECONDS:300}
+      rate-limit-per-minute: ${AFFILIATEOS_POSTBACK_RATE_LIMIT_PER_MINUTE:120}
   schema-compatibility:
     minimum-version: "9"
     maximum-version: "21"

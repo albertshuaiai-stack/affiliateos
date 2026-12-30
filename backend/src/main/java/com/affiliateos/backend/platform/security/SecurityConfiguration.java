@@ -57,6 +57,10 @@ public class SecurityConfiguration {
                 ).permitAll()
 
                 .requestMatchers(
+                    "/api/v1/webhooks/affiliate/**"
+                ).permitAll()
+
+                .requestMatchers(
                     HttpMethod.GET,
                     "/api/v1/t/**"
                 ).permitAll()
