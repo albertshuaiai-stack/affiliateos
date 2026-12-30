@@ -245,4 +245,99 @@ class AffiliateDomainTests {
                 CommissionRuleType.PERCENTAGE, new BigDecimal("0"), "USD",
                 LocalDate.of(2026, 1, 1), null, null, null, null));
     }
+
+    @Test
+    void programValidatesUrlsAndStatusTransitions() {
+        Program program = Program.create(WS, NET, " ext-1 ", " Brand ", " Advertiser ",
+                "https://brand.example", null, null, null);
+        assertEquals("https://brand.example", program.getProgramUrl());
+        assertThrows(IllegalArgumentException.class, () -> Program.create(WS, NET, null, "Brand",
+                null, "javascript:alert(1)", null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> Program.create(WS, NET, null, "Brand",
+                "a".repeat(201), null, null, null, null));
+
+        program.updateDetails(" Updated ", " Advertiser 2 ", "https://updated.example");
+        assertEquals("Updated", program.getName());
+        assertEquals("Advertiser 2", program.getAdvertiserName());
+        assertEquals("https://updated.example", program.getProgramUrl());
+
+        program.changeStatus(ProgramStatus.PAUSED);
+        program.changeStatus(ProgramStatus.ACTIVE);
+        program.changeStatus(ProgramStatus.ENDED);
+        program.changeStatus(ProgramStatus.ARCHIVED);
+        assertThrows(IllegalStateException.class, () -> program.changeStatus(ProgramStatus.ACTIVE));
+
+        Program ended = Program.create(WS, NET, null, "Ended", null, null, null, null, null);
+        ended.changeStatus(ProgramStatus.ENDED);
+        assertThrows(IllegalStateException.class, () -> ended.changeStatus(ProgramStatus.PAUSED));
+    }
+
+    @Test
+    void offerRejectsClickIdentifiersAndSubidParametersInUrls() {
+        assertThrows(IllegalArgumentException.class, () -> Offer.create(
+                WS, UUID.randomUUID(), null, "Offer", null,
+                "https://a.example/#gclid=abc", "https://b.example", null, null, null, null, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> Offer.create(
+                WS, UUID.randomUUID(), null, "Offer", null,
+                "https://a.example/?irclickid=1", "https://b.example", null, null, null, null, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> Offer.create(
+                WS, UUID.randomUUID(), null, "Offer", null,
+                "https://a.example", "https://b.example/?subid=1", null, null, null, null, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> Offer.create(
+                WS, UUID.randomUUID(), null, "Offer", null,
+                "https://a.example", "https://b.example/?sub2id=1", null, null, null, null, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> Offer.create(
+                WS, UUID.randomUUID(), null, "Offer", null,
+                "https://a.example", "https://b.example/?subid={campaignid}", null, null, null, null, null, null, null));
+        assertThrows(IllegalArgumentException.class, () -> Offer.create(
+                WS, UUID.randomUUID(), null, "Offer", null,
+                "https://a.example", "https://b.example", "javascript:alert(1)", null, null, null, null, null, null));
+
+        Offer ok = Offer.create(WS, UUID.randomUUID(), null, "Offer", null,
+                "https://brand.example/landing",
+                "https://www.bonusarrive.com/link?ad=1&c=2&url=",
+                null, null, null, null, null, null, null);
+        assertEquals("https://www.bonusarrive.com/link?ad=1&c=2&url=", ok.getTrackingUrl());
+    }
+
+    @Test
+    void offerChangeMethodsValidateAndEnforceTransitions() {
+        Offer offer = Offer.create(WS, UUID.randomUUID(), null, "Offer", null,
+                "https://a.example", "https://b.example", null, List.of("US"), null, "usd", null, null, null);
+
+        offer.changeExternalOfferId(" ext-9 ");
+        assertEquals("ext-9", offer.getExternalOfferId());
+        offer.changeName(" New name ");
+        assertEquals("New name", offer.getName());
+        offer.changeDescription(" desc ");
+        assertEquals("desc", offer.getDescription());
+        offer.changeLandingUrl("https://a.example/new");
+        assertEquals("https://a.example/new", offer.getLandingUrl());
+        offer.changeTrackingUrl("https://b.example/new?x=1");
+        assertEquals("https://b.example/new?x=1", offer.getTrackingUrl());
+        offer.changeTermsUrl("https://terms.example");
+        assertEquals("https://terms.example", offer.getTermsUrl());
+        offer.changeCountries(List.of("us", "US", "ca"));
+        assertEquals(List.of("US", "CA"), offer.getCountries());
+        offer.changeCategory(" retail ");
+        assertEquals("retail", offer.getCategory());
+        offer.changeCurrency("eur");
+        assertEquals("EUR", offer.getCurrency());
+
+        offer.changeStatus(OfferStatus.PAUSED);
+        offer.changeStatus(OfferStatus.ACTIVE);
+        offer.changeStatus(OfferStatus.EXPIRED);
+        offer.changeStatus(OfferStatus.ARCHIVED);
+        assertThrows(IllegalStateException.class, () -> offer.changeStatus(OfferStatus.PAUSED));
+
+        Offer expired = Offer.create(WS, UUID.randomUUID(), null, "Offer", null,
+                "https://a.example", "https://b.example", null, null, null, null, null, null, null);
+        expired.changeStatus(OfferStatus.EXPIRED);
+        assertThrows(IllegalStateException.class, () -> expired.changeStatus(OfferStatus.ACTIVE));
+        Offer archived = Offer.create(WS, UUID.randomUUID(), null, "Offer", null,
+                "https://a.example", "https://b.example", null, null, null, null, null, null, null);
+        archived.changeStatus(OfferStatus.ARCHIVED);
+        assertThrows(IllegalStateException.class, () -> archived.changeStatus(OfferStatus.PAUSED));
+        assertThrows(IllegalStateException.class, () -> archived.changeStatus(OfferStatus.ACTIVE));
+    }
 }

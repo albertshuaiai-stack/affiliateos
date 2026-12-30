@@ -16,10 +16,12 @@ import org.hibernate.type.SqlTypes;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -29,6 +31,15 @@ public class Offer {
 
     private static final Pattern CURRENCY_PATTERN = Pattern.compile("^[A-Z]{3}$");
     private static final Pattern COUNTRY_PATTERN = Pattern.compile("^[A-Z]{2}$");
+    private static final Pattern SUBID_PARAM_PATTERN =
+            Pattern.compile("(?i)([?&](subid|sub2id)=|\\{(subid|sub2id)\\})");
+
+    private static final Map<OfferStatus, Set<OfferStatus>> ALLOWED_TRANSITIONS = Map.of(
+            OfferStatus.ACTIVE, Set.of(OfferStatus.PAUSED, OfferStatus.EXPIRED, OfferStatus.ARCHIVED),
+            OfferStatus.PAUSED, Set.of(OfferStatus.ACTIVE, OfferStatus.EXPIRED, OfferStatus.ARCHIVED),
+            OfferStatus.EXPIRED, Set.of(OfferStatus.ARCHIVED),
+            OfferStatus.ARCHIVED, Set.of()
+    );
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -117,47 +128,68 @@ public class Offer {
         Offer offer = new Offer();
         offer.workspaceId = Objects.requireNonNull(workspaceId, "workspaceId cannot be null");
         offer.programId = Objects.requireNonNull(programId, "programId cannot be null");
-        offer.externalOfferId = AffiliateNetwork.trimToNull(externalOfferId);
-        offer.name = AffiliateNetwork.requireMaxLength(
-                AffiliateNetwork.requireText(name, "Offer name").trim(), 200, "Offer name");
-        offer.description = AffiliateNetwork.trimToNull(description);
-        if (offer.description != null && offer.description.length() > 4000) {
-            throw new IllegalArgumentException("Offer description exceeds 4000 characters");
-        }
-        offer.landingUrl = requireHttpUrl(landingUrl, "Landing URL");
-        offer.trackingUrl = requireHttpUrl(trackingUrl, "Tracking URL");
-        offer.termsUrl = trimToNullUrl(termsUrl, "Terms URL");
-
-        java.util.LinkedHashSet<String> uniqueCountries = new java.util.LinkedHashSet<>();
-        if (countries != null) {
-            for (String country : countries) {
-                String normalized = AffiliateNetwork.requireText(country, "Country").trim().toUpperCase(Locale.ROOT);
-                if (!COUNTRY_PATTERN.matcher(normalized).matches()) {
-                    throw new IllegalArgumentException("Country must be ISO 3166-1 alpha-2");
-                }
-                uniqueCountries.add(normalized);
-            }
-        }
-        if (uniqueCountries.size() > 50) {
-            throw new IllegalArgumentException("At most 50 countries are allowed");
-        }
-        offer.countries = new ArrayList<>(uniqueCountries);
-
-        offer.category = AffiliateNetwork.trimToNull(category);
-        String normalizedCurrency = AffiliateNetwork.trimToNull(currency);
-        if (normalizedCurrency != null) {
-            normalizedCurrency = normalizedCurrency.toUpperCase(Locale.ROOT);
-            if (!CURRENCY_PATTERN.matcher(normalizedCurrency).matches()) {
-                throw new IllegalArgumentException("Offer currency must be an ISO-4217 code");
-            }
-        }
-        offer.currency = normalizedCurrency;
+        offer.externalOfferId = normalizeExternalOfferId(externalOfferId);
+        offer.name = requireOfferName(name);
+        offer.description = requireDescription(description);
+        offer.landingUrl = requireLandingUrl(landingUrl);
+        offer.trackingUrl = requireTrackingUrl(trackingUrl);
+        offer.termsUrl = normalizeTermsUrl(termsUrl);
+        offer.countries = normalizeCountries(countries);
+        offer.category = requireCategory(category);
+        offer.currency = normalizeCurrency(currency);
         offer.platformPayload = platformPayload == null ? new LinkedHashMap<>() : new LinkedHashMap<>(platformPayload);
         offer.platformSchemaVersion = AffiliateNetwork.trimToNull(platformSchemaVersion);
         offer.createdBy = createdBy;
         offer.status = OfferStatus.ACTIVE;
         offer.source = AffiliateSourceType.MANUAL;
         return offer;
+    }
+
+    public void changeExternalOfferId(String newExternalOfferId) {
+        this.externalOfferId = normalizeExternalOfferId(newExternalOfferId);
+    }
+
+    public void changeName(String newName) {
+        this.name = requireOfferName(newName);
+    }
+
+    public void changeDescription(String newDescription) {
+        this.description = requireDescription(newDescription);
+    }
+
+    public void changeLandingUrl(String newLandingUrl) {
+        this.landingUrl = requireLandingUrl(newLandingUrl);
+    }
+
+    public void changeTrackingUrl(String newTrackingUrl) {
+        this.trackingUrl = requireTrackingUrl(newTrackingUrl);
+    }
+
+    public void changeTermsUrl(String newTermsUrl) {
+        this.termsUrl = normalizeTermsUrl(newTermsUrl);
+    }
+
+    public void changeCountries(List<String> newCountries) {
+        this.countries = normalizeCountries(newCountries);
+    }
+
+    public void changeCategory(String newCategory) {
+        this.category = requireCategory(newCategory);
+    }
+
+    public void changeCurrency(String newCurrency) {
+        this.currency = normalizeCurrency(newCurrency);
+    }
+
+    public void changeStatus(OfferStatus nextStatus) {
+        Objects.requireNonNull(nextStatus, "status cannot be null");
+        if (nextStatus == this.status) {
+            return;
+        }
+        if (!ALLOWED_TRANSITIONS.get(this.status).contains(nextStatus)) {
+            throw new IllegalStateException("Invalid offer status transition");
+        }
+        this.status = nextStatus;
     }
 
     @PrePersist
@@ -184,6 +216,104 @@ public class Offer {
     @PreUpdate
     protected void onUpdate() {
         updatedAt = Instant.now();
+    }
+
+    private static String normalizeExternalOfferId(String value) {
+        String normalized = AffiliateNetwork.trimToNull(value);
+        if (normalized != null && normalized.length() > 255) {
+            throw new IllegalArgumentException("externalOfferId exceeds 255 characters");
+        }
+        return normalized;
+    }
+
+    private static String requireOfferName(String value) {
+        String normalized = AffiliateNetwork.requireText(value, "Offer name").trim();
+        if (normalized.length() > 200) {
+            throw new IllegalArgumentException("Offer name exceeds 200 characters");
+        }
+        return normalized;
+    }
+
+    private static String requireDescription(String value) {
+        String normalized = AffiliateNetwork.trimToNull(value);
+        if (normalized != null && normalized.length() > 4000) {
+            throw new IllegalArgumentException("Offer description exceeds 4000 characters");
+        }
+        return normalized;
+    }
+
+    private static String requireLandingUrl(String value) {
+        String normalized = requireHttpUrl(value, "Landing URL");
+        rejectClickIdentifiers(normalized, "Landing URL");
+        return normalized;
+    }
+
+    private static String requireTrackingUrl(String value) {
+        String normalized = requireHttpUrl(value, "Tracking URL");
+        rejectClickIdentifiers(normalized, "Tracking URL");
+        if (SUBID_PARAM_PATTERN.matcher(normalized).find()) {
+            throw new IllegalArgumentException("Tracking URL must not contain subid or sub2id parameters");
+        }
+        return normalized;
+    }
+
+    private static void rejectClickIdentifiers(String url, String field) {
+        String lower = url.toLowerCase(Locale.ROOT);
+        if (lower.contains("gclid") || lower.contains("clickid")) {
+            throw new IllegalArgumentException(field + " must not contain fixed click identifiers");
+        }
+    }
+
+    private static String normalizeTermsUrl(String value) {
+        String normalized = AffiliateNetwork.trimToNull(value);
+        if (normalized != null && (!normalized.matches("(?i)^https?://.*") || normalized.length() > 2048)) {
+            throw new IllegalArgumentException("Terms URL must be http(s) and at most 2048 characters");
+        }
+        return normalized;
+    }
+
+    private static String requireHttpUrl(String value, String field) {
+        String normalized = AffiliateNetwork.trimToNull(value);
+        if (normalized == null || !normalized.matches("(?i)^https?://.*") || normalized.length() > 2048) {
+            throw new IllegalArgumentException(field + " must be http(s) and at most 2048 characters");
+        }
+        return normalized;
+    }
+
+    private static List<String> normalizeCountries(List<String> countries) {
+        LinkedHashSet<String> uniqueCountries = new LinkedHashSet<>();
+        if (countries != null) {
+            for (String country : countries) {
+                String normalized = AffiliateNetwork.requireText(country, "Country").trim().toUpperCase(Locale.ROOT);
+                if (!COUNTRY_PATTERN.matcher(normalized).matches()) {
+                    throw new IllegalArgumentException("Country must be ISO 3166-1 alpha-2");
+                }
+                uniqueCountries.add(normalized);
+            }
+        }
+        if (uniqueCountries.size() > 50) {
+            throw new IllegalArgumentException("At most 50 countries are allowed");
+        }
+        return new ArrayList<>(uniqueCountries);
+    }
+
+    private static String requireCategory(String value) {
+        String normalized = AffiliateNetwork.trimToNull(value);
+        if (normalized != null && normalized.length() > 80) {
+            throw new IllegalArgumentException("Offer category exceeds 80 characters");
+        }
+        return normalized;
+    }
+
+    private static String normalizeCurrency(String value) {
+        String normalized = AffiliateNetwork.trimToNull(value);
+        if (normalized != null) {
+            normalized = normalized.toUpperCase(Locale.ROOT);
+            if (!CURRENCY_PATTERN.matcher(normalized).matches()) {
+                throw new IllegalArgumentException("Offer currency must be an ISO-4217 code");
+            }
+        }
+        return normalized;
     }
 
     public UUID getId() {
@@ -264,21 +394,5 @@ public class Offer {
 
     public Instant getUpdatedAt() {
         return updatedAt;
-    }
-
-    private static String requireHttpUrl(String value, String field) {
-        String normalized = AffiliateNetwork.trimToNull(value);
-        if (normalized == null || !normalized.matches("(?i)^https?://.*") || normalized.length() > 2048) {
-            throw new IllegalArgumentException(field + " must be http(s) and at most 2048 characters");
-        }
-        return normalized;
-    }
-
-    private static String trimToNullUrl(String value, String field) {
-        String normalized = AffiliateNetwork.trimToNull(value);
-        if (normalized != null && (!normalized.matches("(?i)^https?://.*") || normalized.length() > 2048)) {
-            throw new IllegalArgumentException(field + " must be http(s) and at most 2048 characters");
-        }
-        return normalized;
     }
 }

@@ -109,16 +109,16 @@ class AffiliateRepositoryScopingPostgresIntegrationTests {
             tierRepository.deleteAllByWorkspaceIdAndRuleId(wsB, ruleA);
             tierRepository.flush();
         });
-        assertEquals(2, tierRepository.findAllByRuleIdOrderByTierOrderAsc(ruleA).size(),
+        assertEquals(2, tierRepository.findAllByWorkspaceIdAndRuleIdOrderByTierOrderAsc(wsA, ruleA).size(),
                 "wrong workspace must not delete tiers");
 
         tx.executeWithoutResult(status -> {
             tierRepository.deleteAllByWorkspaceIdAndRuleId(wsA, ruleA);
             tierRepository.flush();
         });
-        assertEquals(0, tierRepository.findAllByRuleIdOrderByTierOrderAsc(ruleA).size());
-        assertEquals(2, tierRepository.findAllByRuleIdOrderByTierOrderAsc(ruleB).size());
-        assertEquals(2, tierRepository.findAllByRuleIdOrderByTierOrderAsc(ruleA2).size());
+        assertEquals(0, tierRepository.findAllByWorkspaceIdAndRuleIdOrderByTierOrderAsc(wsA, ruleA).size());
+        assertEquals(2, tierRepository.findAllByWorkspaceIdAndRuleIdOrderByTierOrderAsc(wsB, ruleB).size());
+        assertEquals(2, tierRepository.findAllByWorkspaceIdAndRuleIdOrderByTierOrderAsc(wsA, ruleA2).size());
     }
 
     private UUID tieredRule(UUID workspaceId, String tag) {

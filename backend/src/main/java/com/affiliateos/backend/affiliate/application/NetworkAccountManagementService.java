@@ -69,6 +69,9 @@ public class NetworkAccountManagementService {
 
         AffiliateNetwork network = networkRepository.findById(networkId)
                 .orElseThrow(AffiliateNetworkNotFoundException::new);
+        if (network.getStatus() != com.affiliateos.backend.affiliate.domain.AffiliateNetworkStatus.ACTIVE) {
+            throw new InvalidAffiliateStateException();
+        }
 
         NetworkAccount account = NetworkAccount.create(
                 workspaceId,

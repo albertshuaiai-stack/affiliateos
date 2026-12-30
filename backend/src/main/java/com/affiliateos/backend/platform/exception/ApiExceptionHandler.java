@@ -423,13 +423,20 @@ public class ApiExceptionHandler {
         problem.setProperty("code", carrier.code());
 
         carrier.properties().forEach((key, value) -> {
-            if (key != null && !key.isBlank() && !"code".equals(key) && value != null) {
-                problem.setProperty(key, value);
+            if (key == null || key.isBlank() || value == null) {
+                return;
             }
+            if (codeCarrierReservedProperties().contains(key)) {
+                return;
+            }
+            if (!(value instanceof String || value instanceof Number || value instanceof Boolean)) {
+                return;
+            }
+            problem.setProperty(key, value);
         });
 
         if (status.is5xxServerError()) {
-            log.error("Request failed: code={}", carrier.code());
+            log.error("Request failed: code={} exception={}", carrier.code(), exception.getClass().getSimpleName());
         } else {
             log.warn("Request rejected: code={}", carrier.code());
         }
@@ -438,6 +445,17 @@ public class ApiExceptionHandler {
                 .header("Cache-Control", "no-store")
                 .header("Pragma", "no-cache")
                 .body(problem);
+    }
+
+    private static java.util.Set<String> codeCarrierReservedProperties() {
+        return java.util.Set.of(
+                "code",
+                "type",
+                "title",
+                "status",
+                "detail",
+                "instance"
+        );
     }
 
     private ResponseEntity<ProblemDetail> frameworkErrorResponse(

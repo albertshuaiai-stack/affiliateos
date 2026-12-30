@@ -109,4 +109,33 @@ class ErrorCodeCarrierHandlerTests {
             return properties;
         }
     }
+
+    @Test
+    void shouldIgnoreReservedKeysAndNonScalarProperties() {
+        ResponseEntity<ProblemDetail> response = handler.handleUnexpectedException(
+                new TestCarrierException(HttpStatus.CONFLICT, "REAL_CODE", "Real title",
+                        Map.of(
+                                "instance", "evil-instance",
+                                "title", "evil-title",
+                                "detail", "evil-detail",
+                                "status", 999,
+                                "type", "evil-type",
+                                "nested", Map.of("a", "b"),
+                                "list", java.util.List.of("x"),
+                                "ok", "kept"
+                        ), "Conflict detail."));
+
+        ProblemDetail body = response.getBody();
+        assertNotNull(body);
+        assertEquals("REAL_CODE", body.getProperties().get("code"));
+        assertEquals("Real title", body.getTitle());
+        assertEquals("Conflict detail.", body.getDetail());
+        assertEquals("kept", body.getProperties().get("ok"));
+        assertNull(body.getInstance());
+        assertFalse(body.getProperties().containsKey("instance"));
+        assertFalse(body.getProperties().containsKey("nested"));
+        assertFalse(body.getProperties().containsKey("list"));
+        assertEquals(409, body.getStatus());
+        assertEquals("Conflict detail.", body.getDetail());
+    }
 }

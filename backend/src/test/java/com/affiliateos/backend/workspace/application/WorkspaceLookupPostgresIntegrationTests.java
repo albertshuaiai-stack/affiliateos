@@ -7,6 +7,7 @@ import com.affiliateos.backend.workspace.infrastructure.WorkspaceRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.transaction.IllegalTransactionStateException;
@@ -54,6 +55,9 @@ class WorkspaceLookupPostgresIntegrationTests {
     @Autowired
     private PlatformTransactionManager transactionManager;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @Test
     void findByIdAndIsActiveReflectWorkspaceStatus() {
         Workspace active = createWorkspace("lookup-active");
@@ -76,6 +80,15 @@ class WorkspaceLookupPostgresIntegrationTests {
         UUID missing = UUID.randomUUID();
         assertTrue(workspaceLookup.findById(missing).isEmpty());
         assertFalse(workspaceLookup.isActive(missing));
+    }
+
+    @Test
+    void findByIdAndIsActiveSupportArchivedWorkspace() {
+        Workspace archived = createWorkspace("lookup-archived");
+        jdbcTemplate.update("UPDATE workspaces SET status = 'ARCHIVED' WHERE id = ?", archived.getId());
+        assertEquals(WorkspaceLookup.WorkspaceStatus.ARCHIVED,
+                workspaceLookup.findById(archived.getId()).orElseThrow().status());
+        assertFalse(workspaceLookup.isActive(archived.getId()));
     }
 
     @Test

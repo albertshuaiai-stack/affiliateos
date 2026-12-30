@@ -592,6 +592,27 @@ class NetworkAccountControllerPostgresIntegrationTests {
         assertEquals(0, auditCount(otherWorkspace.getId(), "AFFILIATE_ACCOUNT_CREDENTIALS_SET"));
     }
 
+    @Test
+    void shouldRejectAccountCreationWhenNetworkIsArchived() throws Exception {
+        Workspace workspace = createWorkspace("acct-archived-network");
+        UserAccount owner = createActiveUser("owner");
+        createMembership(owner, workspace, "OWNER");
+        UUID networkId = bonusArriveId();
+        jdbcTemplate.update("UPDATE affiliate_networks SET status = 'ARCHIVED' WHERE id = ?", networkId);
+        try {
+            mockMvc.perform(post(ACCOUNTS, workspace.getId())
+                            .header(HttpHeaders.AUTHORIZATION, bearerToken(owner))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"networkId\":\"" + networkId + "\",\"label\":\"Blocked account\"}"))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("INVALID_AFFILIATE_STATE"));
+            assertEquals(0, count("SELECT COUNT(*) FROM network_accounts WHERE workspace_id = ?", workspace.getId()));
+            assertEquals(0, auditCount(workspace.getId(), "AFFILIATE_NETWORK_ACCOUNT_CREATED"));
+        } finally {
+            jdbcTemplate.update("UPDATE affiliate_networks SET status = 'ACTIVE' WHERE id = ?", networkId);
+        }
+    }
+
     private UUID bonusArriveId() {
         return affiliateNetworkRepository.findByCode("bonusarrive").orElseThrow().getId();
     }

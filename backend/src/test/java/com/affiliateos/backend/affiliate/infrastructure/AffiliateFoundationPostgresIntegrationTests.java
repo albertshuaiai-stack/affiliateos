@@ -171,7 +171,7 @@ class AffiliateFoundationPostgresIntegrationTests {
         tierRepository.saveAndFlush(
                 CommissionRuleTier.create(workspaceId, tieredRule.getId(), 1,
                         new BigDecimal("100"), null, new BigDecimal("10")));
-        List<CommissionRuleTier> tiers = tierRepository.findAllByRuleIdOrderByTierOrderAsc(tieredRule.getId());
+        List<CommissionRuleTier> tiers = tierRepository.findAllByWorkspaceIdAndRuleIdOrderByTierOrderAsc(workspaceId, tieredRule.getId());
         assertEquals(2, tiers.size());
         assertEquals(0, tiers.get(0).getTierOrder());
         assertEquals(0, tiers.get(0).getRate().compareTo(new BigDecimal("5")));
@@ -354,7 +354,7 @@ class AffiliateFoundationPostgresIntegrationTests {
                         + "VALUES (?, ?, 2, 0, 5)", otherWorkspace, tiered.getId()));
 
         jdbcTemplate.update("DELETE FROM commission_rules WHERE id = ?", tiered.getId());
-        assertEquals(0, tierRepository.findAllByRuleIdOrderByTierOrderAsc(tiered.getId()).size(),
+        assertEquals(0, tierRepository.findAllByWorkspaceIdAndRuleIdOrderByTierOrderAsc(workspaceId, tiered.getId()).size(),
                 "tiers must cascade with rule delete");
         assertNotNull(firstTier.getId());
         assertNotNull(percentage.getId());

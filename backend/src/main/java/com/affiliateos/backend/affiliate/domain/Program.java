@@ -17,11 +17,19 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 @Entity
 @Table(name = "programs")
 public class Program {
+
+    private static final Map<ProgramStatus, Set<ProgramStatus>> ALLOWED_TRANSITIONS = Map.of(
+            ProgramStatus.ACTIVE, Set.of(ProgramStatus.PAUSED, ProgramStatus.ENDED, ProgramStatus.ARCHIVED),
+            ProgramStatus.PAUSED, Set.of(ProgramStatus.ACTIVE, ProgramStatus.ENDED, ProgramStatus.ARCHIVED),
+            ProgramStatus.ENDED, Set.of(ProgramStatus.ARCHIVED),
+            ProgramStatus.ARCHIVED, Set.of()
+    );
 
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
@@ -89,11 +97,10 @@ public class Program {
         Program program = new Program();
         program.workspaceId = Objects.requireNonNull(workspaceId, "workspaceId cannot be null");
         program.networkAccountId = Objects.requireNonNull(networkAccountId, "networkAccountId cannot be null");
-        program.externalProgramId = AffiliateNetwork.trimToNull(externalProgramId);
-        program.name = AffiliateNetwork.requireMaxLength(
-                AffiliateNetwork.requireText(name, "Program name").trim(), 200, "Program name");
-        program.advertiserName = AffiliateNetwork.trimToNull(advertiserName);
-        program.programUrl = AffiliateNetwork.trimToNull(programUrl);
+        program.externalProgramId = normalizeExternalId(externalProgramId);
+        program.name = requireName(name);
+        program.advertiserName = requireAdvertiserName(advertiserName);
+        program.programUrl = normalizeOptionalUrl(programUrl, "Program URL");
         program.platformPayload = platformPayload == null ? new LinkedHashMap<>() : new LinkedHashMap<>(platformPayload);
         String schemaVersion = AffiliateNetwork.trimToNull(platformSchemaVersion);
         program.platformSchemaVersion = schemaVersion == null ? "1" : schemaVersion;
@@ -101,6 +108,23 @@ public class Program {
         program.status = ProgramStatus.ACTIVE;
         program.source = AffiliateSourceType.MANUAL;
         return program;
+    }
+
+    public void updateDetails(String newName, String newAdvertiserName, String newProgramUrl) {
+        this.name = requireName(newName);
+        this.advertiserName = requireAdvertiserName(newAdvertiserName);
+        this.programUrl = normalizeOptionalUrl(newProgramUrl, "Program URL");
+    }
+
+    public void changeStatus(ProgramStatus nextStatus) {
+        Objects.requireNonNull(nextStatus, "status cannot be null");
+        if (nextStatus == this.status) {
+            return;
+        }
+        if (!ALLOWED_TRANSITIONS.get(this.status).contains(nextStatus)) {
+            throw new IllegalStateException("Invalid program status transition");
+        }
+        this.status = nextStatus;
     }
 
     @PrePersist
@@ -187,5 +211,39 @@ public class Program {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    private static String normalizeExternalId(String value) {
+        String normalized = AffiliateNetwork.trimToNull(value);
+        if (normalized != null && normalized.length() > 255) {
+            throw new IllegalArgumentException("externalProgramId exceeds 255 characters");
+        }
+        return normalized;
+    }
+
+    private static String requireName(String value) {
+        String normalized = AffiliateNetwork.requireText(value, "Program name").trim();
+        if (normalized.length() > 200) {
+            throw new IllegalArgumentException("Program name exceeds 200 characters");
+        }
+        return normalized;
+    }
+
+    private static String requireAdvertiserName(String value) {
+        String normalized = AffiliateNetwork.trimToNull(value);
+        if (normalized != null && normalized.length() > 200) {
+            throw new IllegalArgumentException("advertiserName exceeds 200 characters");
+        }
+        return normalized;
+    }
+
+    private static String normalizeOptionalUrl(String value, String field) {
+        String normalized = AffiliateNetwork.trimToNull(value);
+        if (normalized != null) {
+            if (!normalized.matches("(?i)^https?://.*") || normalized.length() > 2048) {
+                throw new IllegalArgumentException(field + " must be http(s) and at most 2048 characters");
+            }
+        }
+        return normalized;
     }
 }
