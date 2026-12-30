@@ -1,0 +1,31 @@
+package com.affiliateos.backend.ai.infrastructure;
+
+import com.affiliateos.backend.ai.domain.AgentApproval;
+import jakarta.persistence.LockModeType;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public interface AgentApprovalRepository extends JpaRepository<AgentApproval, UUID> {
+
+    Optional<AgentApproval> findByIdAndWorkspaceId(UUID id, UUID workspaceId);
+
+    List<AgentApproval> findByDecisionIdOrderByCreatedAtDesc(UUID decisionId);
+
+    Optional<AgentApproval> findFirstByDecisionIdAndStatusOrderByCreatedAtDesc(UUID decisionId, AgentApproval.Status status);
+
+    Page<AgentApproval> findByWorkspaceIdAndStatus(UUID workspaceId, AgentApproval.Status status, Pageable pageable);
+
+    Page<AgentApproval> findByWorkspaceId(UUID workspaceId, Pageable pageable);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from AgentApproval a where a.id = :id and a.workspaceId = :workspaceId")
+    Optional<AgentApproval> findByIdAndWorkspaceIdForUpdate(@Param("id") UUID id, @Param("workspaceId") UUID workspaceId);
+}

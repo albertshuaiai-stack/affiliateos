@@ -251,6 +251,58 @@ BEGIN
         END IF;
     END LOOP;
 
+    -- AI Agent Platform (4.8): owned tables. Mutable tenant tables SELECT/INSERT/UPDATE;
+    -- append-only streams SELECT/INSERT; global registries SELECT only.
+    FOREACH table_name IN ARRAY ARRAY[
+        'agents',
+        'agent_versions',
+        'agent_version_tools',
+        'prompt_versions',
+        'agent_tasks',
+        'agent_runs',
+        'agent_approvals',
+        'agent_task_outbox',
+        'ai_decisions'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    FOREACH table_name IN ARRAY ARRAY[
+        'agent_run_steps',
+        'model_usage_records',
+        'ai_decision_events',
+        'ai_decision_evaluations'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    -- Global reference tables (seeded by migration; no tenant rows).
+    FOREACH table_name IN ARRAY ARRAY[
+        'agent_tools',
+        'model_pricing',
+        'action_policies'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
     -- Flyway schema history: SELECT only.
     IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
         EXECUTE
