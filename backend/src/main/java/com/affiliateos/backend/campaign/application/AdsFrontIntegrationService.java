@@ -161,6 +161,18 @@ public class AdsFrontIntegrationService {
         workspaceLookup.lockForUpdate(account.getWorkspaceId())
                 .orElseThrow(WorkspaceAccessDeniedException::new);
         LaunchTask task = ownedTaskForUpdate(account, taskId);
+        if (task.getStatus() == LaunchTaskStatus.SUCCEEDED) {
+            // 4.4 §17.6/§17.7: an identical replay of the immutable success result is a 200 no-op
+            // (no new result row, no mapping write, no audit); any other callback on a terminal task
+            // is an invalid state (payload difference is rejected as 1:1 immutable).
+            if (command.success() == null) {
+                throw new CampaignValidationException("success is required.");
+            }
+            if (Boolean.TRUE.equals(command.success()) && isIdempotentReplay(account, task, command)) {
+                return LaunchTaskView.from(task);
+            }
+            throw new InvalidLaunchTaskStateException();
+        }
         if (task.getStatus() != LaunchTaskStatus.CLAIMED && task.getStatus() != LaunchTaskStatus.EXECUTING) {
             throw new InvalidLaunchTaskStateException();
         }
@@ -451,6 +463,94 @@ public class AdsFrontIntegrationService {
                 account.getWorkspaceId(), "GOOGLE_ADS", account.getExternalAccountId(),
                 externalCampaignId, externalAdgroupId, externalAdId,
                 campaign.getId(), adgroupId, adId, campaign.getOfferId(), campaign.getCountry()));
+    }
+
+    private boolean isIdempotentReplay(TrafficSourceAccount account, LaunchTask task, LaunchResultCommand command) {
+        LaunchTaskResult existing = resultRepository
+                .findByWorkspaceIdAndTaskId(account.getWorkspaceId(), task.getId()).orElse(null);
+        if (existing == null) {
+            return false;
+        }
+        String customerId = account.getExternalAccountId();
+        String externalAccountId = command.externalAccountId() == null || command.externalAccountId().isBlank()
+                ? customerId
+                : command.externalAccountId().trim().replace("-", "");
+        if (!customerId.equals(externalAccountId)) {
+            return false;
+        }
+        String externalCampaignId = command.externalCampaignId() == null ? null : command.externalCampaignId().trim();
+        if (externalCampaignId == null || !externalCampaignId.equals(existing.getExternalCampaignId())) {
+            return false;
+        }
+        String finalUrl = command.finalUrl() == null ? null : command.finalUrl().trim();
+        if (!Objects.equals(finalUrl, existing.getFinalUrl())) {
+            return false;
+        }
+        if (!Objects.equals(command.trackingTemplate(), existing.getTrackingTemplate())) {
+            return false;
+        }
+        String rawHash = command.rawHash() == null ? null : command.rawHash().trim();
+        if (!Objects.equals(rawHash, existing.getRawHash())) {
+            return false;
+        }
+        if (!Objects.equals(command.httpStatus(), existing.getHttpStatus())) {
+            return false;
+        }
+        if (!Objects.equals(command.requestSummary(), existing.getRequestSummary())) {
+            return false;
+        }
+        if (!Objects.equals(command.responseSummary(), existing.getResponseSummary())) {
+            return false;
+        }
+        return sameGroupBindings(existing.getExternalAdgroupIds(), command.externalAdGroups())
+                && sameAdBindings(existing.getExternalAdIds(), command.externalAds());
+    }
+
+    private static boolean sameGroupBindings(List<Object> stored, List<LaunchResultCommand.AdGroupBinding> incoming) {
+        Map<String, String> storedMap = new LinkedHashMap<>();
+        if (stored != null) {
+            for (Object entry : stored) {
+                if (entry instanceof Map<?, ?> map) {
+                    storedMap.put(String.valueOf(map.get("adGroupId")),
+                            String.valueOf(map.get("externalAdGroupId")));
+                }
+            }
+        }
+        Map<String, String> incomingMap = new LinkedHashMap<>();
+        if (incoming != null) {
+            for (LaunchResultCommand.AdGroupBinding binding : incoming) {
+                if (binding == null || binding.adGroupId() == null || binding.externalAdGroupId() == null) {
+                    return false;
+                }
+                if (incomingMap.put(binding.adGroupId().toString(), binding.externalAdGroupId().trim()) != null) {
+                    return false;
+                }
+            }
+        }
+        return storedMap.equals(incomingMap);
+    }
+
+    private static boolean sameAdBindings(List<Object> stored, List<LaunchResultCommand.AdBinding> incoming) {
+        Map<String, String> storedMap = new LinkedHashMap<>();
+        if (stored != null) {
+            for (Object entry : stored) {
+                if (entry instanceof Map<?, ?> map) {
+                    storedMap.put(String.valueOf(map.get("adId")), String.valueOf(map.get("externalAdId")));
+                }
+            }
+        }
+        Map<String, String> incomingMap = new LinkedHashMap<>();
+        if (incoming != null) {
+            for (LaunchResultCommand.AdBinding binding : incoming) {
+                if (binding == null || binding.adId() == null || binding.externalAdId() == null) {
+                    return false;
+                }
+                if (incomingMap.put(binding.adId().toString(), binding.externalAdId().trim()) != null) {
+                    return false;
+                }
+            }
+        }
+        return storedMap.equals(incomingMap);
     }
 
     private void validateCallbackPayload(LaunchResultCommand command) {
