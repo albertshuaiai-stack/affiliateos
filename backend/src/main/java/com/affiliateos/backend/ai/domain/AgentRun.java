@@ -195,6 +195,20 @@ public class AgentRun {
         this.updatedAt = now;
     }
 
+    /** Count a tool call executed through the 4.8.4 gateway (read + prepare + write). */
+    public void recordToolCall(Instant now) {
+        requireRunning("record a tool call");
+        this.toolCallCount += 1;
+        this.updatedAt = now;
+    }
+
+    /** Count an approval requested by a run tool call (4.8.4 gateway). */
+    public void recordApproval(Instant now) {
+        requireRunning("record an approval");
+        this.approvalCount += 1;
+        this.updatedAt = now;
+    }
+
     public void heartbeat(Instant now) {
         requireRunning("heartbeat");
         this.heartbeatAt = now;

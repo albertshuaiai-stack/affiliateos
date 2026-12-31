@@ -19,9 +19,11 @@ public class AiWorkerScheduler {
     public void tick() {
         try {
             AiWorkerService.TickResult result = workerService.tick();
-            if (result.eventsProcessed() > 0 || result.approvalsExpired() > 0 || result.runsTimedOut() > 0) {
-                log.info("AI worker: events={} approvalsExpired={} runsTimedOut={}",
-                        result.eventsProcessed(), result.approvalsExpired(), result.runsTimedOut());
+            if (result.eventsProcessed() > 0 || result.approvalsExpired() > 0 || result.runsTimedOut() > 0
+                    || result.staleClaimsRecovered() > 0) {
+                log.info("AI worker: events={} approvalsExpired={} runsTimedOut={} staleClaimsRecovered={}",
+                        result.eventsProcessed(), result.approvalsExpired(), result.runsTimedOut(),
+                        result.staleClaimsRecovered());
             }
         } catch (RuntimeException exception) {
             log.warn("AI worker tick failed: {}", exception.getClass().getSimpleName());

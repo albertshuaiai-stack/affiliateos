@@ -107,15 +107,17 @@ public class AiWorkerService {
         this.auditLogService = auditLogService;
     }
 
-    public record TickResult(int eventsProcessed, int approvalsExpired, int runsTimedOut) {
+    public record TickResult(int eventsProcessed, int approvalsExpired, int runsTimedOut,
+                             int staleClaimsRecovered) {
     }
 
-    /** One worker tick: outbox events, approval expiry, stale-run timeouts. */
+    /** One worker tick: outbox events, approval expiry, stale-run timeouts, exhausted claims. */
     public TickResult tick() {
         int events = processOutboxEvents();
         int approvalsExpired = expireApprovals();
         int runsTimedOut = timeOutStaleRuns();
-        return new TickResult(events, approvalsExpired, runsTimedOut);
+        int staleClaimsRecovered = recoverExhaustedClaims();
+        return new TickResult(events, approvalsExpired, runsTimedOut, staleClaimsRecovered);
     }
 
     // ------------------------------------------------------------ outbox
@@ -486,6 +488,65 @@ public class AiWorkerService {
             }
         }
         return timedOut == null ? 0 : timedOut;
+    }
+
+    // ------------------------------------------------- exhausted claim sweep
+
+    /**
+     * P2-①: a CLAIMED event whose lease expired with attempts >= max_attempts can
+     * never be reclaimed by the claim query, leaving it stuck forever. Sweep it
+     * to DEAD, fail the still-active task and audit (system actor=requested_by).
+     */
+    public int recoverExhaustedClaims() {
+        Integer recovered = transactionTemplate.execute(status -> {
+            Instant now = currentTime();
+            List<AgentTaskOutbox> candidates = outboxRepository.findExhaustedClaimsForUpdate(
+                    OffsetDateTime.ofInstant(now, ZoneOffset.UTC), properties.getBatchSize());
+            int count = 0;
+            for (AgentTaskOutbox candidate : candidates) {
+                AgentTask task = taskRepository
+                        .findByIdAndWorkspaceIdForUpdate(candidate.getTaskId(), candidate.getWorkspaceId())
+                        .orElse(null);
+                AgentRun latestRun = runRepository
+                        .findFirstByTaskIdAndWorkspaceIdOrderByAttemptDesc(
+                                candidate.getTaskId(), candidate.getWorkspaceId())
+                        .orElse(null);
+                // Re-validate after locking.
+                if (candidate.getStatus() != AgentTaskOutbox.Status.CLAIMED
+                        || candidate.getLeaseExpiresAt() == null
+                        || candidate.getLeaseExpiresAt().isAfter(now)
+                        || candidate.getAttempts() < candidate.getMaxAttempts()) {
+                    continue;
+                }
+                if (latestRun != null && latestRun.getStatus() == AgentRun.Status.RUNNING) {
+                    latestRun.fail("AGENT_RETRY_EXHAUSTED", "Dispatch attempts exhausted", now);
+                    runRepository.saveAndFlush(latestRun);
+                }
+                candidate.markDead("AGENT_RETRY_EXHAUSTED", now);
+                outboxRepository.saveAndFlush(candidate);
+                if (task != null) {
+                    boolean taskWasActive = task.getStatus() == AgentTask.Status.RUNNING
+                            || task.getStatus() == AgentTask.Status.QUEUED
+                            || task.getStatus() == AgentTask.Status.WAITING_APPROVAL;
+                    if (taskWasActive) {
+                        task.fail(latestRun == null ? null : latestRun.getId(), "AGENT_RETRY_EXHAUSTED", now);
+                        taskRepository.saveAndFlush(task);
+                        auditLogService.recordSuccess(task.getRequestedBy(), task.getWorkspaceId(),
+                                "AGENT_TASK_FAILED", RESOURCE_TASK, task.getId().toString(),
+                                AiAudit.metadata(
+                                        "runId", latestRun == null ? null : latestRun.getId().toString(),
+                                        "attempt", candidate.getAttempts(),
+                                        "errorCode", "AGENT_RETRY_EXHAUSTED", "trigger", "SYSTEM"));
+                    }
+                    auditLogService.recordSuccess(task.getRequestedBy(), task.getWorkspaceId(),
+                            "AGENT_RETRY_EXHAUSTED", RESOURCE_TASK, task.getId().toString(),
+                            AiAudit.metadata("attempts", candidate.getAttempts(), "trigger", "SYSTEM"));
+                }
+                count++;
+            }
+            return count;
+        });
+        return recovered == null ? 0 : recovered;
     }
 
     // ------------------------------------------------------------ helpers
