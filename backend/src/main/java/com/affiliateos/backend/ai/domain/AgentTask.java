@@ -173,6 +173,23 @@ public class AgentTask {
         this.updatedAt = now;
     }
 
+    /** Record the latest run attempt on the task (final_run_id = last run). */
+    public void attachRun(UUID runId, Instant now) {
+        this.finalRunId = DomainChecks.requireId(runId, "runId");
+        this.updatedAt = now;
+    }
+
+    /**
+     * Dispatcher failure (4.8.3): RUNNING -> QUEUED so a new run attempt can be
+     * dispatched by the retry outbox event. Already-executed side effects are
+     * never rolled back (cooperative semantics).
+     */
+    public void requeue(Instant now) {
+        requireStatus(Status.RUNNING, "be requeued after a dispatch failure");
+        this.status = Status.QUEUED;
+        this.updatedAt = now;
+    }
+
     public void resumeFromApproval(Instant now) {
         requireStatus(Status.WAITING_APPROVAL, "resume from approval");
         this.status = Status.RUNNING;
