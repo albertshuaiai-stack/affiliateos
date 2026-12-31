@@ -210,6 +210,28 @@ describe('F5 · 核心指标（4.10.4 overview：dataState/flags/disclosure；by
     expect(screen.getByLabelText('币种（可选）')).toHaveValue('');
   });
 
+  it('边界：单边日期 + currency 小写按大写处理（?dateFrom=…&currency=usd）；清除筛选后 URL 清空', async () => {
+    signInOwner();
+    overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);
+    const { router } = renderApp(['/w/ws-1/analytics/overview?dateFrom=2026-12-20&currency=usd']);
+    await screen.findByText('数据状态');
+
+    expect(await screen.findByText('币种：USD')).toBeInTheDocument();
+    expect(screen.getByLabelText('币种（可选）')).toHaveValue('USD');
+    expect(await screen.findByText('时间窗：2026-12-20 ~ 2026-12-30')).toBeInTheDocument();
+    expect(screen.getByText('160.00 USD')).toBeInTheDocument();
+    expect(screen.queryByText('币种 CNY')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: '清除筛选' }));
+    await waitFor(() => {
+      expect(router.state.location.search).not.toContain('currency=');
+    });
+    expect(router.state.location.search).not.toContain('dateFrom=');
+    await waitFor(() => {
+      expect(screen.getByText('币种 CNY')).toBeInTheDocument();
+    });
+  });
+
   it('接口 400 → 中文提示（ErrorState）', async () => {
     signInOwner();
     overrideWorkspaceMe('ws-1', permissionsWithout(), ['OWNER']);

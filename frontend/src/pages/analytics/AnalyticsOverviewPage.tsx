@@ -488,7 +488,7 @@ function KpiSection({ ws }: { ws: string }) {
   const { params, setQuery } = useUrlQuery();
   const dateFrom = params.get('dateFrom') ?? '';
   const dateTo = params.get('dateTo') ?? '';
-  const currency = params.get('currency') ?? '';
+  const currency = (params.get('currency') ?? '').toUpperCase();
   const [form, setForm] = useState({ dateFrom, dateTo, currency });
   const [applyError, setApplyError] = useState<string | null>(null);
   // 前进/后退/清除或外部改写 URL 时，把表单控件同步回 URL 值
