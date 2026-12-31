@@ -394,6 +394,13 @@ BEGIN
             TO affiliateos_app;
     END IF;
 
+    -- Analytics anomalies (4.10.5): metric_anomalies SELECT/INSERT/UPDATE (rule
+    -- evaluation upserts findings and transitions states; no DELETE - history kept).
+    IF to_regclass('public.metric_anomalies') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.metric_anomalies
+            TO affiliateos_app;
+    END IF;
+
     -- Flyway schema history: SELECT only.
     IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
         EXECUTE
