@@ -1,5 +1,7 @@
 import { fromSpringPage, type Page, type SpringPagedResponse } from './adapters';
-import { apiRequest } from './client';
+import { apiRequest, buildApiUrl } from './client';
+import { ApiError, problemMessage, toProblemDetail } from './problem';
+import { getAccessToken, refreshAccessToken } from './session';
 
 /** 4.10 Analytics（已落地：4.10.1/4.10.2 数据层 + 刷新/新鲜度/显示设置；指标查询接口后续批次）。 */
 
@@ -214,6 +216,122 @@ export function getAnalyticsPerformance(
       size: params.size,
     })}`,
   );
+}
+
+/** ===== 4.10.6 导出（异步 job / CSV 下载；全部 analytics:export，no-store；不返回 file_ref） ===== */
+
+/** Phase A 仅 OVERVIEW_TREND / CAMPAIGN_PERFORMANCE 可用（REVENUE/ANOMALIES 预留，后端 400）。 */
+export type AnalyticsExportReportType = 'OVERVIEW_TREND' | 'CAMPAIGN_PERFORMANCE';
+
+export interface AnalyticsExportParams {
+  dateFrom: string;
+  dateTo: string;
+  currency?: string;
+}
+
+export interface AnalyticsExportCreateRequest {
+  reportType: AnalyticsExportReportType;
+  params: AnalyticsExportParams;
+}
+
+/** POST /exports 202 响应（异步 job）；status 为 QUEUED。 */
+export interface AnalyticsExportQueued {
+  exportId: string;
+  status: string;
+}
+
+export interface AnalyticsExportJob {
+  exportId: string;
+  reportType: string | null;
+  params: Record<string, unknown> | null;
+  status: string | null;
+  rowCount: number | null;
+  fileSizeBytes: number | null;
+  errorCode: string | null;
+  errorMessage: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  expiresAt: string | null;
+  downloadedCount: number;
+  requestedBy: string | null;
+}
+
+export function createAnalyticsExport(
+  workspaceId: string,
+  body: AnalyticsExportCreateRequest,
+  idempotencyKey: string,
+): Promise<AnalyticsExportQueued> {
+  return apiRequest<AnalyticsExportQueued>(`${scope(workspaceId)}/exports`, {
+    method: 'POST',
+    body,
+    headers: { 'Idempotency-Key': idempotencyKey },
+  });
+}
+
+export async function listAnalyticsExports(
+  workspaceId: string,
+  params: { status?: string; page?: number; size?: number } = {},
+): Promise<Page<AnalyticsExportJob>> {
+  const response = await apiRequest<SpringPagedResponse<AnalyticsExportJob>>(
+    `${scope(workspaceId)}/exports${queryString({
+      status: params.status,
+      page: params.page,
+      size: params.size,
+    })}`,
+  );
+  return fromSpringPage(response);
+}
+
+export function getAnalyticsExport(
+  workspaceId: string,
+  exportId: string,
+): Promise<AnalyticsExportJob> {
+  return apiRequest<AnalyticsExportJob>(`${scope(workspaceId)}/exports/${exportId}`);
+}
+
+/**
+ * 下载导出 CSV：fetch + JWT → Blob（token 不进 URL/不落存储）；401 时 refresh 一次后重放；
+ * 错误按 ProblemDetail code 抛 ApiError（409 NOT_READY/FAILED/EXPIRED 由页面映射中文）。
+ */
+export async function downloadAnalyticsExport(
+  workspaceId: string,
+  exportId: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const url = buildApiUrl(`${scope(workspaceId)}/exports/${exportId}/download`);
+  const send = async (): Promise<Response> => {
+    const token = await getAccessToken();
+    return fetch(url, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      credentials: 'same-origin',
+    });
+  };
+  let response = await send();
+  if (response.status === 401) {
+    const refreshed = await refreshAccessToken().catch(() => null);
+    if (refreshed) response = await send();
+  }
+  if (!response.ok) {
+    let payload: unknown;
+    try {
+      payload = await response.json();
+    } catch {
+      payload = undefined;
+    }
+    const problem = toProblemDetail(payload);
+    const status = response.status;
+    throw new ApiError({
+      status,
+      code: problem?.code ?? `HTTP_${status}`,
+      message: problemMessage(problem?.code, status, problem?.detail),
+      detail: problem?.detail,
+      body: payload,
+    });
+  }
+  const blob = await response.blob();
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const match = /filename="?([^";]+)"?/i.exec(disposition);
+  return { blob, filename: match?.[1] ?? `analytics-export-${exportId}.csv` };
 }
 
 function scope(workspaceId: string): string {

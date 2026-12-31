@@ -89,6 +89,11 @@ export const queryKeys = {
       wsKey(workspaceId, 'analytics', 'overview', params),
     performance: (workspaceId: string, params: Record<string, unknown>) =>
       wsKey(workspaceId, 'analytics', 'performance', params),
+    exportsAll: (workspaceId: string) => wsKey(workspaceId, 'analytics', 'exports'),
+    exports: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'analytics', 'exports', 'list', params),
+    exportJob: (workspaceId: string, exportId: string) =>
+      wsKey(workspaceId, 'analytics', 'exports', 'detail', exportId),
   },
   trafficSources: (workspaceId: string) => wsKey(workspaceId, 'traffic-sources'),
   trafficSourceAccounts: (workspaceId: string) => wsKey(workspaceId, 'traffic-source-accounts'),

@@ -6,6 +6,8 @@ export function TableWrapper({ className, ...props }: ComponentProps<'div'>) {
   return (
     <div
       data-slot="table-wrapper"
+      // 横向可滚动区域需可用键盘聚焦（WCAG 2.1.1 / axe scrollable-region-focusable）
+      tabIndex={0}
       className={cn('w-full overflow-x-auto rounded-lg border bg-card', className)}
       {...props}
     />

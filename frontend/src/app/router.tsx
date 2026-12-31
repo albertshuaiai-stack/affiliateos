@@ -21,6 +21,7 @@ import { CampaignLayout } from '@/pages/campaigns/CampaignLayout';
 import { CampaignsPage } from '@/pages/campaigns/CampaignsPage';
 import { AnalyticsLayout } from '@/pages/analytics/AnalyticsLayout';
 import { AnalyticsOverviewPage } from '@/pages/analytics/AnalyticsOverviewPage';
+import { AnalyticsExportsPage } from '@/pages/analytics/AnalyticsExportsPage';
 import { AnalyticsPerformancePage } from '@/pages/analytics/AnalyticsPerformancePage';
 import { AnalyticsRevenuePage } from '@/pages/analytics/AnalyticsRevenuePage';
 import { CommissionAsOfPage } from '@/pages/commission/CommissionAsOfPage';
@@ -292,10 +293,9 @@ export const appRoutes: RouteObject[] = [
                   {
                     path: 'exports',
                     element: (
-                      <ModulePlaceholderPage
-                        title="导出"
-                        description="导出任务与下载稍后开放（下载需登录鉴权、文件保留 7 天）。"
-                      />
+                      <RequirePermission permission="analytics:export">
+                        <AnalyticsExportsPage />
+                      </RequirePermission>
                     ),
                   },
                 ],
