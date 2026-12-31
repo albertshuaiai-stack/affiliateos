@@ -34,7 +34,7 @@ class SlowGateway:
         self.started = asyncio.Event()
         self.release = asyncio.Event()
 
-    async def complete(self, request: RunStartRequest) -> ModelOutcome:
+    async def complete(self, request: RunStartRequest, *, observations: list[Any] | None = None) -> ModelOutcome:
         self.started.set()
         await self.release.wait()
         return ModelOutcome(

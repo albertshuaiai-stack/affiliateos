@@ -25,6 +25,7 @@ from .core.errors import ApiError
 from .core.signing import InMemoryNonceStore
 from .orchestration.callback import AffiliateOSCallbackSink, CallbackSink, LoggingCallbackSink
 from .orchestration.run_manager import RunManager
+from .tools.gateway import JavaToolGateway, ToolGateway
 
 logger = logging.getLogger(__name__)
 
@@ -34,6 +35,7 @@ def create_app(
     *,
     model_gateway: ModelGateway | None = None,
     callback_sink: CallbackSink | None = None,
+    tool_gateway: ToolGateway | None = None,
 ) -> FastAPI:
     settings = settings or Settings.from_env()
     logging.basicConfig(
@@ -51,22 +53,27 @@ def create_app(
     app.state.settings = settings
     app.state.nonce_store = InMemoryNonceStore()
 
+    java_client: AffiliateOSClient | None = None
+    if callback_sink is None or tool_gateway is None:
+        java_client = AffiliateOSClient(
+            base_url=settings.ao_internal_base,
+            service_id=settings.service_id,
+            hmac_secret=settings.hmac_secret,
+            timeout_seconds=max(settings.callback_timeout_seconds, settings.tool_timeout_seconds),
+        )
     if callback_sink is None:
-        if settings.callback_enabled:
-            java_client = AffiliateOSClient(
-                base_url=settings.ao_internal_base,
-                service_id=settings.service_id,
-                hmac_secret=settings.hmac_secret,
-                timeout_seconds=settings.callback_timeout_seconds,
-            )
+        if settings.callback_enabled and java_client is not None:
             callback_sink = AffiliateOSCallbackSink(java_client)
         else:
             callback_sink = LoggingCallbackSink()
+    if tool_gateway is None:
+        tool_gateway = JavaToolGateway(java_client)
 
     app.state.run_manager = RunManager(
         settings,
         model_gateway or build_model_gateway(settings),
         callback_sink,
+        tool_gateway=tool_gateway,
     )
 
     @app.middleware("http")
