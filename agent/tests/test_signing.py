@@ -67,6 +67,20 @@ def test_fixed_vector_matches_documented_canonical_form() -> None:
     ) == "69e9e7f5f41c97264ee763ed47ae4089f7930ae8ccc24a1abeb41edb319dcc7c"
 
 
+def test_cross_language_fixed_vector_matches_java_client() -> None:
+    """Same vector as HttpAgentRuntimeClientTests.fixedCrossLanguageVectorMatchesPythonSigning (P2-3)."""
+    signature = compute_signature(
+        "test-secret-value-0123456789",
+        service_id="affiliateos-java",
+        timestamp="1798700000",
+        nonce="0123456789abcdef0123456789abcdef",
+        method="POST",
+        path="/internal/v1/runs",
+        body=b'{"a":1}',
+    )
+    assert signature == "e552e1b2563a88d05d9977e531c025d3085dcf69ccdfcc70bbb74df5cd3257ef"
+
+
 def test_valid_request_verifies() -> None:
     verified = verify_request(
         secret=SECRET,
