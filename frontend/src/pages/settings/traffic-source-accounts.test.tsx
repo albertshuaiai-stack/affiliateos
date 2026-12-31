@@ -124,17 +124,13 @@ describe('F3 · 流量源目录 /settings/traffic-sources 与设置入口', () =
     expect(screen.queryByRole('button', { name: '创建账号' })).toBeNull();
   });
 
-  it('设置页入口：OWNER 可见流量源 / 流量源账号链接（指向 integrations 锚点）', async () => {
+  it('设置页入口：OWNER 子导航含「集成与流量源」（新 IA；/settings → profile）', async () => {
     signInOwner();
     renderApp(['/w/ws-1/settings']);
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: '流量源（只读）' }).getAttribute('href')).toBe(
-      '/w/ws-1/settings/integrations#traffic-sources',
+    expect(await screen.findByRole('heading', { name: '我的资料' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: '集成与流量源' }).getAttribute('href')).toBe(
+      '/w/ws-1/settings/integrations',
     );
-    expect(
-      screen
-        .getByRole('link', { name: '流量源账号（创建 / 轮换 token / 吊销）' })
-        .getAttribute('href'),
-    ).toBe('/w/ws-1/settings/integrations#traffic-source-accounts');
   });
 });

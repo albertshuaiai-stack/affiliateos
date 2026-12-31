@@ -12,7 +12,7 @@ import {
 } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { MissingResource } from '@/components/feedback/MissingResource';
 import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
@@ -109,10 +109,11 @@ function AccountEditForm({
               id="edit-account-label"
               maxLength={120}
               aria-invalid={errors.label ? true : undefined}
+              aria-describedby={errors.label ? 'edit-account-label-error' : undefined}
               {...register('label')}
             />
             {errors.label ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="edit-account-label-error" role="alert" className="text-xs text-destructive">
                 {errors.label.message}
               </p>
             ) : null}
@@ -123,17 +124,24 @@ function AccountEditForm({
               id="edit-account-external"
               maxLength={255}
               aria-invalid={errors.externalAccountId ? true : undefined}
+              aria-describedby={
+                errors.externalAccountId ? 'edit-account-external-error' : undefined
+              }
               {...register('externalAccountId')}
             />
             {errors.externalAccountId ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="edit-account-external-error" role="alert" className="text-xs text-destructive">
                 {errors.externalAccountId.message}
               </p>
             ) : null}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="edit-account-status">状态</Label>
-            <Select id="edit-account-status" {...register('status')}>
+            <Select
+              id="edit-account-status"
+              aria-describedby={errors.status ? 'edit-account-status-error' : undefined}
+              {...register('status')}
+            >
               {options.map((option) => (
                 <option key={option} value={option}>
                   {statusLabel(option)}
@@ -141,7 +149,7 @@ function AccountEditForm({
               ))}
             </Select>
             {errors.status ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="edit-account-status-error" role="alert" className="text-xs text-destructive">
                 {errors.status.message}
               </p>
             ) : null}
@@ -370,7 +378,7 @@ export function NetworkAccountDetailPage() {
     queryFn: () => getNetworkAccount(ws, accountId),
   });
 
-  if (query.isPending) return <LoadingState label="正在加载平台账号…" />;
+  if (query.isPending) return <PageSkeleton label="正在加载平台账号…" />;
   if (query.isError) {
     const error = query.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {

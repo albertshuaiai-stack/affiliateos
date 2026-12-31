@@ -246,6 +246,77 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
   **Known limitation（小稽台账 M-22，不阻塞 Phase A）**：`/tracking/sync` 占位（4.6.4 as-built 无 sync/质量事件读接口；reconciliation 仅 records 无 runs）；后续接口就绪后按本页结构接入。
 - **负载下测试稳定性**：`test/setup.ts` `asyncUtilTimeout` 3s→5s、`vite.config.ts` `testTimeout` 15s（主队列重负载下长链路用例首屏/多查询偶发超时；小稽已认可）。
 
+## 4.1/4.2 已落地（设置页 IA v1：我的资料 / 成员与角色 / 邀请 / 工作区 / 审计日志 / 集成与流量源）
+
+- **路由与布局**：`/w/:ws/settings` → `/settings/profile`；`SettingsLayout`（h1 设置 + 子导航按权限过滤：我的资料〔登录即可〕、成员与角色〔members:read〕、邀请〔members:invite〕、工作区〔workspace:read〕、
+  审计日志〔audit:read〕、集成与流量源〔campaigns:read〕；无权限直达 → 403 页）；通知设置 Phase B 不显示入口；旧 `/settings/traffic-sources|traffic-source-accounts|webhook-tokens` → `/settings/integrations#…` 重定向保留。
+- **我的资料** `ProfilePage`：邮箱、成员状态/角色（中文）、改密/改显示名/邮箱验证状态「暂未开放」；权限码移入「技术信息（我的权限 / ID）」折叠；角色说明卡。
+- **成员与角色** `MembersPage`：列表（显示名/邮箱截断+title/角色徽标中文/状态/加入时间；分页 page 0 起；`含已移除成员` 仅 members:manage）；
+  操作：暂停/恢复（低影响确认，无勾选）、移除（高影响：勾选 + danger）、本人行「离开工作区」（高影响 → 成功后回 `/choose-workspace`）、
+  角色（`roles:manage`；`Dialog` 多选「所有者/管理员/成员」→ 提交「全量替换」；至少 1 个角色）；409 `LAST_OWNER_PROTECTION` → 「至少保留一名所有者。」；
+  变更后失效 `members` 查询与 G1 `me`（`['ws', ws, 'me']`）。
+- **邀请** `InvitationsPage`：邮箱创建 → 201 `{invitationId, token, expiresAt}` → `SecretRevealDialog` 一次性显示邀请链接
+  `${origin}/invite/${token}?ws=${ws}`（说明有效期/仅显示一次/丢失后重新创建）；**邀请列表/重发/撤销无列表接口（G9）→ 不做假列表**，页面注明「邀请记录查询暂未开放」。
+  **接受页** `InviteAcceptPage`（`/invite/:token?ws=`，匿名可访问）：缺参数 → 邀请链接无效；未登录 → 「去登录」（`/login?next=` 回跳本页）；已登录 → 接受邀请 → 成功后进 `/w/:ws`（URL 不保留 token）；
+  失败按 code 中文（无效/过期 404、已使用 409、403）。
+- **工作区** `WorkspacePage`：只读名称/slug/状态徽标；修改名称/删除/转让暂未开放（不渲染入口）；技术信息折叠（工作区 ID、配置密钥「由环境变量配置（不展示值）」）。
+- **审计日志** `AuditPage`（audit:read，仅 OWNER/ADMIN）：过滤（动作/操作人 ID/资源类型/资源 ID/结果〔成功/失败〕/起止时刻〔ISO-8601〕）入 URL + 应用/清除；
+  分页；表（时间/操作人+类型/动作/资源/结果徽标/摘要截断/查看详情）；详情展开行：附加信息只读 JSON（`<pre>`）、关联 ID/代理运行 ID、IP、User-Agent（技术信息）；空态（无过滤 → 「暂无审计记录」；有过滤 → 清除筛选）；错误重试；刷新。
+- **API** `api/members.ts`（as-built）：成员 `GET /members`（Spring Data → `Page<T>`）、`GET /members/{userId}`、`POST /{userId}/{suspend|reactivate|remove}`、`PUT /{userId}/roles {roleCodes}`；
+  邀请 `POST /members/invitations {email}`、`POST /members/invitations/accept {token}`、`POST /members/invitations/{id}/revoke`（204）；审计 `GET /audit-logs`（action/actorUserId/resourceType/resourceId/outcome/from/to/page/size）、`GET /audit-logs/{id}`；
+  `queryKeys.members/audit`；`statusLabels` 增补（SUCCESS/FAILURE/SUSPENDED/REMOVED/ACCEPTED/PENDING_ACCEPTANCE）。
+- **测试**：MSW `test/msw/settings-handlers.ts`（成员 5〔OWNER/ADMIN/MEMBER/SUSPENDED/REMOVED〕、末位 OWNER 保护 409、邀请创建/接受/撤销、审计 3 条；ws-1 OWNER 可读可写、ws-2 MEMBER → 403）；
+  页面测试：`settings/members.test.tsx`、`invitations.test.tsx`（含 `/invite/:token` 接受/无效/未登录/缺参）、`audit.test.tsx`、`profile-workspace.test.tsx`；
+  既有测试同步：settings 入口断言改子导航（TSA/webhook）、routing 会话过期 next → `/settings/profile`、LaunchTasks 无账号引导链接 → `/settings/integrations#traffic-source-accounts`。
+- **术语/动线**：角色中文（所有者/管理员/成员）；成员/邀请/工作区/审计日志；设置入口保持 AppShell 侧栏单入口「设置」；首跑清单第 ④ 步 `/settings/integrations#traffic-source-accounts` 不变。
+- **未做/后续**：邀请列表/重发（无接口，G9）；工作区改名/删除/转让（无接口，G8/G9）；改密/改 displayName（用户拍板 Phase A 不做）；通知设置 Phase B；403 页「可折叠所需权限码」为 P2（当前 403 组件行为见 F1）。
+- **P2 关闭/核对（小审 `docs/review/2026-12-30_前端设置页_代码审核.md`，P0 0/P1 0/P2 4）**：
+  - P2-2 self-leave：核对 4-C 实现 —— self-leave = **同一端点 `POST /members/{userId}/remove`（userId == actor）**（`docs/feature/2026-12-29_RBAC与Workspace_成员_审计_功能总览.md` L35、`docs/usage/2026-12-29_API使用速查.md` L57/63、4-C 设计摘要 v2 L62/L97）：免 `members:manage`、须本人 membership ACTIVE、末位保护（409 `LAST_OWNER_PROTECTION`）、审计 `WORKSPACE_MEMBER_LEFT`。前端 `removeMember(ws, myUserId)` **与之一致（不升 P1）**；并补：无 `members:manage` 的本人行（ACTIVE）也显示「离开工作区」（self-leave 免 manage）。
+  - P2-4 审计 IP/UA 口径：仅 `audit:read`（OWNER/ADMIN）可见，且只在详情展开行（默认折叠）出现；Phase A 内部接受，后续可按角色/脱敏收紧。
+  - P2-1 G9（Known limitation）：邀请列表/重发/撤销接口缺（页面已注明）；验收手册由小产/小稽改，README 记入 Known limitation。
+  - P2-3 邀请接受页负向（改 ws / 改 token / 过期 / 已用）待联调验证；错误映射已覆盖 404/409/403。
+
+## P2 清理（小舍组件规范 / 小稽本轮 P2；commit 见下）
+
+- **骨架屏**（`components/feedback/PageSkeleton.tsx`）：页面级首次加载（列表/详情/首屏/WorkspaceGate/RootLayout 会话恢复）由 `LoadingState` 换为 `PageSkeleton`
+  （`role="status" aria-busy="true"` + `sr-only` 文案 + `aria-hidden` 占位脉冲）；`LoadingState` 仅保留用于行内/按钮旁（组件本身保留）。
+- **未保存变更提醒**（`features/campaigns/UnsavedChangesGuard.tsx`）：基于 `useBlocker` + `beforeunload`；表单 `isDirty` 时路由内跳转（含切 Tab/返回/侧栏）弹确认
+  「放弃未保存的更改？」（放弃并离开 / 继续编辑；低影响不勾选），刷新/关闭标签页触发浏览器提示；已接入 `CampaignOverviewPage`（编辑）与 `CampaignCreateForm`（新建独立页）。
+- **复制降级**（`CampaignTrackingLinksPage` 的 CopyButton）：剪贴板不可用/失败时不再静默 → toast「复制失败，请手动选择文本后按 Ctrl+C 复制。」（SecretRevealDialog 已有选中降级）。
+- **首跑清单 E2E**：`e2e/first-run.spec.ts`（page.route mock）：① 数据齐 → 4/5 已完成 + 进度条 aria-valuenow=4 + 第 5 步「稍后开放」+ 三个下一步链接（`/settings/integrations#traffic-source-accounts`、`/campaigns/camp-1?tab=launch-tasks`、`/campaigns/new`）；
+  ② 接口 500 → 该步「暂时无法检查」+「重试未加载的步骤」→ 恢复 4/5。E2E 共 9 条。
+- **axe 无障碍扫描**（lead 2026-12-31 批准；commit `c43e14d`）：`@axe-core/playwright@4.14.1` 加入 devDependencies（**仅测试用、不进 bundle**）；`e2e/a11y.spec.ts` 对 **11 个 F1–F4 关键页**
+  （登录/选择工作区/首页首跑清单/平台账号/Campaigns 列表/Campaign 详情概览/转化列表/我的资料/成员与角色/审计日志/集成与流量源）跑 axe（WCAG 2.0/2.1 A+AA 标签；best-practice 不计入阻断），断言 0 violations；
+  结果 **E2E 11 passed**；扫描发现并修 3 处对比度：首跑清单当前步骤高亮 `bg-accent/40`→`bg-card border-primary/60`、Campaign 标签 chip 与成员角色 chip `text-muted-foreground`→`text-foreground`。
+  **追加 F5 扫描（2026-12-31 小稽 P2，同一 a11y 用例内顺序扫）**：`/analytics/overview`、`/analytics/performance`、`/analytics/exports`（列表）、`/analytics/exports?status=FAILED`（空态）、`/analytics/overview?dateFrom=1999-01-01`（错误态）、`/analytics/revenue`（R3-05 门禁）、`/analytics/anomalies`（占位）、`/commission/as-of`（R3-02 门禁）、`/commission/transactions`（占位）、`/w/ws-2/analytics/overview`（MEMBER 403）、`/w/ws-1/no-such-page`（404）→ 0 violations；`TableWrapper` 加 `tabIndex={0}`（横向滚动区域可键盘聚焦，WCAG 2.1.1）。
+  结果已写入 `docs\test\2026-12-30_前端_F1-F6_测试基线.md` §8（待小测升 v0.8 并入表格）；证据 `queue/light/done/fe_087_axe.out`、`queue/light/done/fe_110_f5export.out`（本轮）。
+- 既有 P2 已关闭：F2 表单 `aria-describedby`（28 字段：24 个有 aria-invalid 的字段 + 4 个无 aria-invalid 的字段〔账号状态 / Offer 币种 / Offer 条款链接〕）、self-leave 核对 4-C（不升 P1）、Pagination 页码跳转、审计 IP/UA 口径、G9 Known limitation（见上）。
+- 首跑清单 E2E 另含 **MEMBER 只读**用例（Beta 工作区：3/5 已完成、无按钮/链接、「由管理员完成」、「稍后开放」）→ E2E 共 10 条。
+- F5 规划：`dev-fe/logs/2026-12-31_F5规划_小前.md`（4.7/4.10 页面/权限/预期 API/门禁 R3-02·R3-05/待确认清单；含 4.10 refresh Phase A 同步 200 契约预告）；门禁未关前不做利润披露/as-of 页面。
+
+## F5：Commission 只读占位（4.7 待接口）+ Analytics 概览/指标卡/表现页/导出（4.10.1/4.10.2/4.10.4/4.10.6 实际 API）；as-of / 收入仍门禁禁用态
+
+- **路由骨架**（设计 §4.2 L189-190；`RequirePermission`：`commission:read` / `analytics:read`，OWNER/ADMIN；MEMBER/无权限 → 403）：
+  - `/w/:ws/commission` → `/commission/transactions`；子导航：分录 / 事实 / 结算单（含 `settlements/:settlementId` 占位）/ 调整 / 截至报表 / 对账（**全部占位，4.7 接口未落**）；
+  - `/w/:ws/analytics` → `/analytics/overview`；子导航：概览 / 表现 / 收入 / 异常 / 导出。
+  - 布局 `CommissionLayout` / `AnalyticsLayout`；占位页 `ModulePlaceholderPage`（用户语言「稍后开放」）。
+- **Analytics 概览 v1（`AnalyticsOverviewPage`，已接 main 的 4.10.1/4.10.2 实际 API）**：
+  - 数据新鲜度：`GET /workspaces/{ws}/analytics/data-freshness` → 三源（费用/转化/收入）最近成功、最大指标日、延迟、状态 + 整体「需要刷新/数据新鲜」；
+  - 手动刷新：`POST /workspaces/{ws}/analytics/refresh`（**Phase A 同步返回 200**，响应 `{refreshRunId,status}`；不自动轮询）→ 窗口开始/结束（可选，留空服务端默认）；409 `ANALYTICS_REFRESH_IN_PROGRESS` → 「已有刷新正在执行，请稍后再试。」；400 → 窗口参数无效提示；成功后失效新鲜度 + 刷新记录并 toast；**仅 `analytics:manage` 显示按钮**（只读提示「手动刷新需要管理权限」）；
+  - 刷新记录：`GET /refresh-runs`（Spring 分页，`Pagination`）；时间/触发/状态（SUCCEEDED 成功、PARTIAL 部分、FAILED 失败、RUNNING 运行中、QUEUED 排队中）/窗口/结果（成功 x/共 y 天、失败 z、写入行数、errorSummary）/记录 ID；空态；
+  - 显示设置：`GET/PUT /settings`（displayTimezone + weekStart 1–7，周一起）；`analytics:manage` 可编辑保存，否则只读；400 → 中文提示；
+  - **核心指标卡（4.10.4 `GET /overview`；`features/analytics/report.tsx` 公共展示）**：时间窗/币种筛选（默认最近 30 天）；`meta.dataState` 四态（FINAL 最终 / PROVISIONAL 暂定 / PARTIAL 部分 / UNKNOWN 未知）+ `meta.flags`（词典 v1.1：`FX_MISSING` 汇率缺失、`MULTI_CURRENCY` 多币种、`MISSING_MAPPING` 缺少映射、`MISSING_METRICS` 缺少花费数据、`NO_COST_CURRENCY` 缺少费用币种、`UNMATCHED_EXCLUDED` 含未归因转化（已排除）；4.6.4 对账 flag 同表：状态被冲正/未过截止时间/当日数据不完整/数据陈旧/账户已断开；不出现 `MISSING_FX` 与旧 flag）+ `meta.disclosure` **原样展示**（R3-05，不自拼）+ 时间窗/币种/公式版本/时区说明/刷新信息；
+    无 `currency` 时顶层 totals/kpis 为 null → 用 `byCurrency[]` 按币种分别展示（**不跨币种合计**）；指定币种 → 单币种 KPI；NULL → 「—」（**不显示 0 充数**）；金额字符串仅展示格式化（不做金额汇总/换算；展示四舍五入到 2 位小数）、CTR/CVR 百分比、ROAS/ROI 两位小数；贡献毛利（估算）注明「不是净利润，未含其他成本」；未进 KPI 的待处理/已拒绝/已冲正/未归因另列；空范围 → 空态 + 数据状态「未知」；400 → 「查询参数无效…」；客户端校验开始≤结束；
+  - **表现页（4.10.4 `GET /performance`，`AnalyticsPerformancePage`，路由 `/analytics/performance` 替换占位）**：维度（按 Campaign / Offer / 渠道 / 内容，默认 Campaign）+ 开始/结束日期 + 币种（可选）+ **排序字段（后端 sortBy 白名单：cost/clicks/impressions/conversions_approved/conversions_pending/commission_approved/commission_pending/roas/epc/cpa/cvr/ctr/contributionMargin；默认 cost）+ 排序顺序（降序/升序，默认降序；NULL 排最后，同后端 compareNullable）** → 服务端分页表（维度/币种/花费/点击/展示/已批准转化/已批准佣金/CTR/CVR/ROAS/ROI/贡献毛利（估算））+ `Pagination`；Campaign 行 → `/w/:ws/campaigns/:id` 链接；meta/flags/disclosure 同概览；空态/错误/400 中文；不自动轮询；**筛选（groupBy/dateFrom/dateTo/currency）、排序（sortBy/order）、分页（page/size）全部入 URL（`useUrlQuery`，默认值从 URL 删除；刷新/分享/前进后退保留）**；
+  - **概览 KPI 筛选（dateFrom/dateTo/currency）同样入 URL**（URL 为状态权威；清除筛选同时清 URL、回到按币种分列展示）；
+  - **导出页（4.10.6 `AnalyticsExportsPage`，`/analytics/exports`，路由守卫 `analytics:export`；子导航「导出」仅 `analytics:export` 可见）**：创建导出（报表类型仅 `OVERVIEW_TREND` 概览趋势 / `CAMPAIGN_PERFORMANCE` Campaign 表现；`dateFrom+dateTo` 必填 ≤366 天、`currency` 可选 3 位；客户端校验中文；同一次提交复用 `Idempotency-Key`，改表单换新；`POST /exports` → **202** `{exportId,status:QUEUED}` → toast + 任务入列表；400 → 导出参数无效、**429 `ANALYTICS_EXPORT_QUOTA_EXCEEDED` → 「今日导出配额已用完（或并发导出任务过多），请稍后再试。」**、403 → 没有导出权限）+ 任务列表（状态筛选/分页入 URL；**不自动轮询**：`刷新列表` / 单任务 `刷新状态`（`GET /exports/{id}`）；空态；行：创建时间/类型/参数/状态徽标〔排队中·生成中·已完成·失败·已过期〕/结果〔行数·文件大小·已下载次数·失败原因：ROW_LIMIT_EXCEEDED→行数超上限、EXPIRED→文件已过期〕/过期时间/操作）+ 下载 CSV（`fetch` + JWT → `Blob` → 保存；**token 不进 URL**；`Content-Disposition` 文件名；`analytics:export`；**409 中文**：`ANALYTICS_EXPORT_NOT_READY` 尚未完成、`ANALYTICS_EXPORT_FAILED` 失败、`ANALYTICS_EXPORT_EXPIRED` 已过期〔保留 7 天〕、404 不存在；下载后失效列表刷新已下载次数）；R3-05 披露由后端 CSV 文件头 `#` 行与 `formula_version/data_state/flags` 列承载（页面注明消费方跳过 `#` 行）；
+  - **异常页仍占位**（4.10.5 未合入）；**收入页仍门禁**（R3-05）；**as-of 仍门禁**（R3-02）。
+- **门禁禁用态（不变）**：`/commission/as-of`（R3-02：口径〔业务发生时间 vs 记录时间〕确认中，不展示任何试算数字）；`/analytics/revenue`（R3-05：利润口径确认中，不展示利润相关指标）。
+- **API 模块**：`src/api/analytics.ts`（freshness/refresh-runs/refresh/settings + 4.10.4 `getAnalyticsOverview` / `getAnalyticsPerformance` + 4.10.6 `createAnalyticsExport`〔Idempotency-Key〕/`listAnalyticsExports`/`getAnalyticsExport`/`downloadAnalyticsExport`〔fetch + JWT → Blob；401 refresh 一次；ProblemDetail → ApiError〕，DTO 对齐 backend `analytics/web` + `AnalyticsReportViews`/`AnalyticsExportViews`）；`src/features/analytics/report.tsx`（ReportMetaBar/ReportDisclosure/MetricGrid）与 `format.ts`（formatDecimal/formatMoney/formatRatio(Percent)/formatCount/reportStateVariant；**helpers 独立文件，react-refresh lint -6**）；`queryKeys.analytics.*`（+overview/performance/exportsAll/exports/exportJob）；`statusLabels` 增补刷新触发/来源标签 + dataState + flags 中文（词典 v1.1 定稿）。
+- **测试**：MSW `test/msw/analytics-handlers.ts`（store：freshness/runs/settings + 4.10.4 overview/performance 夹具〔USD 带 FX_MISSING → EPC/ROAS/ROI/贡献毛利 null；CNY 正常负数；空范围 → UNKNOWN；400；performance 支持 sortBy 白名单+desc+NULL 排最后〕+ 4.10.6 exports 夹具〔exp-1 SUCCEEDED / exp-2 RUNNING→单查后 SUCCEEDED / exp-3 FAILED ROW_LIMIT_EXCEEDED / exp-4 EXPIRED；POST 校验 + 幂等键复用；下载 CSV（BOM+#披露行+data_state/flags 列）；409 NOT_READY/FAILED/EXPIRED；404〕；reset 入 setup）；`analytics-overview.test.tsx` **11 项**（渲染/手动刷新 200/409/只读/保存设置 + KPI：byCurrency 分组 NULL「—」不跨币种合计/选币种单币种/空态与倒置校验/URL 状态（?currency=USD 初始 + 清除）/边界（单边日期 + currency 小写按大写、清除清 URL）/接口 400 中文）；`analytics-performance.test.tsx` **8 项**（Campaign 行+链接+分页/meta；切 Offer 维度；空态+倒置；**排序控件（cost→clicks 降/升、roas 升序 NULL 最后）**；**URL 状态（?sortBy=clicks&order=asc 初始、应用写回/默认值删除）**；边界（size 非法/负页码回退、currency 小写→大写）；单边日期（只填开始/只填结束，另一边服务端默认）；接口 400 中文）；`analytics-exports.test.tsx` **4 项**（创建+校验+202 入列表；下载→toast+已下载次数+409 NOT_READY/EXPIRED 中文；刷新状态 RUNNING→SUCCEEDED + 状态筛选入 URL；429 配额中文 + 空态）；URL 的 `currency` 读取即转大写、写入也大写；`f5-gates.test.tsx` 同步；fixture `OWNER_PERMISSIONS` 含 `analytics:read/export/manage`（MEMBER 仍无 → 403）；`routing.test` 同步（OWNER 导航出现 Analytics；Commission 仍未种子）。
+- **未做（等后续 4.10 接口 + 门禁）**：anomalies（4.10.5）、revenue（R3-05 + 4.10.3 待 4.7）、timeseries 页、4.7 Commission 业务页（等 4.7 接口）；as-of（R3-02 关闭后）；收入/利润披露（R3-05 关闭后）。
+- 规划文档：`dev-fe/logs/2026-12-31_F5规划_小前.md`。
+
 ## 未落地（F2 之后 / 待接口）
 
 - 邀请接受（`/invite/:token`）、成员/邀请/角色管理页（4.1/4.2 已落 API；随 F1 后续或下一批）；

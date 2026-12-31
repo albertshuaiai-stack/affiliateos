@@ -62,6 +62,39 @@ export const queryKeys = {
     reconciliation: (workspaceId: string, params: Record<string, unknown>) =>
       wsKey(workspaceId, 'tracking', 'reconciliation', 'list', params),
   },
+  /** 4.1/4.2 成员与审计（F4 后）——全部以 ['ws', workspaceId, 'members' | 'audit', ...] 开头 */
+  members: {
+    all: (workspaceId: string) => wsKey(workspaceId, 'members'),
+    list: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'members', 'list', params),
+    detail: (workspaceId: string, userId: string) =>
+      wsKey(workspaceId, 'members', 'detail', userId),
+  },
+  audit: {
+    all: (workspaceId: string) => wsKey(workspaceId, 'audit'),
+    list: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'audit', 'list', params),
+  },
+  /** 4.10 Analytics（F5 概览 v1：新鲜度/刷新记录/显示设置）——全部以 ['ws', workspaceId, 'analytics', ...] 开头 */
+  analytics: {
+    all: (workspaceId: string) => wsKey(workspaceId, 'analytics'),
+    freshness: (workspaceId: string) => wsKey(workspaceId, 'analytics', 'freshness'),
+    refreshRunsAll: (workspaceId: string) => wsKey(workspaceId, 'analytics', 'refresh-runs'),
+    refreshRuns: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'analytics', 'refresh-runs', 'list', params),
+    refreshRun: (workspaceId: string, runId: string) =>
+      wsKey(workspaceId, 'analytics', 'refresh-runs', 'detail', runId),
+    settings: (workspaceId: string) => wsKey(workspaceId, 'analytics', 'settings'),
+    overview: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'analytics', 'overview', params),
+    performance: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'analytics', 'performance', params),
+    exportsAll: (workspaceId: string) => wsKey(workspaceId, 'analytics', 'exports'),
+    exports: (workspaceId: string, params: Record<string, unknown>) =>
+      wsKey(workspaceId, 'analytics', 'exports', 'list', params),
+    exportJob: (workspaceId: string, exportId: string) =>
+      wsKey(workspaceId, 'analytics', 'exports', 'detail', exportId),
+  },
   trafficSources: (workspaceId: string) => wsKey(workspaceId, 'traffic-sources'),
   trafficSourceAccounts: (workspaceId: string) => wsKey(workspaceId, 'traffic-source-accounts'),
 } as const;

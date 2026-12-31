@@ -7,7 +7,7 @@ import { createOffer, listOffers, listPrograms, type Program } from '@/api/affil
 import { isApiError } from '@/api/problem';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { Pagination } from '@/components/Pagination';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -123,6 +123,7 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
               <Select
                 id="offer-program"
                 aria-invalid={errors.programId ? true : undefined}
+                aria-describedby={errors.programId ? 'offer-program-error' : undefined}
                 {...register('programId')}
               >
                 <option value="">请选择 Program</option>
@@ -133,7 +134,7 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
                 ))}
               </Select>
               {errors.programId ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-program-error" role="alert" className="text-xs text-destructive">
                   {errors.programId.message}
                 </p>
               ) : null}
@@ -144,10 +145,11 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
                 id="offer-name"
                 maxLength={200}
                 aria-invalid={errors.name ? true : undefined}
+                aria-describedby={errors.name ? 'offer-name-error' : undefined}
                 {...register('name')}
               />
               {errors.name ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-name-error" role="alert" className="text-xs text-destructive">
                   {errors.name.message}
                 </p>
               ) : null}
@@ -160,12 +162,13 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
               <Label htmlFor="offer-currency">币种（可选）</Label>
               <Input
                 id="offer-currency"
+                aria-describedby={errors.currency ? 'offer-currency-error' : undefined}
                 maxLength={3}
                 placeholder="USD"
                 {...register('currency')}
               />
               {errors.currency ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-currency-error" role="alert" className="text-xs text-destructive">
                   {errors.currency.message}
                 </p>
               ) : null}
@@ -177,10 +180,11 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
                 maxLength={2048}
                 placeholder="https://"
                 aria-invalid={errors.landingUrl ? true : undefined}
+                aria-describedby={errors.landingUrl ? 'offer-landing-error' : undefined}
                 {...register('landingUrl')}
               />
               {errors.landingUrl ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-landing-error" role="alert" className="text-xs text-destructive">
                   {errors.landingUrl.message}
                 </p>
               ) : null}
@@ -192,10 +196,11 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
                 maxLength={2048}
                 placeholder="https://"
                 aria-invalid={errors.trackingUrl ? true : undefined}
+                aria-describedby={errors.trackingUrl ? 'offer-tracking-error' : undefined}
                 {...register('trackingUrl')}
               />
               {errors.trackingUrl ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-tracking-error" role="alert" className="text-xs text-destructive">
                   {errors.trackingUrl.message}
                 </p>
               ) : null}
@@ -204,12 +209,13 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
               <Label htmlFor="offer-terms">Terms URL（可选）</Label>
               <Input
                 id="offer-terms"
+                aria-describedby={errors.termsUrl ? 'offer-terms-error' : undefined}
                 maxLength={2048}
                 placeholder="https://"
                 {...register('termsUrl')}
               />
               {errors.termsUrl ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-terms-error" role="alert" className="text-xs text-destructive">
                   {errors.termsUrl.message}
                 </p>
               ) : null}
@@ -221,10 +227,11 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
                 maxLength={200}
                 placeholder="US, GB, DE（ISO-2，逗号分隔）"
                 aria-invalid={errors.countries ? true : undefined}
+                aria-describedby={errors.countries ? 'offer-countries-error' : undefined}
                 {...register('countries')}
               />
               {errors.countries ? (
-                <p role="alert" className="text-xs text-destructive">
+                <p id="offer-countries-error" role="alert" className="text-xs text-destructive">
                   {errors.countries.message}
                 </p>
               ) : null}
@@ -385,7 +392,7 @@ export function OffersPage() {
         ) : null}
       </div>
 
-      {listQuery.isPending ? <LoadingState label="正在加载 Offers…" /> : null}
+      {listQuery.isPending ? <PageSkeleton label="正在加载 Offers…" /> : null}
       {listQuery.isError ? (
         <ErrorState
           message={isApiError(listQuery.error) ? listQuery.error.message : '加载 Offers 失败'}

@@ -7,7 +7,7 @@ import { listConversions } from '@/api/tracking';
 import { isApiError } from '@/api/problem';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { Pagination } from '@/components/Pagination';
 import { StatusBadge } from '@/components/StatusBadge';
 import { Button } from '@/components/ui/button';
@@ -296,7 +296,7 @@ export function ConversionsPage() {
       </Card>
 
       {listQuery.isPending ? (
-        <LoadingState label="正在加载转化…" />
+        <PageSkeleton label="正在加载转化…" />
       ) : listQuery.isError ? (
         <ErrorState
           message={isApiError(listQuery.error) ? listQuery.error.message : '加载转化列表失败'}

@@ -11,7 +11,7 @@ import {
 } from '@/api/campaigns';
 import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { MissingResource } from '@/components/feedback/MissingResource';
 import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
@@ -93,7 +93,7 @@ export function CampaignLayout() {
     enabled: ws.length > 0 && campaignId.length > 0,
   });
 
-  if (query.isPending) return <LoadingState label="正在加载 Campaign…" />;
+  if (query.isPending) return <PageSkeleton label="正在加载 Campaign…" />;
   if (query.isError) {
     const error = query.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {
@@ -199,7 +199,7 @@ export function CampaignLayout() {
                 {campaign.tags.map((tag) => (
                   <span
                     key={tag}
-                    className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
+                    className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground"
                   >
                     #{tag}
                   </span>

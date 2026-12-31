@@ -41,9 +41,9 @@ describe('路由守卫与会话', () => {
     expect(screen.getByRole('link', { name: 'Affiliate' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Tracking' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: '首页' })).toBeInTheDocument();
-    // fixture 的 OWNER 权限码里没有 commission:read / analytics:read（4.7/4.10 尚未种子）
+    // fixture 的 OWNER 权限码含 analytics:read（4.10 实页接入后已补）；commission:read 仍未种子（4.7 待接入）
+    expect(screen.getByRole('link', { name: 'Analytics' })).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Commission' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Analytics' })).toBeNull();
   });
 
   it('MEMBER 无 tracking:read：导航不显示 Tracking，直接访问 → 403 页面', async () => {
@@ -71,8 +71,10 @@ describe('路由守卫与会话', () => {
 
   it('会话过期（refresh 失败）：清查询缓存 → /login?next=原路径 + “会话已过期”提示', async () => {
     signIn();
-    const { router, queryClient } = renderApp(['/w/ws-1/settings']);
+    // 直接打开设置子页（/settings → /settings/profile 的重定向在 profile-workspace.test 覆盖）
+    const { router, queryClient } = renderApp(['/w/ws-1/settings/profile']);
     expect(await screen.findByRole('heading', { name: '设置' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: '我的资料' })).toBeInTheDocument();
 
     act(() => {
       clearSession('refresh-failed');
@@ -81,7 +83,9 @@ describe('路由守卫与会话', () => {
     await waitFor(() => {
       expect(router.state.location.pathname).toBe('/login');
     });
-    expect(router.state.location.search).toBe(`?next=${encodeURIComponent('/w/ws-1/settings')}`);
+    expect(router.state.location.search).toBe(
+      `?next=${encodeURIComponent('/w/ws-1/settings/profile')}`,
+    );
     expect(await screen.findByText('会话已过期，请重新登录。')).toBeInTheDocument();
     expect(getSessionSnapshot().accessToken).toBeNull();
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);

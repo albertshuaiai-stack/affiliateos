@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -7,6 +7,7 @@ import { type Offer } from '@/api/affiliate';
 import { createCampaign, type TrafficSource } from '@/api/campaigns';
 import { isApiError } from '@/api/problem';
 import { FieldError } from '@/features/campaigns/FieldError';
+import { UnsavedChangesGuard } from '@/features/campaigns/UnsavedChangesGuard';
 import {
   buildCreateCampaignBody,
   campaignCreateDefaults,
@@ -40,12 +41,14 @@ export function CampaignCreateForm({
   const queryClient = useQueryClient();
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const allowLeaveRef = useRef(false);
   const {
     register,
     handleSubmit,
+    reset,
     setValue,
     watch,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<CampaignCreateValues>({
     resolver: zodResolver(campaignCreateSchema),
     defaultValues: campaignCreateDefaults,
@@ -63,6 +66,9 @@ export function CampaignCreateForm({
     try {
       const created = await createCampaign(workspaceId, buildCreateCampaignBody(values));
       await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.all(workspaceId) });
+      // 创建成功：允许本次主动跳转（ref 同步生效），并清掉表单脏状态
+      allowLeaveRef.current = true;
+      reset(campaignCreateDefaults);
       navigate(`/w/${workspaceId}/campaigns/${created.id}`, { state: { created: true } });
     } catch (error) {
       setSubmitError(isApiError(error) ? error.message : '创建 Campaign 失败，请稍后重试');
@@ -339,6 +345,7 @@ export function CampaignCreateForm({
           </form>
         )}
       </CardContent>
+      <UnsavedChangesGuard when={isDirty} allowRef={allowLeaveRef} />
     </Card>
   );
 }

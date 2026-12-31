@@ -19,14 +19,27 @@ import { ProgramsPage } from '@/pages/affiliate/ProgramsPage';
 import { CampaignCreatePage } from '@/pages/campaigns/CampaignCreatePage';
 import { CampaignLayout } from '@/pages/campaigns/CampaignLayout';
 import { CampaignsPage } from '@/pages/campaigns/CampaignsPage';
+import { AnalyticsLayout } from '@/pages/analytics/AnalyticsLayout';
+import { AnalyticsOverviewPage } from '@/pages/analytics/AnalyticsOverviewPage';
+import { AnalyticsExportsPage } from '@/pages/analytics/AnalyticsExportsPage';
+import { AnalyticsPerformancePage } from '@/pages/analytics/AnalyticsPerformancePage';
+import { AnalyticsRevenuePage } from '@/pages/analytics/AnalyticsRevenuePage';
+import { CommissionAsOfPage } from '@/pages/commission/CommissionAsOfPage';
+import { CommissionLayout } from '@/pages/commission/CommissionLayout';
 import { ChooseWorkspacePage } from '@/pages/ChooseWorkspacePage';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
 import { LoginPage } from '@/pages/LoginPage';
 import { ModulePlaceholderPage } from '@/pages/ModulePlaceholderPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
 import { RegisterPage } from '@/pages/RegisterPage';
-import { SettingsPage } from '@/pages/SettingsPage';
+import { InviteAcceptPage } from '@/pages/InviteAcceptPage';
+import { SettingsLayout } from '@/pages/SettingsPage';
+import { AuditPage } from '@/pages/settings/AuditPage';
 import { IntegrationsPage } from '@/pages/settings/IntegrationsPage';
+import { InvitationsPage } from '@/pages/settings/InvitationsPage';
+import { MembersPage } from '@/pages/settings/MembersPage';
+import { ProfilePage } from '@/pages/settings/ProfilePage';
+import { WorkspacePage } from '@/pages/settings/WorkspacePage';
 import { ConversionDetailPage } from '@/pages/tracking/ConversionDetailPage';
 import { ConversionsPage } from '@/pages/tracking/ConversionsPage';
 import { ReconciliationPage } from '@/pages/tracking/ReconciliationPage';
@@ -72,6 +85,7 @@ export const appRoutes: RouteObject[] = [
         ),
       },
       { path: 'login', element: <LoginPage /> },
+      { path: 'invite/:token', element: <InviteAcceptPage /> },
       {
         path: 'register',
         element: (
@@ -193,32 +207,146 @@ export const appRoutes: RouteObject[] = [
                 path: 'commission',
                 element: (
                   <RequirePermission permission="commission:read">
-                    <ModulePlaceholderPage
-                      title="Commission"
-                      description="佣金分录 / 结算 / 调整 / 报表功能建设中，敬请期待。"
-                    />
+                    <CommissionLayout />
                   </RequirePermission>
                 ),
+                children: [
+                  { index: true, element: <Navigate to="transactions" replace /> },
+                  {
+                    path: 'transactions',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="佣金分录"
+                        description="佣金分录与金额明细稍后开放；数据接口就绪后在此查看。"
+                      />
+                    ),
+                  },
+                  {
+                    path: 'facts',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="佣金事实"
+                        description="当前态佣金（已批准 / 待处理 / 已冲正）稍后开放；数据接口就绪后在此查看。"
+                      />
+                    ),
+                  },
+                  {
+                    path: 'settlements',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="结算单"
+                        description="结算单列表与创建稍后开放；创建结算将需要二次确认。"
+                      />
+                    ),
+                  },
+                  {
+                    path: 'settlements/:settlementId',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="结算单详情"
+                        description="结算单详情稍后开放；数据接口就绪后在此查看关联分录与合计。"
+                      />
+                    ),
+                  },
+                  {
+                    path: 'adjustments',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="佣金调整"
+                        description="调整 / 冲正稍后开放；提交时将要求填写原因并二次确认。"
+                      />
+                    ),
+                  },
+                  { path: 'as-of', element: <CommissionAsOfPage /> },
+                  {
+                    path: 'reconciliations',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="佣金对账"
+                        description="佣金对账记录稍后开放；数据接口就绪后在此查看。"
+                      />
+                    ),
+                  },
+                ],
               },
               {
                 path: 'analytics',
                 element: (
                   <RequirePermission permission="analytics:read">
-                    <ModulePlaceholderPage
-                      title="Analytics"
-                      description="数据看板 / 指标 / 导出功能建设中，敬请期待。"
-                    />
+                    <AnalyticsLayout />
                   </RequirePermission>
                 ),
+                children: [
+                  { index: true, element: <Navigate to="overview" replace /> },
+                  { path: 'overview', element: <AnalyticsOverviewPage /> },
+                  { path: 'performance', element: <AnalyticsPerformancePage /> },
+                  { path: 'revenue', element: <AnalyticsRevenuePage /> },
+                  {
+                    path: 'anomalies',
+                    element: (
+                      <ModulePlaceholderPage
+                        title="异常"
+                        description="数据异常列表稍后开放；数据接口就绪后在此查看。"
+                      />
+                    ),
+                  },
+                  {
+                    path: 'exports',
+                    element: (
+                      <RequirePermission permission="analytics:export">
+                        <AnalyticsExportsPage />
+                      </RequirePermission>
+                    ),
+                  },
+                ],
               },
-              { path: 'settings', element: <SettingsPage /> },
               {
-                path: 'settings/integrations',
-                element: (
-                  <RequirePermission permission="campaigns:read">
-                    <IntegrationsPage />
-                  </RequirePermission>
-                ),
+                path: 'settings',
+                element: <SettingsLayout />,
+                children: [
+                  { index: true, element: <Navigate to="profile" replace /> },
+                  { path: 'profile', element: <ProfilePage /> },
+                  {
+                    path: 'members',
+                    element: (
+                      <RequirePermission permission="members:read">
+                        <MembersPage />
+                      </RequirePermission>
+                    ),
+                  },
+                  {
+                    path: 'invitations',
+                    element: (
+                      <RequirePermission permission="members:invite">
+                        <InvitationsPage />
+                      </RequirePermission>
+                    ),
+                  },
+                  {
+                    path: 'workspace',
+                    element: (
+                      <RequirePermission permission="workspace:read">
+                        <WorkspacePage />
+                      </RequirePermission>
+                    ),
+                  },
+                  {
+                    path: 'audit',
+                    element: (
+                      <RequirePermission permission="audit:read">
+                        <AuditPage />
+                      </RequirePermission>
+                    ),
+                  },
+                  {
+                    path: 'integrations',
+                    element: (
+                      <RequirePermission permission="campaigns:read">
+                        <IntegrationsPage />
+                      </RequirePermission>
+                    ),
+                  },
+                ],
               },
               // 旧设置子路径 → 集成与流量源（带锚点）
               {

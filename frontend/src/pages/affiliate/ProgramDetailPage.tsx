@@ -6,7 +6,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getProgram, updateProgram, type Program } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { MissingResource } from '@/components/feedback/MissingResource';
 import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
@@ -115,10 +115,11 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
               id="program-edit-name"
               maxLength={200}
               aria-invalid={errors.name ? true : undefined}
+              aria-describedby={errors.name ? 'program-edit-name-error' : undefined}
               {...register('name')}
             />
             {errors.name ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="program-edit-name-error" role="alert" className="text-xs text-destructive">
                 {errors.name.message}
               </p>
             ) : null}
@@ -148,10 +149,11 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
               maxLength={2048}
               placeholder="https://"
               aria-invalid={errors.programUrl ? true : undefined}
+              aria-describedby={errors.programUrl ? 'program-edit-url-error' : undefined}
               {...register('programUrl')}
             />
             {errors.programUrl ? (
-              <p role="alert" className="text-xs text-destructive">
+              <p id="program-edit-url-error" role="alert" className="text-xs text-destructive">
                 {errors.programUrl.message}
               </p>
             ) : null}
@@ -215,7 +217,7 @@ export function ProgramDetailPage() {
     queryFn: () => getProgram(ws, programId),
   });
 
-  if (query.isPending) return <LoadingState label="正在加载 Program…" />;
+  if (query.isPending) return <PageSkeleton label="正在加载 Program…" />;
   if (query.isError) {
     const error = query.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {

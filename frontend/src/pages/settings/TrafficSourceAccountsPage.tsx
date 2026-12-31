@@ -15,7 +15,7 @@ import {
 import { isApiError } from '@/api/problem';
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { ErrorState } from '@/components/feedback/ErrorState';
-import { LoadingState } from '@/components/feedback/LoadingState';
+import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -279,7 +279,7 @@ export function TrafficSourceAccountsPage() {
       ) : null}
 
       {listQuery.isPending ? (
-        <LoadingState label="正在加载流量源账号…" />
+        <PageSkeleton label="正在加载流量源账号…" />
       ) : listQuery.isError ? (
         <ErrorState
           message={isApiError(listQuery.error) ? listQuery.error.message : '加载流量源账号失败'}

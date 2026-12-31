@@ -90,7 +90,6 @@ BEGIN
         'users',
         'workspaces',
         'workspace_memberships',
-        'workspace_member_invitations',
         'refresh_sessions',
         'email_verification_tokens',
         'email_outbox'
@@ -358,6 +357,49 @@ BEGIN
             );
         END IF;
     END LOOP;
+
+    -- Analytics & Reporting (4.10): materialized metrics are fully managed by the
+    -- application (SELECT/INSERT/UPDATE/DELETE for window recompute); refresh runs
+    -- and reporting settings are SELECT/INSERT/UPDATE.
+    FOREACH table_name IN ARRAY ARRAY[
+        'daily_metrics',
+        'campaign_metrics'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    FOREACH table_name IN ARRAY ARRAY[
+        'metric_refresh_runs',
+        'workspace_reporting_settings'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    -- Analytics exports (4.10.6): export_jobs SELECT/INSERT/UPDATE (worker updates
+    -- state/file metadata; no DELETE - job metadata is kept).
+    IF to_regclass('public.export_jobs') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.export_jobs
+            TO affiliateos_app;
+    END IF;
+
+    -- Analytics anomalies (4.10.5): metric_anomalies SELECT/INSERT/UPDATE (rule
+    -- evaluation upserts findings and transitions states; no DELETE - history kept).
+    IF to_regclass('public.metric_anomalies') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.metric_anomalies
+            TO affiliateos_app;
+    END IF;
 
     -- Commission / Revenue (4.7 Phase A): append-only ledger tables are INSERT + SELECT only;
     -- mutable projection/settlement/payout/reconciliation tables additionally get UPDATE.
