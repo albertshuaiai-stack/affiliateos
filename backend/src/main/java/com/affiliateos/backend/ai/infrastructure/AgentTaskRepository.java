@@ -21,6 +21,8 @@ public interface AgentTaskRepository extends JpaRepository<AgentTask, UUID>, Jpa
 
     Page<AgentTask> findByWorkspaceId(UUID workspaceId, Pageable pageable);
 
+    Page<AgentTask> findByStatus(AgentTask.Status status, Pageable pageable);
+
     Page<AgentTask> findByWorkspaceIdAndStatus(UUID workspaceId, AgentTask.Status status, Pageable pageable);
 
     Page<AgentTask> findByWorkspaceIdAndRequestedBy(UUID workspaceId, UUID requestedBy, Pageable pageable);

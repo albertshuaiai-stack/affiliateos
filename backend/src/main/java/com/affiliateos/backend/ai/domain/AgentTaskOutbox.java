@@ -152,6 +152,22 @@ public class AgentTaskOutbox {
         this.updatedAt = now;
     }
 
+    /**
+     * Force DEAD for a claimed event whose task has exhausted its dispatch
+     * attempts (or a non-retryable dispatch failure).
+     */
+    public void markDead(String error, Instant now) {
+        if (status != Status.CLAIMED) {
+            throw new IllegalStateException("Outbox event cannot be marked dead in status " + status);
+        }
+        this.lastError = DomainChecks.optionalText(error, 500, "lastError");
+        this.status = Status.DEAD;
+        this.claimedBy = null;
+        this.leaseExpiresAt = null;
+        this.availableAt = now;
+        this.updatedAt = now;
+    }
+
     /** Failure: retry with backoff while attempts remain, otherwise DEAD. */
     public void markFailed(String error, Duration backoff, Instant now) {
         if (status != Status.CLAIMED) {

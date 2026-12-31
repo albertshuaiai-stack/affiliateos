@@ -89,6 +89,26 @@ class AiDomainStateMachineTests {
     }
 
     @Test
+    void taskAttachRunRequeueAndOutboxMarkDead() {
+        AgentTask task = newTask("idem-dispatch");
+        task.markRunning(T0);
+        UUID runId = UUID.randomUUID();
+        task.attachRun(runId, T0);
+        assertEquals(runId, task.getFinalRunId());
+        task.requeue(T0);
+        assertEquals(AgentTask.Status.QUEUED, task.getStatus());
+        assertThrows(IllegalStateException.class, () -> task.requeue(T0));
+
+        AgentTaskOutbox outbox = AgentTaskOutbox.create(
+                WS, UUID.randomUUID(), null, AgentTaskOutbox.EventType.DISPATCH_RUN, Map.of(), SHA, T0);
+        outbox.claim("worker-1", T0, Duration.ofSeconds(30));
+        outbox.markDead("AGENT_RETRY_EXHAUSTED", T0);
+        assertEquals(AgentTaskOutbox.Status.DEAD, outbox.getStatus());
+        assertThrows(IllegalStateException.class, () -> outbox.markDelivered(T0));
+        assertThrows(IllegalStateException.class, () -> outbox.markDead("x", T0));
+    }
+
+    @Test
     void taskRejectsInvalidInput() {
         assertThrows(IllegalArgumentException.class, () -> AgentTask.create(
                 WS, UUID.randomUUID(), UUID.randomUUID(), null, Map.of(), Map.of(),

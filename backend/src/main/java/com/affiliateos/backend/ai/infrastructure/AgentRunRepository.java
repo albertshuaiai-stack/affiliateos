@@ -23,6 +23,9 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
 
     Optional<AgentRun> findFirstByTaskIdAndWorkspaceIdOrderByAttemptDesc(UUID taskId, UUID workspaceId);
 
+    Optional<AgentRun> findFirstByTaskIdAndWorkspaceIdAndStatusOrderByAttemptDesc(
+            UUID taskId, UUID workspaceId, AgentRun.Status status);
+
     List<AgentRun> findByTaskIdOrderByAttemptDesc(UUID taskId);
 
     List<AgentRun> findByTaskIdAndWorkspaceIdOrderByAttemptAsc(UUID taskId, UUID workspaceId);
