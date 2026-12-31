@@ -22,3 +22,5 @@ integration.application.IntegrationSyncRequestedSubscriber -> automation.api.
 # this single class (future: identity.api.UserLookup.isActive -> identity.api.).
 notification.application.NotificationRecipientDirectory -> identity.domain., identity.infrastructure.
 usage.application.UsageQuotaAlertService -> notification.application., notification.domain.
+# 4.10.7: analytics system task handler (taskType analytics.metric_refresh) uses the public automation.api contract only.
+analytics.application.AnalyticsMetricRefreshTaskHandler -> automation.api.

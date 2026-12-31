@@ -2,6 +2,8 @@ package com.affiliateos.backend.analytics.application;
 
 import com.affiliateos.backend.analytics.domain.MetricRefreshRun;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -16,13 +18,16 @@ import java.util.UUID;
  * by a later refresh (new run). Single active run per workspace is guaranteed
  * by the partial unique index + the claim transition.
  *
- * <p>Phase A note: this executor is invoked synchronously by
- * POST /analytics/refresh (and by tests). The scheduled incremental/nightly
- * trigger lands in 4.10.7 (design Q16); no background scheduler runs yet.</p>
+ * <p>4.10.7: the manual POST /analytics/refresh stays synchronous 200 in
+ * Phase A; background execution comes from the built-in
+ * {@link AnalyticsRefreshScheduler} and from the 4.9 task handler
+ * {@link AnalyticsMetricRefreshTaskHandler} (taskType analytics.metric_refresh),
+ * both of which create SCHEDULED_INCREMENTAL runs and call this executor.</p>
  */
 @Service
 public class MetricRefreshExecutor {
 
+    private static final Logger log = LoggerFactory.getLogger(MetricRefreshExecutor.class);
     private static final int MAX_SUMMARY_LENGTH = 480;
 
     private final MetricRefreshRunStateService stateService;
@@ -59,8 +64,10 @@ public class MetricRefreshExecutor {
                     succeeded++;
                     try {
                         anomalyDetectionService.evaluateDay(workspaceId, day);
-                    } catch (RuntimeException ignored) {
-                        // 4.10.5: anomaly evaluation must never fail the metric refresh
+                    } catch (RuntimeException exception) {
+                        // 4.10.5: anomaly evaluation must never fail the metric refresh (P2: observable WARN)
+                        log.warn("Anomaly evaluation failed for workspace {} day {}: {}",
+                                workspaceId, day, exception.getClass().getSimpleName());
                     }
                 } catch (RuntimeException exception) {
                     failed++;
