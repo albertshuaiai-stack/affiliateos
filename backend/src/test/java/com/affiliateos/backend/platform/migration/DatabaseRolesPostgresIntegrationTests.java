@@ -261,6 +261,10 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "users", "INSERT", true);
             assertPrivilege(statement, "users", "UPDATE", true);
             assertPrivilege(statement, "users", "DELETE", false);
+            assertPrivilege(statement, "workspace_member_invitations", "SELECT", true);
+            assertPrivilege(statement, "workspace_member_invitations", "INSERT", true);
+            assertPrivilege(statement, "workspace_member_invitations", "UPDATE", true);
+            assertPrivilege(statement, "workspace_member_invitations", "DELETE", false);
 
             assertPrivilege(statement, "email_outbox", "SELECT", true);
             assertPrivilege(statement, "email_outbox", "INSERT", true);
@@ -548,6 +552,10 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "export_jobs", "INSERT", true);
             assertPrivilege(statement, "export_jobs", "UPDATE", true);
             assertPrivilege(statement, "export_jobs", "DELETE", false);
+            assertPrivilege(statement, "metric_anomalies", "SELECT", true);
+            assertPrivilege(statement, "metric_anomalies", "INSERT", true);
+            assertPrivilege(statement, "metric_anomalies", "UPDATE", true);
+            assertPrivilege(statement, "metric_anomalies", "DELETE", false);
             assertPrivilege(
                     statement,
                     "flyway_schema_history",

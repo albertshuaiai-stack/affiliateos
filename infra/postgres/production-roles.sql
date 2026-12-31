@@ -90,6 +90,7 @@ BEGIN
         'users',
         'workspaces',
         'workspace_memberships',
+        'workspace_member_invitations',
         'refresh_sessions',
         'email_verification_tokens',
         'email_outbox'
@@ -391,6 +392,13 @@ BEGIN
     -- state/file metadata; no DELETE - job metadata is kept).
     IF to_regclass('public.export_jobs') IS NOT NULL THEN
         GRANT SELECT, INSERT, UPDATE ON TABLE public.export_jobs
+            TO affiliateos_app;
+    END IF;
+
+    -- Analytics anomalies (4.10.5): metric_anomalies SELECT/INSERT/UPDATE (rule
+    -- evaluation upserts findings and transitions states; no DELETE - history kept).
+    IF to_regclass('public.metric_anomalies') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE ON TABLE public.metric_anomalies
             TO affiliateos_app;
     END IF;
 

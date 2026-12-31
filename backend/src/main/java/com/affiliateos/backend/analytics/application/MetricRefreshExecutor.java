@@ -27,13 +27,16 @@ public class MetricRefreshExecutor {
 
     private final MetricRefreshRunStateService stateService;
     private final MetricRefreshDayWriter dayWriter;
+    private final AnalyticsAnomalyDetectionService anomalyDetectionService;
 
     public MetricRefreshExecutor(
             MetricRefreshRunStateService stateService,
-            MetricRefreshDayWriter dayWriter
+            MetricRefreshDayWriter dayWriter,
+            AnalyticsAnomalyDetectionService anomalyDetectionService
     ) {
         this.stateService = stateService;
         this.dayWriter = dayWriter;
+        this.anomalyDetectionService = anomalyDetectionService;
     }
 
     public RefreshRunView execute(UUID workspaceId, UUID runId) {
@@ -54,6 +57,11 @@ public class MetricRefreshExecutor {
                 try {
                     rowsWritten += dayWriter.writeDay(workspaceId, day, runId, run.getFormulaVersion());
                     succeeded++;
+                    try {
+                        anomalyDetectionService.evaluateDay(workspaceId, day);
+                    } catch (RuntimeException ignored) {
+                        // 4.10.5: anomaly evaluation must never fail the metric refresh
+                    }
                 } catch (RuntimeException exception) {
                     failed++;
                     if (errors.length() < MAX_SUMMARY_LENGTH / 2) {
