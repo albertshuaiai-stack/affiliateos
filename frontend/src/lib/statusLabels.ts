@@ -1,6 +1,14 @@
+import { getCurrentLocale, type Locale } from '@/i18n';
+
 /**
- * 状态枚举 → 中文标签（设计 §6.5：状态枚举保留英文原值 + 中文标签；界面徽标/说明统一走这里）。
- * 未知状态退回原值，保证新增枚举不破版。
+ * 状态/枚举 → 当前语言标签（设计 16 v1.4 §6.5/§6.6；词典 v1.2）。
+ * 分表（不得共用 map）：
+ * - STATUS_LABELS：普通状态/触发/来源/导出状态等；
+ * - DATA_STATE_LABELS：dataState 四态（FINAL/PROVISIONAL/PARTIAL/UNKNOWN）；
+ * - FLAG_LABELS：数据质量 flags（词典 v1.1：FX_MISSING…）——4.10 报表 meta.flags / 4.6.4 对账 flags；
+ * - ANOMALY_RULE_LABELS：异常规则 ruleCode（MISSING_FX 与 flag FX_MISSING 是不同枚举！）；
+ * - ANOMALY_STATUS_LABELS / SEVERITY_LABELS / METRIC_CODE_LABELS / RESOURCE_TYPE_LABELS（4.10.5 anomalies）。
+ * 未知值回退原值（不丢信息）。
  */
 export const STATUS_LABELS: Record<string, string> = {
   ACTIVE: '启用中',
@@ -35,9 +43,6 @@ export const STATUS_LABELS: Record<string, string> = {
   ATTRIBUTED: '已归因',
   UNATTRIBUTED: '未归因',
   COMPLETE: '完整',
-  PROVISIONAL: '暂定',
-  PARTIAL: '部分',
-  UNKNOWN: '未知',
   FRESH: '最新',
   STALE: '过期',
   DISCONNECTED: '已断开',
@@ -54,10 +59,75 @@ export const STATUS_LABELS: Record<string, string> = {
   BACKFILL: '回填',
   EVENT: '事件触发',
   ALL: '全部来源',
-  // 4.10.4 数据状态四态（UNKNOWN/PROVISIONAL/PARTIAL 已在上方；FINAL 补此）
+};
+
+export const STATUS_LABELS_EN: Record<string, string> = {
+  ACTIVE: 'Active',
+  PAUSED: 'Paused',
+  DRAFT: 'Draft',
+  COMPLETED: 'Completed',
+  ARCHIVED: 'Archived',
+  DISABLED: 'Disabled',
+  EXPIRED: 'Expired',
+  ENDED: 'Ended',
+  REVOKED: 'Revoked',
+  QUEUED: 'Queued',
+  CLAIMED: 'Claimed',
+  EXECUTING: 'Executing',
+  SUCCEEDED: 'Succeeded',
+  FAILED: 'Failed',
+  DEAD: 'Dead',
+  CANCELLED: 'Cancelled',
+  CONFIGURED: 'Configured',
+  NOT_CONFIGURED: 'Not configured',
+  NEVER_SYNCED: 'Never synced',
+  SYNCING: 'Syncing',
+  OK: 'OK',
+  PENDING: 'Pending',
+  RUNNING: 'Running',
+  APPROVED: 'Approved',
+  REJECTED: 'Rejected',
+  REVERSED: 'Reversed',
+  MATCHED: 'Matched',
+  UNMATCHED: 'Unmatched',
+  AMBIGUOUS: 'Ambiguous',
+  ATTRIBUTED: 'Attributed',
+  UNATTRIBUTED: 'Unattributed',
+  COMPLETE: 'Complete',
+  FRESH: 'Fresh',
+  STALE: 'Stale',
+  DISCONNECTED: 'Disconnected',
+  FLAGGED: 'Flagged',
+  SUCCESS: 'Success',
+  FAILURE: 'Failed',
+  SUSPENDED: 'Suspended',
+  REMOVED: 'Removed',
+  ACCEPTED: 'Accepted',
+  PENDING_ACCEPTANCE: 'Pending acceptance',
+  SCHEDULED_INCREMENTAL: 'Scheduled incremental',
+  SCHEDULED_NIGHTLY: 'Scheduled nightly',
+  MANUAL: 'Manual',
+  BACKFILL: 'Backfill',
+  EVENT: 'Event-triggered',
+  ALL: 'All sources',
+};
+
+/** dataState 四态（4.10；词典 v1.2）。 */
+export const DATA_STATE_LABELS: Record<string, string> = {
+  UNKNOWN: '未知',
+  PROVISIONAL: '暂定',
   FINAL: '最终',
-  // 4.10.4 数据质量 flags（词典 v1.1 封版，中文 label 按小架定稿；不出现 MISSING_FX/旧 flags）
-  // 4.10 报表 meta.flags 仅 6 个（overview→daily；timeseries/performance→campaign_metrics，按所选数据集并集）；其余 5 个为 4.6.4 对账用
+  PARTIAL: '部分',
+};
+export const DATA_STATE_LABELS_EN: Record<string, string> = {
+  UNKNOWN: 'Unknown',
+  PROVISIONAL: 'Provisional',
+  FINAL: 'Final',
+  PARTIAL: 'Partial',
+};
+
+/** 数据质量 flags（词典 v1.1：4.10 报表 6 + 4.6.4 对账 5；不出现 MISSING_FX/旧 flags）。 */
+export const FLAG_LABELS: Record<string, string> = {
   FX_MISSING: '汇率缺失',
   MULTI_CURRENCY: '多币种',
   MISSING_MAPPING: '缺少映射',
@@ -70,26 +140,135 @@ export const STATUS_LABELS: Record<string, string> = {
   STALE_FEED: '数据陈旧',
   DISCONNECTED_ACCOUNT: '账户已断开',
 };
+export const FLAG_LABELS_EN: Record<string, string> = {
+  FX_MISSING: 'Missing FX rate',
+  MULTI_CURRENCY: 'Multiple currencies',
+  MISSING_MAPPING: 'Missing mapping',
+  MISSING_METRICS: 'Missing spend data',
+  NO_COST_CURRENCY: 'Missing cost currency',
+  UNMATCHED_EXCLUDED: 'Unattributed conversions excluded',
+  STATUS_RESTATED: 'Status reversed',
+  BEFORE_CUTOFF: 'Before cutoff',
+  PARTIAL_DAY: 'Partial day data',
+  STALE_FEED: 'Stale feed',
+  DISCONNECTED_ACCOUNT: 'Account disconnected',
+};
 
-export function statusLabel(status: string): string {
-  return STATUS_LABELS[status] ?? status;
-}
+/** 异常规则 ruleCode（4.10.5；词典 v1.2 封版：MISSING_FX 汇率缺失/Missing FX，与 flag FX_MISSING 分表）。 */
+export const ANOMALY_RULE_LABELS: Record<string, string> = {
+  REVENUE_DROP: '收入下降',
+  SPEND_SPIKE: '花费激增',
+  ZERO_CONVERSION: '零转化',
+  MISSING_FX: '汇率缺失',
+  STALE_SOURCE: '数据陈旧',
+};
+export const ANOMALY_RULE_LABELS_EN: Record<string, string> = {
+  REVENUE_DROP: 'Revenue drop',
+  SPEND_SPIKE: 'Spend spike',
+  ZERO_CONVERSION: 'Zero conversions',
+  MISSING_FX: 'Missing FX',
+  STALE_SOURCE: 'Stale source',
+};
 
-/** 角色中文名（OWNER/ADMIN/MEMBER；未知角色退回原值，避免丢信息）。 */
+/** 异常状态（值 = ACKNOWLEDGED，非 ACK）。 */
+export const ANOMALY_STATUS_LABELS: Record<string, string> = {
+  OPEN: '待确认',
+  ACKNOWLEDGED: '已确认',
+  RESOLVED: '已解决',
+  DISMISSED: '已忽略',
+};
+export const ANOMALY_STATUS_LABELS_EN: Record<string, string> = {
+  OPEN: 'Open',
+  ACKNOWLEDGED: 'Acknowledged',
+  RESOLVED: 'Resolved',
+  DISMISSED: 'Dismissed',
+};
+
+export const SEVERITY_LABELS: Record<string, string> = { LOW: '低', MEDIUM: '中', HIGH: '高' };
+export const SEVERITY_LABELS_EN: Record<string, string> = {
+  LOW: 'Low',
+  MEDIUM: 'Medium',
+  HIGH: 'High',
+};
+
+export const METRIC_CODE_LABELS: Record<string, string> = {
+  commission_approved: '已批准佣金',
+  cost_amount: '花费',
+  conversions_approved: '已批准转化数',
+};
+export const METRIC_CODE_LABELS_EN: Record<string, string> = {
+  commission_approved: 'Approved commission',
+  cost_amount: 'Spend',
+  conversions_approved: 'Approved conversions',
+};
+
+export const RESOURCE_TYPE_LABELS: Record<string, string> = { ANALYTICS_ANOMALY: '异常' };
+export const RESOURCE_TYPE_LABELS_EN: Record<string, string> = { ANALYTICS_ANOMALY: 'Anomaly' };
+
 export const ROLE_LABELS: Record<string, string> = {
   OWNER: '所有者',
   ADMIN: '管理员',
   MEMBER: '成员',
 };
+export const ROLE_LABELS_EN: Record<string, string> = {
+  OWNER: 'Owner',
+  ADMIN: 'Admin',
+  MEMBER: 'Member',
+};
 
-export function roleLabel(code: string): string {
-  return ROLE_LABELS[code] ?? code;
+function pick(
+  zh: Record<string, string>,
+  en: Record<string, string>,
+  value: string,
+  locale?: Locale,
+): string {
+  const map = (locale ?? getCurrentLocale()) === 'zh-CN' ? zh : en;
+  return map[value] ?? value;
 }
 
-/**
- * 徽标文案：只显示中文标签（设计 v1.3 §6.3：徽标正文去掉英文原值；原值只放 title / 技术详情）。
- * 未知状态退回原值，避免新枚举丢信息。
- */
-export function statusBadgeText(status: string): string {
-  return STATUS_LABELS[status] ?? status;
+export function statusLabel(status: string, locale?: Locale): string {
+  const direct = pick(STATUS_LABELS, STATUS_LABELS_EN, status, locale);
+  if (direct !== status) return direct;
+  // 兼容：通用状态查询也接受 dataState 四态（FINAL/PROVISIONAL/PARTIAL/UNKNOWN；分表但同属状态标签族）；
+  // 不向 flags / anomaly 分表回退（rule MISSING_FX ≠ flag FX_MISSING）。
+  if (status in DATA_STATE_LABELS) return dataStateLabel(status, locale);
+  return status;
+}
+
+/** 徽标文案：当前语言标签（原值放 title / 技术详情；设计 v1.3 §6.3 + v1.4 双语）。 */
+export function statusBadgeText(status: string, locale?: Locale): string {
+  return statusLabel(status, locale);
+}
+
+export function roleLabel(code: string, locale?: Locale): string {
+  return pick(ROLE_LABELS, ROLE_LABELS_EN, code, locale);
+}
+
+export function dataStateLabel(state: string, locale?: Locale): string {
+  return pick(DATA_STATE_LABELS, DATA_STATE_LABELS_EN, state, locale);
+}
+
+/** 数据质量 flags（不要传异常规则；异常规则用 anomalyRuleLabel）。 */
+export function flagLabel(flag: string, locale?: Locale): string {
+  return pick(FLAG_LABELS, FLAG_LABELS_EN, flag, locale);
+}
+
+export function anomalyRuleLabel(rule: string, locale?: Locale): string {
+  return pick(ANOMALY_RULE_LABELS, ANOMALY_RULE_LABELS_EN, rule, locale);
+}
+
+export function anomalyStatusLabel(status: string, locale?: Locale): string {
+  return pick(ANOMALY_STATUS_LABELS, ANOMALY_STATUS_LABELS_EN, status, locale);
+}
+
+export function severityLabel(severity: string, locale?: Locale): string {
+  return pick(SEVERITY_LABELS, SEVERITY_LABELS_EN, severity, locale);
+}
+
+export function metricCodeLabel(code: string, locale?: Locale): string {
+  return pick(METRIC_CODE_LABELS, METRIC_CODE_LABELS_EN, code, locale);
+}
+
+export function resourceTypeLabel(code: string, locale?: Locale): string {
+  return pick(RESOURCE_TYPE_LABELS, RESOURCE_TYPE_LABELS_EN, code, locale);
 }

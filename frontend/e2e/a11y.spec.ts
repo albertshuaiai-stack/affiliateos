@@ -569,3 +569,32 @@ test.describe('无障碍扫描（axe，WCAG A/AA）', () => {
     await expectNoViolations(page, '/w/ws-1/no-such-page（404）');
   });
 });
+
+// i18n v1.4：英文界面关键页同样跑 axe（0 violations 不放松）
+test.describe('无障碍扫描（英文界面 · B1 范围）', () => {
+  test.use({ locale: 'en-US' });
+
+  test('EN：登录 / 选择工作区 / 我的资料（含语言与时区控件）无 WCAG A/AA 违规', async ({
+    page,
+  }) => {
+    await mockApi(page);
+
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+    await expectNoViolations(page, 'EN /login');
+
+    await page.getByLabel('Email').fill('owner@example.com');
+    await page.getByLabel('Password').fill('Password123!');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(/\/choose-workspace$/);
+    await expect(page.getByRole('heading', { name: 'Choose a workspace' })).toBeVisible();
+    await expectNoViolations(page, 'EN /choose-workspace');
+
+    await page.getByRole('button', { name: /Acme/ }).click();
+    await expect(page).toHaveURL(/\/w\/ws-1$/);
+    await page.goto('/w/ws-1/settings/profile');
+    await expect(page.getByRole('heading', { name: 'Profile' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Preferences' })).toBeVisible();
+    await expectNoViolations(page, 'EN /w/ws-1/settings/profile');
+  });
+});

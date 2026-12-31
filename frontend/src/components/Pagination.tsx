@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { useI18n } from '@/i18n/I18nProvider';
 import { PAGE_SIZES } from '@/lib/url-state';
 
 interface PaginationProps {
@@ -14,7 +15,7 @@ interface PaginationProps {
 }
 
 /**
- * 服务端分页条（设计 §6.3；小舍 P2 补跳页）：
+ * 服务端分页条（设计 §6.3；小舍 P2 补跳页；i18n 双语）：
  * `共 N 条 · 第 x–y 条`；每页 20/50/100；上一页/下一页；页码跳转（输入 1 起的页码，越界夹取，非数字忽略）。
  */
 export function Pagination({
@@ -25,6 +26,7 @@ export function Pagination({
   onPageChange,
   onSizeChange,
 }: PaginationProps) {
+  const { t } = useI18n();
   const [jump, setJump] = useState('');
   const from = total === 0 ? 0 : page * size + 1;
   const to = Math.min(total, (page + 1) * size);
@@ -41,21 +43,19 @@ export function Pagination({
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-muted-foreground">
-      <span>
-        共 {total} 条 · 第 {from}–{to} 条
-      </span>
+      <span>{t('pagination.summary', { total, from, to })}</span>
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2">
-          <span className="text-xs">每页</span>
+          <span className="text-xs">{t('pagination.perPage')}</span>
           <Select
-            aria-label="每页条数"
+            aria-label={t('pagination.perPageAria')}
             className="h-8 w-auto"
             value={String(size)}
             onChange={(event) => onSizeChange(Number(event.target.value))}
           >
             {PAGE_SIZES.map((option) => (
               <option key={option} value={option}>
-                {option} 条
+                {t('pagination.option', { n: option })}
               </option>
             ))}
           </Select>
@@ -66,7 +66,7 @@ export function Pagination({
           disabled={!hasPrev}
           onClick={() => onPageChange(page - 1)}
         >
-          上一页
+          {t('pagination.prev')}
         </Button>
         <Button
           variant="outline"
@@ -74,15 +74,15 @@ export function Pagination({
           disabled={!hasNext}
           onClick={() => onPageChange(page + 1)}
         >
-          下一页
+          {t('pagination.next')}
         </Button>
         {totalPages > 1 ? (
           <span className="flex items-center gap-1">
             <Input
-              aria-label="跳至页码"
+              aria-label={t('pagination.jumpAria')}
               className="h-8 w-16"
               inputMode="numeric"
-              placeholder="页码"
+              placeholder={t('pagination.pagePlaceholder')}
               value={jump}
               onChange={(event) => setJump(event.target.value)}
               onKeyDown={(event) => {
@@ -92,9 +92,9 @@ export function Pagination({
                 }
               }}
             />
-            <span className="text-xs">/ {totalPages} 页</span>
+            <span className="text-xs">{t('pagination.ofTotal', { n: totalPages })}</span>
             <Button variant="outline" size="sm" onClick={goToPage}>
-              跳转
+              {t('pagination.jump')}
             </Button>
           </span>
         ) : null}

@@ -1,0 +1,303 @@
+import { useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { problemMessage } from '@/api/problem';
+import {
+  formatDateTime,
+  formatDateTimeWithZone,
+  formatNumber,
+  formatRelativeTime,
+} from '@/lib/format';
+import {
+  anomalyRuleLabel,
+  anomalyStatusLabel,
+  dataStateLabel,
+  flagLabel,
+  metricCodeLabel,
+  resourceTypeLabel,
+  roleLabel,
+  severityLabel,
+  statusLabel,
+} from '@/lib/statusLabels';
+import { en } from './en';
+import { zhCN, type MessageKey } from './zh-CN';
+import { LANG_STORAGE_KEY, detectLocale, normalizeLocale, setCurrentLocale, tFor } from './index';
+import { I18nProvider, useI18n } from './I18nProvider';
+import {
+  TZ_STORAGE_KEY,
+  browserTimeZone,
+  getDisplayTimeZone,
+  readTimeZoneOverride,
+  setTimeZoneOverride,
+  timeZoneBadge,
+} from './timezone';
+
+function setBrowserLanguage(language: string, languages: string[]): void {
+  Object.defineProperty(window.navigator, 'language', { value: language, configurable: true });
+  Object.defineProperty(window.navigator, 'languages', { value: languages, configurable: true });
+}
+
+afterEach(() => {
+  setBrowserLanguage('en-US', ['en-US', 'en']);
+  setCurrentLocale('zh-CN');
+  setTimeZoneOverride(null);
+  window.localStorage.setItem(LANG_STORAGE_KEY, 'zh-CN');
+  window.localStorage.removeItem(TZ_STORAGE_KEY);
+  vi.restoreAllMocks();
+});
+
+describe('i18n 字典与语言检测（v1.4 §6.6）', () => {
+  it('zh-CN 与 en 的 key 集合一致且都非空（含 B1 范围）', () => {
+    const zhKeys = Object.keys(zhCN).sort();
+    const enKeys = Object.keys(en).sort();
+    expect(enKeys).toEqual(zhKeys);
+    for (const key of zhKeys) {
+      expect(zhCN[key as MessageKey].length).toBeGreaterThan(0);
+      expect(en[key as MessageKey].length).toBeGreaterThan(0);
+    }
+    expect(zhCN['auth.login.title']).toBe('登录');
+    expect(en['auth.login.title']).toBe('Sign in');
+  });
+
+  it('normalizeLocale：zh* → zh-CN，其余 → en', () => {
+    expect(normalizeLocale('zh-CN')).toBe('zh-CN');
+    expect(normalizeLocale('zh-TW')).toBe('zh-CN');
+    expect(normalizeLocale('zh-HK')).toBe('zh-CN');
+    expect(normalizeLocale('zh')).toBe('zh-CN');
+    expect(normalizeLocale('en-US')).toBe('en');
+    expect(normalizeLocale('ja-JP')).toBe('en');
+    expect(normalizeLocale('fr-FR')).toBe('en');
+    expect(normalizeLocale(null)).toBe('en');
+  });
+
+  it('detectLocale：无偏好跟随浏览器（zh*→中文 / 其他→英文）；有偏好优先', () => {
+    window.localStorage.removeItem(LANG_STORAGE_KEY);
+    setBrowserLanguage('zh-TW', ['zh-TW', 'zh']);
+    expect(detectLocale()).toBe('zh-CN');
+    setBrowserLanguage('zh-CN', ['zh-CN']);
+    expect(detectLocale()).toBe('zh-CN');
+    setBrowserLanguage('fr-FR', ['fr-FR', 'en']);
+    expect(detectLocale()).toBe('en');
+    setBrowserLanguage('en-US', ['en-US']);
+    expect(detectLocale()).toBe('en');
+
+    // 偏好优先（覆盖浏览器）
+    window.localStorage.setItem(LANG_STORAGE_KEY, 'en');
+    setBrowserLanguage('zh-CN', ['zh-CN']);
+    expect(detectLocale()).toBe('en');
+    window.localStorage.setItem(LANG_STORAGE_KEY, 'zh-CN');
+    setBrowserLanguage('en-US', ['en-US']);
+    expect(detectLocale()).toBe('zh-CN');
+    // 脏值 → 按归一化处理（非 zh* → en）
+    window.localStorage.setItem(LANG_STORAGE_KEY, 'fr');
+    expect(detectLocale()).toBe('en');
+  });
+
+  it('tFor：模板插值；未知 key 返回 key 并 console.warn；缺 en 回退中文', () => {
+    expect(tFor('en', 'pagination.summary', { total: 12, from: 1, to: 10 })).toBe(
+      '12 total · Showing 1–10',
+    );
+    expect(tFor('zh-CN', 'pagination.summary', { total: 12, from: 1, to: 10 })).toBe(
+      '共 12 条 · 第 1–10 条',
+    );
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(tFor('en', 'no.such.key' as MessageKey)).toBe('no.such.key');
+    expect(warn).toHaveBeenCalled();
+  });
+
+  it('setCurrentLocale 同步 <html lang>', () => {
+    setCurrentLocale('en');
+    expect(document.documentElement.lang).toBe('en');
+    setCurrentLocale('zh-CN');
+    expect(document.documentElement.lang).toBe('zh-CN');
+  });
+});
+
+describe('状态/标签双语（词典 v1.2 分表；rule ≠ flag）', () => {
+  it('普通状态/角色/dataState/flags/异常枚举 中英正确且分表', () => {
+    expect(statusLabel('ACTIVE', 'zh-CN')).toBe('启用中');
+    expect(statusLabel('ACTIVE', 'en')).toBe('Active');
+    expect(statusLabel('UNKNOWN', 'zh-CN')).toBe('未知');
+    expect(statusLabel('UNKNOWN', 'en')).toBe('Unknown');
+    expect(statusLabel('SOMETHING_NEW', 'en')).toBe('SOMETHING_NEW');
+
+    expect(roleLabel('OWNER', 'zh-CN')).toBe('所有者');
+    expect(roleLabel('OWNER', 'en')).toBe('Owner');
+
+    expect(dataStateLabel('FINAL', 'zh-CN')).toBe('最终');
+    expect(dataStateLabel('PROVISIONAL', 'en')).toBe('Provisional');
+    expect(dataStateLabel('PARTIAL', 'zh-CN')).toBe('部分');
+    expect(dataStateLabel('UNKNOWN', 'en')).toBe('Unknown');
+
+    expect(flagLabel('FX_MISSING', 'zh-CN')).toBe('汇率缺失');
+    expect(flagLabel('FX_MISSING', 'en')).toBe('Missing FX rate');
+    expect(flagLabel('MULTI_CURRENCY', 'en')).toBe('Multiple currencies');
+    expect(flagLabel('UNMATCHED_EXCLUDED', 'zh-CN')).toBe('含未归因转化（已排除）');
+
+    // 异常规则（分表）：MISSING_FX ≠ flag FX_MISSING（中文同「汇率缺失」，英文不同）
+    expect(anomalyRuleLabel('MISSING_FX', 'zh-CN')).toBe('汇率缺失');
+    expect(anomalyRuleLabel('MISSING_FX', 'en')).toBe('Missing FX');
+    expect(anomalyRuleLabel('STALE_SOURCE', 'zh-CN')).toBe('数据陈旧');
+    expect(anomalyRuleLabel('STALE_SOURCE', 'en')).toBe('Stale source');
+    expect(flagLabel('MISSING_FX', 'en')).toBe('MISSING_FX'); // 不是 flag：不回退混用
+    expect(anomalyRuleLabel('FX_MISSING', 'zh-CN')).toBe('FX_MISSING'); // 不是 rule
+
+    expect(anomalyStatusLabel('OPEN', 'zh-CN')).toBe('待确认');
+    expect(anomalyStatusLabel('OPEN', 'en')).toBe('Open');
+    expect(anomalyStatusLabel('ACKNOWLEDGED', 'en')).toBe('Acknowledged');
+    expect(severityLabel('HIGH', 'zh-CN')).toBe('高');
+    expect(severityLabel('MEDIUM', 'en')).toBe('Medium');
+    expect(metricCodeLabel('commission_approved', 'zh-CN')).toBe('已批准佣金');
+    expect(metricCodeLabel('cost_amount', 'en')).toBe('Spend');
+    expect(resourceTypeLabel('ANALYTICS_ANOMALY', 'zh-CN')).toBe('异常');
+    expect(resourceTypeLabel('ANALYTICS_ANOMALY', 'en')).toBe('Anomaly');
+  });
+});
+
+describe('错误文案双语（error code = key；英文不用后端中文 detail）', () => {
+  it('已知 code 中英；en 未知 code 用通用文案（不用中文 detail）；zh 保持 detail 兜底', () => {
+    expect(problemMessage('INVALID_CREDENTIALS', 401, undefined, 'zh-CN')).toBe('邮箱或密码错误');
+    expect(problemMessage('INVALID_CREDENTIALS', 401, undefined, 'en')).toBe(
+      'Invalid email or password.',
+    );
+    expect(problemMessage('LAST_OWNER_PROTECTION', 409, undefined, 'en')).toBe(
+      'At least one Owner must remain.',
+    );
+    expect(problemMessage('UNAUTHENTICATED', 401, undefined, 'en')).toBe(
+      'Your session has expired. Please sign in again.',
+    );
+    expect(problemMessage('SOME_NEW_CODE', 400, '名称不能为空', 'en')).toBe(
+      'Invalid request. Please check and try again.',
+    );
+    expect(problemMessage('SOME_NEW_CODE', 400, '名称不能为空', 'zh-CN')).toBe('名称不能为空');
+    expect(problemMessage(undefined, 503, 'db down', 'en')).toBe(
+      'Service temporarily unavailable. Please try again later.',
+    );
+    expect(problemMessage('NETWORK_ERROR', 0, undefined, 'en')).toBe(
+      'Network error. Check your connection and try again.',
+    );
+  });
+});
+
+describe('Intl 格式化 + 时区自动/手动覆盖（v1.4 §6.7）', () => {
+  it('formatDateTime：显示时区决定时间戳（UTC → Asia/Shanghai 跨日；UTC 原样）；locale 不影响数值格式', () => {
+    const iso = '2026-12-30T23:53:30Z';
+    expect(formatDateTime(iso, { locale: 'zh-CN', timeZone: 'Asia/Shanghai' })).toBe(
+      '2026-12-31 07:53:30',
+    );
+    expect(formatDateTime(iso, { locale: 'en', timeZone: 'UTC' })).toBe('2026-12-30 23:53:30');
+    expect(formatDateTime(iso, { locale: 'en', timeZone: 'America/Los_Angeles' })).toBe(
+      '2026-12-30 15:53:30',
+    );
+    expect(formatDateTime(null, { locale: 'en', timeZone: 'UTC' })).toBe('—');
+    expect(formatDateTimeWithZone(iso, { locale: 'en', timeZone: 'Asia/Shanghai' })).toContain(
+      '2026-12-31 07:53:30',
+    );
+    expect(formatDateTimeWithZone(iso, { locale: 'en', timeZone: 'Asia/Shanghai' })).toContain(
+      'UTC+8',
+    );
+    // LocalDate 不转：字符串原样（不由本函数处理）
+    expect(formatNumber(1234, 'en')).toBe('1,234');
+    expect(
+      formatRelativeTime('2026-12-31T10:00:00Z', {
+        locale: 'en',
+        now: Date.parse('2026-12-31T10:03:00Z'),
+      }),
+    ).toContain('3 minutes');
+  });
+
+  it('时区存储：默认自动=浏览器；手动覆盖持久化（ao.tz）；非法值回退自动；DST 由 Intl 处理', () => {
+    window.localStorage.removeItem(TZ_STORAGE_KEY);
+    expect(readTimeZoneOverride()).toBeNull();
+    expect(getDisplayTimeZone()).toBe(browserTimeZone());
+
+    expect(setTimeZoneOverride('Asia/Shanghai')).toBe('Asia/Shanghai');
+    expect(window.localStorage.getItem(TZ_STORAGE_KEY)).toBe('Asia/Shanghai');
+    expect(getDisplayTimeZone()).toBe('Asia/Shanghai');
+
+    // 非法 IANA → 回退自动（写 AUTO）
+    expect(setTimeZoneOverride('Not/AZone')).toBeNull();
+    expect(window.localStorage.getItem(TZ_STORAGE_KEY)).toBe('AUTO');
+    expect(readTimeZoneOverride()).toBeNull();
+
+    // DST：纽约 7 月 EDT(-4) / 1 月 EST(-5) 由 Intl 自动处理
+    setTimeZoneOverride('America/New_York');
+    expect(formatDateTime('2026-07-01T12:00:00Z', { locale: 'en' })).toBe('2026-07-01 08:00:00');
+    expect(formatDateTime('2026-01-15T12:00:00Z', { locale: 'en' })).toBe('2026-01-15 07:00:00');
+
+    // 徽标：偏移 + IANA
+    const badge = timeZoneBadge('Asia/Shanghai', 'en');
+    expect(badge).toContain('UTC+08:00');
+    expect(badge).toContain('Asia/Shanghai');
+    setTimeZoneOverride(null);
+  });
+});
+
+function LocaleProbe() {
+  const { locale, setLocale, t } = useI18n();
+  const [title, setTitle] = useState(t('nav.home'));
+  return (
+    <div>
+      <span data-testid="title">{title}</span>
+      <span data-testid="locale">{locale}</span>
+      <button type="button" onClick={() => setLocale('en')}>
+        to-en
+      </button>
+      <button type="button" onClick={() => setLocale('zh-CN')}>
+        to-zh
+      </button>
+      <button type="button" onClick={() => setTitle(t('nav.home'))}>
+        refresh-title
+      </button>
+    </div>
+  );
+}
+
+describe('I18nProvider：即时切换、持久化、跨标签、html lang', () => {
+  it('setLocale 即时生效（不刷新）+ 写 ao.lang + html lang；storage 事件跨标签同步', async () => {
+    window.localStorage.setItem(LANG_STORAGE_KEY, 'zh-CN');
+    render(
+      <I18nProvider>
+        <LocaleProbe />
+      </I18nProvider>,
+    );
+    expect(screen.getByTestId('title').textContent).toBe('首页');
+    expect(screen.getByTestId('locale').textContent).toBe('zh-CN');
+
+    fireEvent.click(screen.getByRole('button', { name: 'to-en' }));
+    expect(screen.getByTestId('locale').textContent).toBe('en');
+    expect(window.localStorage.getItem(LANG_STORAGE_KEY)).toBe('en');
+    expect(document.documentElement.lang).toBe('en');
+
+    // 另一个标签改了语言 → storage 事件同步
+    window.localStorage.setItem(LANG_STORAGE_KEY, 'zh-CN');
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: LANG_STORAGE_KEY, newValue: 'zh-CN' }),
+      );
+    });
+    expect(screen.getByTestId('locale').textContent).toBe('zh-CN');
+    expect(document.documentElement.lang).toBe('zh-CN');
+  });
+
+  it('默认语言跟随浏览器（无 ao.lang）：zh-TW → 中文；fr-FR → 英文', () => {
+    window.localStorage.removeItem(LANG_STORAGE_KEY);
+    setBrowserLanguage('zh-TW', ['zh-TW']);
+    const first = render(
+      <I18nProvider>
+        <LocaleProbe />
+      </I18nProvider>,
+    );
+    expect(screen.getByTestId('locale').textContent).toBe('zh-CN');
+    first.unmount();
+
+    window.localStorage.removeItem(LANG_STORAGE_KEY);
+    setBrowserLanguage('fr-FR', ['fr-FR']);
+    render(
+      <I18nProvider>
+        <LocaleProbe />
+      </I18nProvider>,
+    );
+    expect(screen.getByTestId('locale').textContent).toBe('en');
+  });
+});

@@ -13,10 +13,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { loginSchema, type LoginValues } from '@/features/auth/schemas';
 import { clearSessionExpired, hasSessionExpiredNotice } from '@/features/auth/session-expired';
+import { useI18n } from '@/i18n/I18nProvider';
+import { useDocumentTitle } from '@/i18n/useDocumentTitle';
 import { env } from '@/lib/env';
 import { sanitizeNextPath } from '@/lib/navigation';
 
-/** 登录（设计 §5.1 A）：邮箱+密码；next 仅站内相对路径；错误按 code 映射中文文案。 */
+/** 登录（设计 §5.1 A）：邮箱+密码；next 仅站内相对路径；错误按 code 映射当前语言文案。 */
 export function LoginPage() {
   const session = useSession();
   const navigate = useNavigate();
@@ -25,6 +27,8 @@ export function LoginPage() {
   const submittingRef = useRef(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const { t } = useI18n();
+  useDocumentTitle('auth.login.title');
   const {
     register,
     handleSubmit,
@@ -50,7 +54,7 @@ export function LoginPage() {
       navigate(sanitizeNextPath(nextParam), { replace: true });
     } catch (error) {
       submittingRef.current = false;
-      setSubmitError(isApiError(error) ? error.message : '登录失败，请稍后重试');
+      setSubmitError(isApiError(error) ? error.message : t('auth.login.failed'));
     } finally {
       setSubmitting(false);
     }
@@ -67,9 +71,9 @@ export function LoginPage() {
         <CardHeader>
           <p className="font-mono text-xs text-muted-foreground">{env.appName} · Web Console</p>
           <CardTitle>
-            <h1 className="text-xl font-semibold">登录</h1>
+            <h1 className="text-xl font-semibold">{t('auth.login.title')}</h1>
           </CardTitle>
-          <CardDescription>使用工作邮箱登录 AffiliateOS 运营控制台</CardDescription>
+          <CardDescription>{t('auth.login.desc')}</CardDescription>
         </CardHeader>
         <CardContent>
           {sessionExpired ? (
@@ -77,7 +81,7 @@ export function LoginPage() {
               role="alert"
               className="mb-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
             >
-              会话已过期，请重新登录。
+              {t('auth.login.expired')}
             </p>
           ) : null}
           <form
@@ -88,7 +92,7 @@ export function LoginPage() {
             noValidate
           >
             <div className="space-y-1.5">
-              <Label htmlFor="login-email">邮箱</Label>
+              <Label htmlFor="login-email">{t('auth.login.email')}</Label>
               <Input
                 id="login-email"
                 type="email"
@@ -104,7 +108,7 @@ export function LoginPage() {
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="login-password">密码</Label>
+              <Label htmlFor="login-password">{t('auth.login.password')}</Label>
               <Input
                 id="login-password"
                 type="password"
@@ -128,15 +132,15 @@ export function LoginPage() {
               </p>
             ) : null}
             <Button type="submit" className="w-full" loading={submitting}>
-              登录
+              {t('auth.login.submit')}
             </Button>
           </form>
           <div className="mt-4 flex items-center justify-between text-xs">
             <Link to="/register" className="text-primary underline-offset-4 hover:underline">
-              没有账号？去注册
+              {t('auth.login.noAccount')}
             </Link>
-            <span className="text-muted-foreground" title="暂未开放">
-              忘记密码？请联系管理员
+            <span className="text-muted-foreground" title={t('auth.login.forgotTitle')}>
+              {t('auth.login.forgot')}
             </span>
           </div>
         </CardContent>

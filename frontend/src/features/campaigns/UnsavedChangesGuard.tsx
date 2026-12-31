@@ -1,6 +1,7 @@
 import { useEffect, type MutableRefObject } from 'react';
 import { useBlocker } from 'react-router';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { useI18n } from '@/i18n/I18nProvider';
 
 /**
  * 未保存变更提醒（组件规范 §7.4；小舍 P2）：
@@ -16,6 +17,7 @@ export function UnsavedChangesGuard({
   when: boolean;
   allowRef?: MutableRefObject<boolean>;
 }) {
+  const { t } = useI18n();
   const allowed = () => allowRef?.current === true;
   const blocker = useBlocker(
     ({ currentLocation, nextLocation }) =>
@@ -39,10 +41,10 @@ export function UnsavedChangesGuard({
   return (
     <ConfirmDialog
       open={blocker.state === 'blocked'}
-      title="放弃未保存的更改？"
-      description="当前表单有未保存的修改；离开后这些修改会丢失。"
-      confirmLabel="放弃并离开"
-      cancelLabel="继续编辑"
+      title={t('unsaved.title')}
+      description={t('unsaved.desc')}
+      confirmLabel={t('unsaved.discard')}
+      cancelLabel={t('unsaved.keep')}
       danger
       acknowledge={false}
       onCancel={() => {

@@ -6,6 +6,7 @@ import { getWorkspaceMe } from '@/api/workspaces';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
+import { useI18n } from '@/i18n/I18nProvider';
 import { queryKeys } from '@/lib/queryKeys';
 import { rememberWorkspace } from './last-workspace';
 import { WorkspaceMeContext } from './workspace-context';
@@ -19,6 +20,7 @@ import { WorkspaceMeContext } from './workspace-context';
  */
 export function WorkspaceGate() {
   const { ws = '' } = useParams<{ ws: string }>();
+  const { t } = useI18n();
   const meQuery = useQuery({
     queryKey: queryKeys.me(ws),
     queryFn: () => getWorkspaceMe(ws),
@@ -31,7 +33,7 @@ export function WorkspaceGate() {
   }, [meQuery.isSuccess, ws]);
 
   if (!ws) return <ForbiddenPage embedded />;
-  if (meQuery.isPending) return <PageSkeleton label="正在加载工作区权限…" />;
+  if (meQuery.isPending) return <PageSkeleton label={t('common.loadingPermissions')} />;
   if (meQuery.isError) {
     const error = meQuery.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {
@@ -39,7 +41,7 @@ export function WorkspaceGate() {
     }
     return (
       <ErrorState
-        message={isApiError(error) ? error.message : '加载工作区权限失败'}
+        message={isApiError(error) ? error.message : t('common.loadPermissionsFailed')}
         onRetry={() => {
           void meQuery.refetch();
         }}
@@ -48,7 +50,7 @@ export function WorkspaceGate() {
   }
 
   const me = meQuery.data;
-  if (!me) return <PageSkeleton label="正在加载工作区权限…" />;
+  if (!me) return <PageSkeleton label={t('common.loadingPermissions')} />;
 
   return (
     <WorkspaceMeContext.Provider value={me}>

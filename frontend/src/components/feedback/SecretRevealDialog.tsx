@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { useI18n } from '@/i18n/I18nProvider';
 
 export interface SecretRevealDialogProps {
   title: string;
@@ -29,6 +30,7 @@ export function SecretRevealDialog({
   warning,
   onClose,
 }: SecretRevealDialogProps) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const codeRef = useRef<HTMLElement>(null);
@@ -69,7 +71,7 @@ export function SecretRevealDialog({
       className="max-w-lg"
     >
       <div aria-live="polite" className="sr-only">
-        一次性 {secretLabel} 已显示
+        {t('secret.shownOnce', { label: secretLabel })}
       </div>
       <h2 id="secret-reveal-title" className="text-base font-semibold">
         {title}
@@ -80,7 +82,7 @@ export function SecretRevealDialog({
         </p>
       ) : null}
       <p className="mt-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
-        仅显示一次，关闭后不可再查看；请立即保存到安全位置。
+        {t('secret.warning')}
       </p>
       <div className="mt-3 flex items-center gap-2">
         <code
@@ -91,17 +93,17 @@ export function SecretRevealDialog({
           {secret}
         </code>
         <Button size="sm" variant="outline" onClick={() => void copy()}>
-          {copied ? '已复制' : '复制'}
+          {copied ? t('secret.copied') : t('secret.copy')}
         </Button>
       </div>
       {copyFailed ? (
         <p role="status" className="mt-2 text-xs text-muted-foreground">
-          已选中内容，请按 Ctrl+C 复制。
+          {t('secret.manual')}
         </p>
       ) : null}
       {warning ? <p className="mt-3 text-xs text-muted-foreground">{warning}</p> : null}
       <div className="mt-4 flex justify-end">
-        <Button onClick={onClose}>我已保存（关闭）</Button>
+        <Button onClick={onClose}>{t('secret.savedClose')}</Button>
       </div>
     </Dialog>
   );

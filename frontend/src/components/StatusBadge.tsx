@@ -1,5 +1,6 @@
 import { Badge, type BadgeVariant } from '@/components/ui/badge';
-import { statusBadgeText } from '@/lib/statusLabels';
+import { useI18n } from '@/i18n/I18nProvider';
+import { statusLabel } from '@/lib/statusLabels';
 
 const STATUS_VARIANTS: Record<string, BadgeVariant> = {
   DRAFT: 'info',
@@ -26,13 +27,14 @@ const STATUS_VARIANTS: Record<string, BadgeVariant> = {
 };
 
 /**
- * 统一状态徽标（设计 §6.5 / 小舍 P1-2）：不单靠颜色，显示「中文标签（英文原值）」，title 保留原值。
+ * 统一状态徽标：不单靠颜色；显示当前语言标签（i18n v1.4），title 保留原值（英文枚举）。
  * 未知状态退回原值。
  */
 export function StatusBadge({ status }: { status: string }) {
+  const { locale } = useI18n();
   return (
     <Badge variant={STATUS_VARIANTS[status] ?? 'outline'} title={status}>
-      {statusBadgeText(status)}
+      {statusLabel(status, locale)}
     </Badge>
   );
 }

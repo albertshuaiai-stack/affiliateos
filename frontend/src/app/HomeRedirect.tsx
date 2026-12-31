@@ -5,6 +5,7 @@ import { listWorkspaces } from '@/api/workspaces';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { getLastWorkspace } from '@/features/workspace/last-workspace';
+import { useI18n } from '@/i18n/I18nProvider';
 import { queryKeys } from '@/lib/queryKeys';
 
 /**
@@ -12,13 +13,14 @@ import { queryKeys } from '@/lib/queryKeys';
  * 其余 → /choose-workspace。
  */
 export function HomeRedirect() {
+  const { t } = useI18n();
   const query = useQuery({ queryKey: queryKeys.workspaces(), queryFn: listWorkspaces });
 
-  if (query.isPending) return <PageSkeleton label="正在加载工作区…" />;
+  if (query.isPending) return <PageSkeleton label={t('common.loadingWorkspaces')} />;
   if (query.isError) {
     return (
       <ErrorState
-        message={isApiError(query.error) ? query.error.message : '加载工作区失败'}
+        message={isApiError(query.error) ? query.error.message : t('common.loadWorkspacesFailed')}
         onRetry={() => {
           void query.refetch();
         }}
@@ -27,7 +29,7 @@ export function HomeRedirect() {
   }
 
   const workspaces = query.data;
-  if (!workspaces) return <PageSkeleton label="正在加载工作区…" />;
+  if (!workspaces) return <PageSkeleton label={t('common.loadingWorkspaces')} />;
   const remembered = getLastWorkspace();
   if (remembered && workspaces.some((workspace) => workspace.id === remembered)) {
     return <Navigate to={`/w/${remembered}`} replace />;

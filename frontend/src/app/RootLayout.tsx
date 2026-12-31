@@ -4,6 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { consumeSessionEnd, restoreSession } from '@/api/session';
 import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { clearSessionExpired, markSessionExpired } from '@/features/auth/session-expired';
+import { useI18n } from '@/i18n/I18nProvider';
 import { isPublicPath, sanitizeNextPath } from '@/lib/navigation';
 import { useSession } from './useSession';
 
@@ -18,6 +19,7 @@ export function RootLayout() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [restoring, setRestoring] = useState(true);
+  const { t } = useI18n();
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +58,7 @@ export function RootLayout() {
   if (restoring) {
     return (
       <main className="flex min-h-screen items-center justify-center">
-        <PageSkeleton label="正在恢复会话…" />
+        <PageSkeleton label={t('common.restoringSession')} />
       </main>
     );
   }

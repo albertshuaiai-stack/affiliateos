@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup, configure } from '@testing-library/react';
-import { afterAll, afterEach, beforeAll } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest';
+import { setCurrentLocale } from '@/i18n';
 import { resetAffiliateStore } from './msw/affiliate-handlers';
 import { resetAnalyticsStore } from './msw/analytics-handlers';
 import { resetCampaignStore } from './msw/campaign-handlers';
@@ -15,6 +16,17 @@ configure({ asyncUtilTimeout: 5000 });
 
 beforeAll(() => {
   server.listen({ onUnhandledRequest: 'error' });
+});
+
+// i18n：既有用例默认断言中文（jsdom 的 navigator.language = en-US）→ 每个用例前置中文偏好；
+// 时区默认「自动」（清掉 ao.tz）；i18n/时区用例自行覆盖（localStorage / setLocale / context）。
+beforeEach(() => {
+  // 部分用例用 `// @vitest-environment node`（无 window）；仅 jsdom 环境写偏好
+  if (typeof window !== 'undefined') {
+    window.localStorage.setItem('ao.lang', 'zh-CN');
+    window.localStorage.removeItem('ao.tz');
+  }
+  setCurrentLocale('zh-CN');
 });
 
 afterEach(() => {

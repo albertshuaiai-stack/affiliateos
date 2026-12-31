@@ -1,6 +1,7 @@
 import type { AnalyticsKpis, AnalyticsReportMeta, AnalyticsTotals } from '@/api/analytics';
 import { Badge } from '@/components/ui/badge';
-import { statusLabel } from '@/lib/statusLabels';
+import { useI18n } from '@/i18n/I18nProvider';
+import { dataStateLabel, flagLabel } from '@/lib/statusLabels';
 import {
   formatCount,
   formatMoney,
@@ -17,19 +18,20 @@ import {
 
 /** 数据状态 + flags + 时间窗/币种/公式版本/时区 + 刷新信息（R3-05 第 3 点必须带）。 */
 export function ReportMetaBar({ meta }: { meta: AnalyticsReportMeta }) {
+  const { locale } = useI18n();
   return (
     <div className="space-y-2 rounded-md border bg-muted/30 p-3 text-xs">
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-muted-foreground">数据状态</span>
         <Badge variant={reportStateVariant(meta.dataState)} title={meta.dataState}>
-          {statusLabel(meta.dataState)}
+          {dataStateLabel(meta.dataState, locale)}
         </Badge>
         {meta.flags.length > 0 ? (
           <>
             <span className="text-muted-foreground">数据提示</span>
             {meta.flags.map((flag) => (
               <Badge key={flag} variant="warning" title={flag}>
-                {statusLabel(flag)}
+                {flagLabel(flag, locale)}
               </Badge>
             ))}
           </>

@@ -13,6 +13,8 @@ export default defineConfig({
     baseURL: 'http://127.0.0.1:4173',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
+    // i18n（v1.4）：既有 E2E 断言中文界面 → 默认浏览器语言 zh-CN（英文默认/切换用例在 i18n.spec 内 test.use({ locale: 'en-US' })）
+    locale: 'zh-CN',
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {

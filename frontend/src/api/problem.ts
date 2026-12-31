@@ -1,4 +1,10 @@
-import { errorMessages, genericStatusMessages } from '@/i18n/errorMessages';
+import { getCurrentLocale, type Locale } from '@/i18n';
+import {
+  errorMessages,
+  errorMessagesEn,
+  genericStatusMessages,
+  genericStatusMessagesEn,
+} from '@/i18n/errorMessages';
 
 /** 后端 400 字段级错误（新 API 为 errors: [{field, code}]，旧 API 可能没有） */
 export interface ApiFieldError {
@@ -68,15 +74,27 @@ export function toProblemDetail(body: unknown): ProblemDetailBody | null {
 }
 
 /**
- * code → 中文文案。优先级：已知 code 文案 → ProblemDetail.detail（仅 4xx，且不像堆栈/过长的文本）
- * → 按 HTTP 状态的通用文案 → 兜底。
+ * code → 当前语言文案（i18n v1.4；error code 为 key；不翻译后端 detail 正文）。
+ * 中文（历史兼容）：已知 code → ProblemDetail.detail（仅 4xx 且像样）→ 通用文案；
+ * 英文：已知 code → 按 HTTP 状态通用文案（**不用后端中文 detail**）→ 兜底。
  */
-export function problemMessage(code: string | undefined, status: number, detail?: string): string {
-  if (code && errorMessages[code]) return errorMessages[code];
+export function problemMessage(
+  code: string | undefined,
+  status: number,
+  detail?: string,
+  locale: Locale = getCurrentLocale(),
+): string {
+  const isZh = locale === 'zh-CN';
+  const byCode = isZh ? errorMessages : errorMessagesEn;
+  if (code && byCode[code]) return byCode[code];
   const fallbackDetail = typeof detail === 'string' ? detail.trim() : '';
-  const detailIsSafe = fallbackDetail.length > 0 && fallbackDetail.length <= 300;
-  if (status >= 400 && status < 500 && detailIsSafe) return fallbackDetail;
-  const byStatus = genericStatusMessages[status];
+  const detailIsSafe =
+    fallbackDetail.length > 0 &&
+    fallbackDetail.length <= 300 &&
+    !/java\.|Exception|at\s+\w+\./.test(fallbackDetail);
+  if (isZh && status >= 400 && status < 500 && detailIsSafe) return fallbackDetail;
+  const generic = isZh ? genericStatusMessages : genericStatusMessagesEn;
+  const byStatus = generic[status];
   if (byStatus) return byStatus;
-  return '请求失败，请稍后重试';
+  return isZh ? '请求失败，请稍后重试' : 'Request failed. Please try again later.';
 }

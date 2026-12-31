@@ -15,6 +15,8 @@ import { LogoutButton } from '@/features/auth/LogoutButton';
 import { useAuthMe } from '@/features/auth/useAuthMe';
 import { createWorkspaceSchema, type CreateWorkspaceValues } from '@/features/auth/schemas';
 import { rememberWorkspace } from '@/features/workspace/last-workspace';
+import { useI18n } from '@/i18n/I18nProvider';
+import { useDocumentTitle } from '@/i18n/useDocumentTitle';
 import { env } from '@/lib/env';
 import { queryKeys } from '@/lib/queryKeys';
 
@@ -23,6 +25,8 @@ export function ChooseWorkspacePage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const authMe = useAuthMe();
+  const { t } = useI18n();
+  useDocumentTitle('auth.choose.title');
   const query = useQuery({ queryKey: queryKeys.workspaces(), queryFn: listWorkspaces });
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
@@ -48,7 +52,7 @@ export function ChooseWorkspacePage() {
       reset();
       navigate(`/w/${workspace.id}`);
     } catch (error) {
-      setCreateError(isApiError(error) ? error.message : '创建工作区失败，请稍后重试');
+      setCreateError(isApiError(error) ? error.message : t('auth.choose.createFailed'));
     } finally {
       setCreating(false);
     }
@@ -59,7 +63,7 @@ export function ChooseWorkspacePage() {
       <header className="flex items-center justify-between gap-4">
         <div>
           <p className="font-mono text-xs text-muted-foreground">{env.appName} · Web Console</p>
-          <h1 className="text-xl font-semibold">选择工作区</h1>
+          <h1 className="text-xl font-semibold">{t('auth.choose.title')}</h1>
         </div>
         <div className="flex items-center gap-3 text-sm">
           {authMe.data ? (
@@ -74,22 +78,24 @@ export function ChooseWorkspacePage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">我的工作区</h2>
+            <h2 className="text-base font-semibold">{t('auth.choose.myWorkspaces')}</h2>
           </CardTitle>
-          <CardDescription>点击进入；可访问的工作区列表由后端按成员返回。</CardDescription>
+          <CardDescription>{t('auth.choose.desc')}</CardDescription>
         </CardHeader>
         <CardContent>
-          {query.isPending ? <PageSkeleton label="正在加载工作区…" /> : null}
+          {query.isPending ? <PageSkeleton label={t('common.loadingWorkspaces')} /> : null}
           {query.isError ? (
             <ErrorState
-              message={isApiError(query.error) ? query.error.message : '加载工作区失败'}
+              message={
+                isApiError(query.error) ? query.error.message : t('common.loadWorkspacesFailed')
+              }
               onRetry={() => {
                 void query.refetch();
               }}
             />
           ) : null}
           {query.isSuccess && query.data.length === 0 ? (
-            <p className="text-sm text-muted-foreground">还没有工作区，在下方创建第一个吧。</p>
+            <p className="text-sm text-muted-foreground">{t('auth.choose.empty')}</p>
           ) : null}
           {query.isSuccess && query.data.length > 0 ? (
             <ul className="space-y-2">
@@ -118,9 +124,9 @@ export function ChooseWorkspacePage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">创建工作区</h2>
+            <h2 className="text-base font-semibold">{t('auth.choose.createTitle')}</h2>
           </CardTitle>
-          <CardDescription>新工作区由你担任所有者。</CardDescription>
+          <CardDescription>{t('auth.choose.createDesc')}</CardDescription>
         </CardHeader>
         <CardContent>
           <form
@@ -131,7 +137,7 @@ export function ChooseWorkspacePage() {
             noValidate
           >
             <div className="flex-1 space-y-1.5">
-              <Label htmlFor="workspace-name">工作区名称</Label>
+              <Label htmlFor="workspace-name">{t('auth.choose.name')}</Label>
               <Input
                 id="workspace-name"
                 maxLength={120}
@@ -147,7 +153,7 @@ export function ChooseWorkspacePage() {
               ) : null}
             </div>
             <Button type="submit" loading={creating}>
-              创建工作区
+              {t('auth.choose.submit')}
             </Button>
           </form>
           {createError ? (

@@ -111,7 +111,7 @@ async function sendRequest<T>(url: string, state: RequestState): Promise<T> {
     throw new ApiError({
       status: 0,
       code: NETWORK_ERROR_CODE,
-      message: '网络异常，请检查网络后重试',
+      message: problemMessage(NETWORK_ERROR_CODE, 0),
     });
   }
 

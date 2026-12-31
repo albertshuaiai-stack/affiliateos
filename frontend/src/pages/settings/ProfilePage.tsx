@@ -1,44 +1,56 @@
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Label } from '@/components/ui/label';
+import { Select } from '@/components/ui/select';
 import { useAuthMe } from '@/features/auth/useAuthMe';
 import { useWorkspaceMe } from '@/features/workspace/workspace-context';
+import { useI18n } from '@/i18n/I18nProvider';
+import { timeZoneBadge, timeZoneOptions } from '@/i18n/timezone';
+import { useDocumentTitle } from '@/i18n/useDocumentTitle';
 import { roleLabel, statusLabel } from '@/lib/statusLabels';
 
 /**
  * 我的资料（`/settings/profile`；登录即可看本人）：
- * 只读：邮箱、用户 ID（技术信息）、成员状态/角色（中文）；改密/改显示名/邮箱验证状态「暂未开放」；
- * 权限码收进「我的权限」折叠（不再整页展示）。
+ * 只读：邮箱、用户 ID（技术信息折叠）、成员状态/角色（当前语言标签）；
+ * v1.4：偏好卡（语言 + 显示时区，仅本浏览器、即时生效；不改业务口径）。
  */
 export function ProfilePage() {
   const authMe = useAuthMe();
   const me = useWorkspaceMe();
+  const { t, locale, setLocale, timeZone, timeZoneOverride, setTimeZoneOverride } = useI18n();
+  useDocumentTitle('profile.title');
+  const zoneOptions = timeZoneOptions();
 
   return (
     <div className="space-y-4">
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">我的资料</h2>
+            <h2 className="text-base font-semibold">{t('profile.title')}</h2>
           </CardTitle>
-          <CardDescription>只读展示；改密 / 改显示名 / 邮箱验证状态查询暂未开放</CardDescription>
+          <CardDescription>{t('profile.desc')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
-          <p>邮箱：{authMe.data?.email ?? '加载中…'}</p>
+          <p>{t('profile.email', { email: authMe.data?.email ?? t('common.loading') })}</p>
           <p>
-            成员状态：{statusLabel(me.membershipStatus)}；角色：
-            {me.roleCodes.map(roleLabel).join('、') || '—'}
+            {t('profile.membership', {
+              status: statusLabel(me.membershipStatus, locale),
+              roles:
+                me.roleCodes
+                  .map((code) => roleLabel(code, locale))
+                  .join(t('profile.listSeparator')) || '—',
+            })}
           </p>
-          <p className="text-xs text-muted-foreground">
-            修改密码、修改显示名称、邮箱验证状态查询：暂未开放（需要时请联系工作区管理员）。
-          </p>
+          <p className="text-xs text-muted-foreground">{t('profile.notAvailable')}</p>
           <details className="rounded border bg-muted/30 p-2 text-xs">
             <summary className="cursor-pointer text-muted-foreground">
-              技术信息（我的权限 / ID）
+              {t('profile.techInfo')}
             </summary>
             <div className="mt-2 space-y-1">
-              <p>工作区 ID：{me.workspaceId}</p>
-              <p>用户 ID：{authMe.data?.userId ?? '—'}</p>
+              <p>{t('profile.workspaceId', { id: me.workspaceId })}</p>
+              <p>{t('profile.userId', { id: authMe.data?.userId ?? '—' })}</p>
               <p>
-                可用权限：共 {me.permissions.length} 项
+                {t('profile.permissions', { n: me.permissions.length })}
                 <span className="ml-1 font-mono break-all text-muted-foreground">
                   {me.permissions.join(', ') || '—'}
                 </span>
@@ -51,16 +63,82 @@ export function ProfilePage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">我所在的角色</h2>
+            <h2 className="text-base font-semibold">{t('prefs.title')}</h2>
           </CardTitle>
-          <CardDescription>
-            角色决定你能看到的模块与可执行的操作（实际权限以后端校验为准）
-          </CardDescription>
+          <CardDescription>{t('prefs.desc')}</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm">{t('prefs.language')}</span>
+            <div
+              role="group"
+              aria-label={t('shell.languageAria')}
+              className="flex items-center gap-1"
+            >
+              <Button
+                size="sm"
+                variant={locale === 'zh-CN' ? 'default' : 'outline'}
+                aria-pressed={locale === 'zh-CN'}
+                onClick={() => setLocale('zh-CN')}
+              >
+                {t('prefs.languageZh')}
+              </Button>
+              <Button
+                size="sm"
+                variant={locale === 'en' ? 'default' : 'outline'}
+                aria-pressed={locale === 'en'}
+                onClick={() => setLocale('en')}
+              >
+                {t('prefs.languageEn')}
+              </Button>
+            </div>
+          </div>
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <Label htmlFor="prefs-timezone">{t('prefs.timeZone')}</Label>
+              <span className="font-mono text-xs text-muted-foreground">
+                {timeZoneBadge(timeZone, locale)}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Select
+                id="prefs-timezone"
+                className="w-64"
+                value={timeZoneOverride ?? ''}
+                onChange={(event) => setTimeZoneOverride(event.target.value || null)}
+              >
+                <option value="">{t('timezone.auto')}</option>
+                {zoneOptions.map((zone) => (
+                  <option key={zone} value={zone}>
+                    {zone}
+                  </option>
+                ))}
+              </Select>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={!timeZoneOverride}
+                onClick={() => setTimeZoneOverride(null)}
+              >
+                {t('prefs.restoreAuto')}
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">{t('prefs.note')}</p>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>
+            <h2 className="text-base font-semibold">{t('profile.rolesTitle')}</h2>
+          </CardTitle>
+          <CardDescription>{t('profile.rolesDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-1 text-sm text-muted-foreground">
-          <p>所有者：管理工作区、成员与角色、邀请、全部业务模块。</p>
-          <p>管理员：协助管理成员与角色、邀请与业务模块（具体以管理员分配的权限为准）。</p>
-          <p>成员：查看与操作被授权的业务模块；成员管理类操作不可用。</p>
+          <p>{t('profile.roleOwner')}</p>
+          <p>{t('profile.roleAdmin')}</p>
+          <p>{t('profile.roleMember')}</p>
         </CardContent>
       </Card>
     </div>

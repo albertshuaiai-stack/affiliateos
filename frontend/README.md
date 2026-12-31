@@ -317,6 +317,21 @@ permissions[]}`；`useCan(permission)` / `usePermissions()` 只读 `permissions[
 - **未做（等后续 4.10 接口 + 门禁）**：anomalies（4.10.5）、revenue（R3-05 + 4.10.3 待 4.7）、timeseries 页、4.7 Commission 业务页（等 4.7 接口）；as-of（R3-02 关闭后）；收入/利润披露（R3-05 关闭后）。
 - 规划文档：`dev-fe/logs/2026-12-31_F5规划_小前.md`。
 
+## i18n（中英切换）+ 时区自动（设计 16 v1.4 §6.6/§6.7；B1 范围）
+
+- **架构**（无第三方库）：`src/i18n/zh-CN.ts`（`as const` 字典，`MessageKey`）、`en.ts`（`Record<MessageKey,string>` → 缺/多 key 编译期报错）、`index.ts`（`Locale`、`normalizeLocale`、`browserLocale`/`detectLocale`、`tFor`/`t` 模板 `{param}` 插值、缺 key 回退 zh-CN → key + `console.warn`、`currentLocale`、`persistLocale`、`initLocale`）、`storage.ts`（`ao.lang`：localStorage → sessionStorage → 内存降级）、`I18nProvider.tsx`（`useI18n()`/`useT()`；`setLocale` 即时生效不刷新、写 `ao.lang`、`<html lang>`、**不失效 queryClient**；`storage` 事件跨标签同步；无 Provider 时 fallback 用模块级当前语言 → 单组件测试可用）、`useDocumentTitle.ts`（`<title> · AffiliateOS`，随语言更新）。
+- **默认语言**：`ao.lang` 优先；否则 `navigator.languages[0] ?? navigator.language` 以 `zh` 开头 → `zh-CN`，其余 → `en`（设计 §6.6）。
+- **切换入口**：① 顶栏（`AppShell`：`中文 | English` 双按钮，`aria-pressed`，`role=group aria-label=Change language`）；② 设置 › 我的资料 ›「偏好」卡（语言 + 显示时区 + 恢复自动）。两处同一 store；切换即时、无需刷新。
+- **时区自动/覆盖**（`src/i18n/timezone.ts`）：默认自动 = 浏览器 IANA（`Intl.DateTimeFormat().resolvedOptions().timeZone`；不可用 → UTC）；手动覆盖持久化 `ao.tz`（`'AUTO'` 或缺省=自动；非法 IANA 拒绝并回自动）；优先级 **手动覆盖 > 浏览器自动**（与 小产 v1 §3.2 T4 对齐：`display_timezone` 是报表口径设置，**不改 UI 时间戳显示**；报表请求按 settings 值——不在此展示层）；顶栏显示时区徽标（`UTC+08:00 · Asia/Shanghai`，点击打开对话框：自动/IANA 下拉/保存）；设置页偏好卡另有「恢复自动」。浏览器时区变更在下次加载/刷新生效（不做定时监听，T5）。**业务口径不变**：API 仍 UTC/ISO，`LocalDate`（指标日/生效日等）不转时区、原样 `YYYY-MM-DD`。
+- **格式化**（`src/lib/format.ts`）：`formatDateTime` = `Intl.DateTimeFormat(locale, {timeZone, 24h}).formatToParts` → `YYYY-MM-DD HH:mm:ss`（默认当前语言 + 显示时区）；`formatDateTimeWithZone`（+`UTC+8` 标注）、`timeZoneOffsetLabel`、`formatNumber`（Intl）、`formatRelativeTime`（`Intl.RelativeTimeFormat`）、`textOrDash` 不变；**金额仍为 API 字符串（不做浮点运算/换算）**。
+- **错误/状态双语**：
+  - `errorMessages.ts`：保留中文 `errorMessages`/`genericStatusMessages`，新增 `errorMessagesEn`/`genericStatusMessagesEn` + `NETWORK_ERROR`；`problemMessage(code,status,detail,locale?)` 按当前语言（`getCurrentLocale()`）；英文**不使用后端中文 detail**（未知 code → 通用英文文案；技术详情只放 code）；中文保留历史 detail 兜底（既有测试兼容）。`api/client.ts` 网络错误走 `NETWORK_ERROR`。
+  - `statusLabels.ts` **分表**（词典 v1.2）：`STATUS_LABELS(_EN)`、`DATA_STATE_LABELS(_EN)`、`FLAG_LABELS(_EN)`（词典 v1.1）、`ANOMALY_RULE_LABELS(_EN)`（**与 FLAG 分表：rule `MISSING_FX` ≠ flag `FX_MISSING`**）、`ANOMALY_STATUS_LABELS(_EN)`（OPEN 待确认/Open…）、`SEVERITY_LABELS(_EN)`、`METRIC_CODE_LABELS(_EN)`、`RESOURCE_TYPE_LABELS(_EN)`、`ROLE_LABELS(_EN)`；访问函数 `statusLabel/statusBadgeText/roleLabel/dataStateLabel/flagLabel/anomalyRuleLabel/anomalyStatusLabel/severityLabel/metricCodeLabel/resourceTypeLabel(value, locale?)`（默认当前语言；未知回退原值；`statusLabel` 兼容回退 dataState，不向 flags/anomaly 混用）。`StatusBadge`/`ReportMetaBar` 用 locale 订阅。
+- **B1 已翻译**（英文模式即生效；其余页面 B2–B4 继续）：`AppShell`（导航/顶栏/跳过链接/多标签提示/语言+时区控件/时区对话框）、`RootLayout`、`LoginPage`、`ChooseWorkspacePage`、`ForbiddenPage`、`NotFoundPage`、`ModulePlaceholderPage`（「模块待上线」）、`ProfilePage`（全部 + 偏好卡）、`Pagination`、`ErrorState`、`SecretRevealDialog`、`ConfirmDialog`（默认按钮/「我已了解后果」）、`UnsavedChangesGuard`、`StatusBadge`、`WorkspaceGate`、`HomeRedirect`、`ReportMetaBar`（dataState/flags 标签）。
+- **未做的 B1 范围之外**：其余 100+ 文件的中文（设置其它页、Affiliate/Campaign/Tracking/Analytics 页面、Register/VerifyEmail/InviteAccept、FirstRunChecklist、校验 schemas 文案、`Toast`/`formatFileSize` 等）→ B2–B4；英文模式下这些位置仍显示中文（已知、分批评审）。`report.tsx` 的 disclosure 目前原样后端中文（英文模板 + 原文折叠按设计 §6.6 待 B2）。
+- **测试/门禁**：`src/test/setup.ts` 每个用例前置 `ao.lang=zh-CN` + 清 `ao.tz` + `setCurrentLocale('zh-CN')`（既有 207 项断言中文不变）；`playwright.config.ts` `use.locale='zh-CN'`（既有 E2E 11 条不变）；新增 `src/i18n/i18n.test.tsx`（字典 key 一致性、检测/归一化、tFor 插值/回退、html lang、状态/标签双语 + 分表、错误双语、Intl 时区/DST/相对时间/数字、时区存储/非法回退/徽标、Provider 即时切换/持久化/跨标签/默认语言）；新增 `e2e/i18n.spec.ts`（en-US 默认英文 → 切中文/回英文 + 持久化刷新；America/Los_Angeles 时区徽标 + 手动覆盖 Asia/Shanghai 持久化 + 恢复自动）；`e2e/a11y.spec.ts` 追加英文 describe（EN 登录/选择工作区/我的资料含语言时区控件 axe 0 violations）。
+- **文档**：清单 `dev-fe/logs/2026-12-31_i18n_组件接口清单_小前.md`；任务单 `docs/audit/任务单/T-2026-12-31-01_WebConsole_i18n_时区自动.md`。
+
 ## 未落地（F2 之后 / 待接口）
 
 - 邀请接受（`/invite/:token`）、成员/邀请/角色管理页（4.1/4.2 已落 API；随 F1 后续或下一批）；

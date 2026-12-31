@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
+import { useI18n } from '@/i18n/I18nProvider';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -31,8 +32,8 @@ export function ConfirmDialog({
   open,
   title,
   description,
-  confirmLabel = '确认',
-  cancelLabel = '取消',
+  confirmLabel,
+  cancelLabel,
   danger = true,
   acknowledge = true,
   pending = false,
@@ -40,6 +41,7 @@ export function ConfirmDialog({
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const { t } = useI18n();
   const [acknowledged, setAcknowledged] = useState(false);
 
   // 每次重新打开都重置勾选
@@ -87,12 +89,12 @@ export function ConfirmDialog({
             disabled={pending}
             onChange={(event) => setAcknowledged(event.target.checked)}
           />
-          <span>我已了解后果</span>
+          <span>{t('confirm.ack')}</span>
         </label>
       ) : null}
       <div className="mt-5 flex justify-end gap-2">
         <Button variant="outline" onClick={onCancel} disabled={pending}>
-          {cancelLabel}
+          {cancelLabel ?? t('confirm.cancel')}
         </Button>
         <Button
           variant={danger ? 'destructive' : 'default'}
@@ -100,7 +102,7 @@ export function ConfirmDialog({
           disabled={confirmDisabled}
           onClick={onConfirm}
         >
-          {confirmLabel}
+          {confirmLabel ?? t('confirm.confirm')}
         </Button>
       </div>
     </Dialog>
