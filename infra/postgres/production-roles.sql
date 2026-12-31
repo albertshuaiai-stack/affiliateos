@@ -90,6 +90,7 @@ BEGIN
         'users',
         'workspaces',
         'workspace_memberships',
+        'workspace_member_invitations',
         'refresh_sessions',
         'email_verification_tokens',
         'email_outbox'
