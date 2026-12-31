@@ -1,4 +1,5 @@
 import type { BadgeVariant } from '@/components/ui/badge';
+import { getCurrentLocale, type Locale } from '@/i18n';
 
 /**
  * 4.10.4 报表展示格式化（非组件，独立文件以满足 react-refresh lint；组件在 report.tsx）。
@@ -48,7 +49,7 @@ export function formatRatio(value: string | null | undefined): string {
   return parsed.toFixed(2);
 }
 
-export function formatCount(value: number | null | undefined): string {
+export function formatCount(value: number | null | undefined, locale?: Locale): string {
   if (value === null || value === undefined) return '—';
-  return value.toLocaleString('zh-CN');
+  return new Intl.NumberFormat(locale ?? getCurrentLocale()).format(value);
 }

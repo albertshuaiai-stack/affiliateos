@@ -28,31 +28,32 @@ import {
   formatRatioPercent,
 } from '@/features/analytics/format';
 import { ReportDisclosure, ReportMetaBar } from '@/features/analytics/report';
+import { useI18n } from '@/i18n/I18nProvider';
 import { queryKeys } from '@/lib/queryKeys';
 import { readPageParams, useUrlQuery } from '@/lib/url-state';
 
 const GROUP_OPTIONS = [
-  { value: 'campaign', label: '按 Campaign' },
-  { value: 'offer', label: '按 Offer' },
-  { value: 'channel', label: '按渠道' },
-  { value: 'content', label: '按内容' },
+  { value: 'campaign', labelKey: 'analytics.performance.group.campaign' },
+  { value: 'offer', labelKey: 'analytics.performance.group.offer' },
+  { value: 'channel', labelKey: 'analytics.performance.group.channel' },
+  { value: 'content', labelKey: 'analytics.performance.group.content' },
 ] as const;
 
 /** 后端 sortBy 白名单（AnalyticsReportService.SORT_FIELDS；默认 cost；desc 默认 true；NULL 排最后）。 */
 const SORT_OPTIONS = [
-  { value: 'cost', label: '花费' },
-  { value: 'clicks', label: '点击' },
-  { value: 'impressions', label: '展示' },
-  { value: 'conversions_approved', label: '已批准转化' },
-  { value: 'conversions_pending', label: '待处理转化' },
-  { value: 'commission_approved', label: '已批准佣金' },
-  { value: 'commission_pending', label: '待处理佣金' },
-  { value: 'roas', label: 'ROAS' },
-  { value: 'epc', label: 'EPC' },
-  { value: 'cpa', label: 'CPA' },
-  { value: 'cvr', label: 'CVR' },
-  { value: 'ctr', label: 'CTR' },
-  { value: 'contributionMargin', label: '贡献毛利（估算）' },
+  { value: 'cost', labelKey: 'analytics.sort.cost' },
+  { value: 'clicks', labelKey: 'analytics.sort.clicks' },
+  { value: 'impressions', labelKey: 'analytics.sort.impressions' },
+  { value: 'conversions_approved', labelKey: 'analytics.sort.convApproved' },
+  { value: 'conversions_pending', labelKey: 'analytics.sort.convPending' },
+  { value: 'commission_approved', labelKey: 'analytics.sort.commApproved' },
+  { value: 'commission_pending', labelKey: 'analytics.sort.commPending' },
+  { value: 'roas', labelKey: 'analytics.sort.roas' },
+  { value: 'epc', labelKey: 'analytics.sort.epc' },
+  { value: 'cpa', labelKey: 'analytics.sort.cpa' },
+  { value: 'cvr', labelKey: 'analytics.sort.cvr' },
+  { value: 'ctr', labelKey: 'analytics.sort.ctr' },
+  { value: 'contributionMargin', labelKey: 'analytics.sort.contribution' },
 ] as const;
 
 /**
@@ -63,6 +64,7 @@ const SORT_OPTIONS = [
  */
 export function AnalyticsPerformancePage() {
   const { ws = '' } = useParams<{ ws: string }>();
+  const { t } = useI18n();
   const { params, setQuery } = useUrlQuery();
   const { page, size } = readPageParams(params);
   const groupBy = params.get('groupBy') ?? 'campaign';
@@ -106,7 +108,7 @@ export function AnalyticsPerformancePage() {
   const apply = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (form.dateFrom && form.dateTo && form.dateFrom > form.dateTo) {
-      setApplyError('开始日期不能晚于结束日期。');
+      setApplyError(t('analytics.common.dateOrderError'));
       return;
     }
     setApplyError(null);
@@ -130,18 +132,14 @@ export function AnalyticsPerformancePage() {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">表现报表</h2>
+          <h2 className="text-base font-semibold">{t('analytics.performance.title')}</h2>
         </CardTitle>
-        <CardDescription>
-          按所选维度汇总（默认按 Campaign；时间范围默认最近 30
-          天）；不跨币种合计；缺失值显示「—」，不显示
-          0。筛选/排序/分页均保留在链接中（刷新、分享不丢）。
-        </CardDescription>
+        <CardDescription>{t('analytics.performance.desc')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <form className="flex flex-wrap items-end gap-3" noValidate onSubmit={apply}>
           <div className="space-y-1.5">
-            <Label htmlFor="pf-group-by">维度</Label>
+            <Label htmlFor="pf-group-by">{t('analytics.performance.dimension')}</Label>
             <Select
               id="pf-group-by"
               className="w-40"
@@ -150,13 +148,13 @@ export function AnalyticsPerformancePage() {
             >
               {GROUP_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.labelKey)}
                 </option>
               ))}
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="pf-date-from">开始日期</Label>
+            <Label htmlFor="pf-date-from">{t('analytics.common.dateFrom')}</Label>
             <Input
               id="pf-date-from"
               type="date"
@@ -165,7 +163,7 @@ export function AnalyticsPerformancePage() {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="pf-date-to">结束日期</Label>
+            <Label htmlFor="pf-date-to">{t('analytics.common.dateTo')}</Label>
             <Input
               id="pf-date-to"
               type="date"
@@ -174,18 +172,18 @@ export function AnalyticsPerformancePage() {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="pf-currency">币种（可选）</Label>
+            <Label htmlFor="pf-currency">{t('analytics.common.currencyOptional')}</Label>
             <Input
               id="pf-currency"
               className="w-32"
               maxLength={3}
-              placeholder="如 USD"
+              placeholder={t('analytics.common.currencyPlaceholder')}
               value={form.currency}
               onChange={(event) => setForm({ ...form, currency: event.target.value })}
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="pf-sort-by">排序字段</Label>
+            <Label htmlFor="pf-sort-by">{t('analytics.performance.sortBy')}</Label>
             <Select
               id="pf-sort-by"
               className="w-44"
@@ -194,13 +192,13 @@ export function AnalyticsPerformancePage() {
             >
               {SORT_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
-                  {option.label}
+                  {t(option.labelKey)}
                 </option>
               ))}
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="pf-order">排序顺序</Label>
+            <Label htmlFor="pf-order">{t('analytics.performance.sortOrder')}</Label>
             <Select
               id="pf-order"
               className="w-28"
@@ -209,11 +207,11 @@ export function AnalyticsPerformancePage() {
                 setForm({ ...form, order: event.target.value === 'asc' ? 'asc' : 'desc' })
               }
             >
-              <option value="desc">降序</option>
-              <option value="asc">升序</option>
+              <option value="desc">{t('analytics.performance.descending')}</option>
+              <option value="asc">{t('analytics.performance.ascending')}</option>
             </Select>
           </div>
-          <Button type="submit">应用筛选</Button>
+          <Button type="submit">{t('analytics.common.apply')}</Button>
         </form>
         {applyError ? (
           <p role="alert" className="text-sm text-destructive">
@@ -221,15 +219,17 @@ export function AnalyticsPerformancePage() {
           </p>
         ) : null}
 
-        {query.isPending ? <PageSkeleton label="正在加载表现数据…" rows={4} /> : null}
+        {query.isPending ? (
+          <PageSkeleton label={t('analytics.performance.loading')} rows={4} />
+        ) : null}
         {query.isError ? (
           <ErrorState
             message={
               isApiError(query.error)
                 ? query.error.status === 400
-                  ? '查询参数无效（日期范围不合法或超过 366 天）。'
+                  ? t('analytics.common.invalidQuery')
                   : query.error.message
-                : '加载表现报表失败'
+                : t('analytics.performance.loadFailed')
             }
             code={isApiError(query.error) ? query.error.code : undefined}
             onRetry={() => void query.refetch()}
@@ -241,26 +241,26 @@ export function AnalyticsPerformancePage() {
             <ReportDisclosure meta={data.meta} />
             {rows.length === 0 ? (
               <EmptyState
-                title="所选条件下暂无表现数据"
-                description="可以调整时间范围、维度或清除币种筛选后重试。"
+                title={t('analytics.performance.emptyTitle')}
+                description={t('analytics.performance.emptyDesc')}
               />
             ) : (
               <TableWrapper>
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>维度</TableHead>
-                      <TableHead>币种</TableHead>
-                      <TableHead>花费</TableHead>
-                      <TableHead>点击</TableHead>
-                      <TableHead>展示</TableHead>
-                      <TableHead>已批准转化</TableHead>
-                      <TableHead>已批准佣金</TableHead>
-                      <TableHead>CTR</TableHead>
-                      <TableHead>CVR</TableHead>
-                      <TableHead>ROAS</TableHead>
-                      <TableHead>ROI</TableHead>
-                      <TableHead>贡献毛利（估算）</TableHead>
+                      <TableHead>{t('analytics.performance.col.dimension')}</TableHead>
+                      <TableHead>{t('analytics.performance.col.currency')}</TableHead>
+                      <TableHead>{t('analytics.performance.col.cost')}</TableHead>
+                      <TableHead>{t('analytics.performance.col.clicks')}</TableHead>
+                      <TableHead>{t('analytics.performance.col.impressions')}</TableHead>
+                      <TableHead>{t('analytics.performance.col.convApproved')}</TableHead>
+                      <TableHead>{t('analytics.performance.col.commissionApproved')}</TableHead>
+                      <TableHead>{t('analytics.performance.col.ctr')}</TableHead>
+                      <TableHead>{t('analytics.performance.col.cvr')}</TableHead>
+                      <TableHead>{t('analytics.performance.col.roas')}</TableHead>
+                      <TableHead>{t('analytics.performance.col.roi')}</TableHead>
+                      <TableHead>{t('analytics.performance.col.contribution')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>

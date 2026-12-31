@@ -1,6 +1,7 @@
 import type { AnalyticsKpis, AnalyticsReportMeta, AnalyticsTotals } from '@/api/analytics';
 import { Badge } from '@/components/ui/badge';
 import { useI18n } from '@/i18n/I18nProvider';
+import { formatDateTime } from '@/lib/format';
 import { dataStateLabel, flagLabel } from '@/lib/statusLabels';
 import {
   formatCount,
@@ -13,22 +14,23 @@ import {
 /**
  * 4.10.4 报表公共展示组件（概览 KPI / 表现页；非组件 helper 在 format.ts）：
  * - 金额/比率为后端 6 位 HALF_UP 字符串，前端只做展示格式化；NULL → 「—」，不显示 0 充数；
- * - dataState 四态（FINAL/PROVISIONAL/PARTIAL/UNKNOWN）+ flags（词典 v1.1 中文）+ 后端 meta.disclosure（R3-05，不自拼）。
+ * - dataState 四态 + flags（词典 v1.1 中文/英文）+ 后端 meta.disclosure（R3-05）：
+ *   中文界面原样展示后端 disclosure；英文界面用英文模板（与中文同义，含否定句/排除项）+ 原文折叠。
  */
 
 /** 数据状态 + flags + 时间窗/币种/公式版本/时区 + 刷新信息（R3-05 第 3 点必须带）。 */
 export function ReportMetaBar({ meta }: { meta: AnalyticsReportMeta }) {
-  const { locale } = useI18n();
+  const { locale, t } = useI18n();
   return (
     <div className="space-y-2 rounded-md border bg-muted/30 p-3 text-xs">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-muted-foreground">数据状态</span>
+        <span className="text-muted-foreground">{t('analytics.report.dataState')}</span>
         <Badge variant={reportStateVariant(meta.dataState)} title={meta.dataState}>
           {dataStateLabel(meta.dataState, locale)}
         </Badge>
         {meta.flags.length > 0 ? (
           <>
-            <span className="text-muted-foreground">数据提示</span>
+            <span className="text-muted-foreground">{t('analytics.report.flags')}</span>
             {meta.flags.map((flag) => (
               <Badge key={flag} variant="warning" title={flag}>
                 {flagLabel(flag, locale)}
@@ -38,34 +40,52 @@ export function ReportMetaBar({ meta }: { meta: AnalyticsReportMeta }) {
         ) : null}
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+        <span>{t('analytics.report.timeRange', { from: meta.dateFrom, to: meta.dateTo })}</span>
         <span>
-          时间窗：{meta.dateFrom} ~ {meta.dateTo}
+          {t('analytics.report.currency', {
+            currency: meta.currency ?? t('analytics.report.currencyBy'),
+          })}
         </span>
-        <span>币种：{meta.currency ?? '按币种分列'}</span>
-        <span>公式版本：{meta.formulaVersion}</span>
-        <span>最近刷新成功：{formatDateTimeText(meta.freshness?.lastSuccessAt)}</span>
-        <span>最大指标日：{meta.freshness?.maxMetricDate ?? '—'}</span>
-        {meta.timezoneNote ? <span>时区说明：{meta.timezoneNote}</span> : null}
-        <span>生成于：{formatDateTimeText(meta.generatedAt)}</span>
+        <span>{t('analytics.report.formula', { version: meta.formulaVersion })}</span>
+        <span>
+          {t('analytics.report.lastSuccess', {
+            time: formatDateTime(meta.freshness?.lastSuccessAt),
+          })}
+        </span>
+        <span>
+          {t('analytics.report.maxMetricDate', { date: meta.freshness?.maxMetricDate ?? '—' })}
+        </span>
+        {meta.timezoneNote ? (
+          <span>{t('analytics.report.timezoneNote', { note: meta.timezoneNote })}</span>
+        ) : null}
+        <span>{t('analytics.report.generatedAt', { time: formatDateTime(meta.generatedAt) })}</span>
       </div>
     </div>
   );
 }
 
-function formatDateTimeText(value: string | null | undefined): string {
-  if (!value) return '—';
-  return value
-    .replace('T', ' ')
-    .replace(/\.\d+Z$/, 'Z')
-    .replace('Z', ' UTC');
-}
-
-/** 后端 meta.disclosure 原样展示（R3-05；不自拼披露文案）。 */
+/** 披露（R3-05）：中文 = 后端 meta.disclosure 原样；英文 = 英文模板（同义、含否定句与排除项）+ 原文折叠。 */
 export function ReportDisclosure({ meta }: { meta: AnalyticsReportMeta }) {
+  const { locale, t } = useI18n();
+  if (locale === 'zh-CN') {
+    return (
+      <div className="rounded-md border-l-4 border-l-warning bg-muted/40 p-3">
+        <p className="text-xs font-medium text-foreground">{t('analytics.report.disclosure')}</p>
+        <p className="mt-1 text-xs leading-5 text-foreground">{meta.disclosure}</p>
+      </div>
+    );
+  }
   return (
     <div className="rounded-md border-l-4 border-l-warning bg-muted/40 p-3">
-      <p className="text-xs font-medium text-foreground">口径说明</p>
-      <p className="mt-1 text-xs leading-5 text-foreground">{meta.disclosure}</p>
+      <p className="text-xs font-medium text-foreground">{t('analytics.report.disclosure')}</p>
+      <p className="mt-1 text-xs leading-5 text-foreground">{t('analytics.report.disclosureEn')}</p>
+      <p className="mt-1 text-xs leading-5 text-muted-foreground">
+        {t('analytics.report.timeRange', { from: meta.dateFrom, to: meta.dateTo })}
+      </p>
+      <details className="mt-2 text-xs text-muted-foreground">
+        <summary className="cursor-pointer">{t('analytics.report.disclosureOriginal')}</summary>
+        <p className="mt-1 leading-5">{meta.disclosure}</p>
+      </details>
     </div>
   );
 }
@@ -78,22 +98,26 @@ interface MetricGridProps {
 
 /** 核心指标（单币种）：NULL 显示「—」，不显示 0 充数；不跨币种合计。 */
 export function MetricGrid({ totals, kpis, currency }: MetricGridProps) {
+  const { t } = useI18n();
   const items: { label: string; value: string; hint?: string }[] = [
-    { label: '花费', value: formatMoney(totals.cost, currency) },
-    { label: '展示', value: formatCount(totals.impressions) },
-    { label: '点击', value: formatCount(totals.clicks) },
-    { label: '点击率（CTR）', value: formatRatioPercent(kpis.ctr) },
-    { label: '转化（已批准）', value: formatCount(totals.conversions.approved) },
-    { label: '转化率（CVR）', value: formatRatioPercent(kpis.cvr) },
-    { label: '已批准佣金', value: formatMoney(totals.commission.approved, currency) },
-    { label: '单次转化成本（CPA）', value: formatMoney(kpis.cpa, currency) },
-    { label: '单次点击收益（EPC）', value: formatMoney(kpis.epc, currency) },
-    { label: '广告支出回报（ROAS）', value: formatRatio(kpis.roas) },
-    { label: '投资回报率（ROI）', value: formatRatio(kpis.roi) },
+    { label: t('analytics.kpi.cost'), value: formatMoney(totals.cost, currency) },
+    { label: t('analytics.kpi.impressions'), value: formatCount(totals.impressions) },
+    { label: t('analytics.kpi.clicks'), value: formatCount(totals.clicks) },
+    { label: t('analytics.kpi.ctr'), value: formatRatioPercent(kpis.ctr) },
+    { label: t('analytics.kpi.convApproved'), value: formatCount(totals.conversions.approved) },
+    { label: t('analytics.kpi.cvr'), value: formatRatioPercent(kpis.cvr) },
     {
-      label: '贡献毛利（估算）',
+      label: t('analytics.kpi.commissionApproved'),
+      value: formatMoney(totals.commission.approved, currency),
+    },
+    { label: t('analytics.kpi.cpa'), value: formatMoney(kpis.cpa, currency) },
+    { label: t('analytics.kpi.epc'), value: formatMoney(kpis.epc, currency) },
+    { label: t('analytics.kpi.roas'), value: formatRatio(kpis.roas) },
+    { label: t('analytics.kpi.roi'), value: formatRatio(kpis.roi) },
+    {
+      label: t('analytics.kpi.contribution'),
       value: formatMoney(kpis.contributionMargin, currency),
-      hint: '已批准佣金（折算）− 广告花费；不是净利润，未含其他成本',
+      hint: t('analytics.kpi.contributionHint'),
     },
   ];
   return (
@@ -110,11 +134,13 @@ export function MetricGrid({ totals, kpis, currency }: MetricGridProps) {
         ))}
       </div>
       <p className="text-xs text-muted-foreground">
-        未进 KPI：待处理转化 {formatCount(totals.conversions.pending)} ｜ 已拒绝{' '}
-        {formatCount(totals.conversions.rejected)} ｜ 已冲正{' '}
-        {formatCount(totals.conversions.reversed)}
-        ；未归因（已排除）转化 {formatCount(totals.unmatched.conversions)}（佣金{' '}
-        {formatMoney(totals.unmatched.commission, currency)}）。
+        {t('analytics.kpi.notInKpi', {
+          pending: formatCount(totals.conversions.pending),
+          rejected: formatCount(totals.conversions.rejected),
+          reversed: formatCount(totals.conversions.reversed),
+          unmatched: formatCount(totals.unmatched.conversions),
+          commission: formatMoney(totals.unmatched.commission, currency),
+        })}
       </p>
     </div>
   );
