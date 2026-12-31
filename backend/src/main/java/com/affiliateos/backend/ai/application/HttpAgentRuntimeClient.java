@@ -142,10 +142,21 @@ public class HttpAgentRuntimeClient implements AgentRuntimeClient {
         builder.POST(bytes.length == 0 ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(bytes));
         try {
             HttpResponse<byte[]> response = httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofByteArray());
-            if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                throw new AgentRuntimeUnavailableException(
-                        "AGENT_RUNTIME_ERROR", "AI runtime " + action + " returned HTTP " + response.statusCode());
+            int status = response.statusCode();
+            if (status >= 200 && status < 300) {
+                return;
             }
+            if (status == 429) {
+                throw new AgentRuntimeUnavailableException(
+                        "AGENT_RUNTIME_RATE_LIMITED", "AI runtime " + action + " rate limited (HTTP 429)", true);
+            }
+            if (status >= 500) {
+                throw new AgentRuntimeUnavailableException(
+                        "AGENT_RUNTIME_ERROR", "AI runtime " + action + " returned HTTP " + status, true);
+            }
+            // 4xx other than 429: contract/auth/permission rejection - do not retry.
+            throw new AgentRuntimeUnavailableException(
+                    "AGENT_RUNTIME_REJECTED", "AI runtime " + action + " rejected the request (HTTP " + status + ")", false);
         } catch (java.net.http.HttpTimeoutException exception) {
             throw new AgentRuntimeUnavailableException("AGENT_RUNTIME_TIMEOUT", "AI runtime " + action + " timed out", exception);
         } catch (java.io.IOException exception) {

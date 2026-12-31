@@ -29,6 +29,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -140,7 +142,9 @@ public class AiWorkerService {
     }
 
     private List<ClaimedEvent> claimEvents(Instant now) {
-        List<AgentTaskOutbox> events = outboxRepository.findClaimableForUpdate(properties.getBatchSize());
+        // OffsetDateTime (timestamptz) so the comparison with available_at is timezone-correct.
+        List<AgentTaskOutbox> events = outboxRepository.findClaimableForUpdate(
+                OffsetDateTime.ofInstant(now, ZoneOffset.UTC), properties.getBatchSize());
         List<ClaimedEvent> claimed = new ArrayList<>();
         for (AgentTaskOutbox event : events) {
             event.claim(properties.getWorkerId(), now, properties.getLease());
@@ -161,13 +165,21 @@ public class AiWorkerService {
         try {
             runtimeClient.startRun(plan.command());
         } catch (RuntimeException exception) {
+            boolean retryable = !(exception instanceof AgentRuntimeClient.AgentRuntimeUnavailableException unavailable)
+                    || unavailable.retryable();
             String errorCode = exception instanceof AgentRuntimeClient.AgentRuntimeUnavailableException unavailable
                     ? unavailable.errorCode() : "AGENT_RUNTIME_ERROR";
-            transactionTemplate.executeWithoutResult(status -> handleDispatchFailure(event, plan.runId(), errorCode));
+            transactionTemplate.executeWithoutResult(
+                    status -> handleDispatchFailure(event, plan.runId(), errorCode, retryable));
+            if (retryable) {
+                // Transport failure (timeout / 5xx): the runtime may have already started the run;
+                // cancel the orphan run best-effort before the next attempt uses a new runId.
+                cancelOrphanRun(plan.runId());
+            }
             return;
         }
-        transactionTemplate.executeWithoutResult(status -> outboxRepository.findById(event.id()).ifPresent(outbox -> {
-            if (outbox.getStatus() == AgentTaskOutbox.Status.CLAIMED) {
+        transactionTemplate.executeWithoutResult(status -> outboxRepository.findByIdForUpdate(event.id()).ifPresent(outbox -> {
+            if (isOwnedBy(outbox)) {
                 outbox.markDelivered(clock.instant());
                 outboxRepository.saveAndFlush(outbox);
             }
@@ -176,11 +188,12 @@ public class AiWorkerService {
 
     private DispatchPlan prepareDispatch(ClaimedEvent event) {
         Instant now = clock.instant();
-        AgentTaskOutbox outbox = outboxRepository.findById(event.id()).orElse(null);
-        if (outbox == null) {
+        AgentTask task = taskRepository.findByIdAndWorkspaceIdForUpdate(event.taskId(), event.workspaceId()).orElse(null);
+        AgentTaskOutbox outbox = outboxRepository.findByIdForUpdate(event.id()).orElse(null);
+        if (outbox == null || !isOwnedBy(outbox)) {
+            // Lost the lease to another worker (P1-1 / P2-5): never touch task/run/outbox here.
             return null;
         }
-        AgentTask task = taskRepository.findByIdAndWorkspaceIdForUpdate(event.taskId(), event.workspaceId()).orElse(null);
         if (task == null || task.getStatus() != AgentTask.Status.QUEUED) {
             // Stale dispatch event (task cancelled/paused/finished): drop it without calling the runtime.
             outbox.markDelivered(now);
@@ -222,22 +235,42 @@ public class AiWorkerService {
         return new DispatchPlan(run.getId(), command);
     }
 
-    private void handleDispatchFailure(ClaimedEvent event, UUID runId, String errorCode) {
+    private void handleDispatchFailure(ClaimedEvent event, UUID runId, String errorCode, boolean retryable) {
         Instant now = clock.instant();
         AgentTask task = taskRepository.findByIdAndWorkspaceIdForUpdate(event.taskId(), event.workspaceId()).orElse(null);
         AgentRun run = runRepository.findByIdAndWorkspaceIdForUpdate(runId, event.workspaceId()).orElse(null);
-        AgentTaskOutbox outbox = outboxRepository.findById(event.id()).orElse(null);
+        AgentTaskOutbox outbox = outboxRepository.findByIdForUpdate(event.id()).orElse(null);
+        boolean owner = outbox != null && isOwnedBy(outbox);
         if (run != null && run.getStatus() == AgentRun.Status.RUNNING) {
             run.fail(errorCode, "AI runtime start failed", now);
             runRepository.saveAndFlush(run);
         }
-        if (outbox == null) {
+        if (!owner) {
+            // The lease was lost to another worker: do not change task/outbox state.
             return;
         }
         int attempt = run == null ? 0 : run.getAttempt();
         if (task == null) {
-            outbox.markFailed(errorCode, backoff(attempt), now);
+            if (retryable) {
+                outbox.markFailed(errorCode, backoff(attempt), now);
+            } else {
+                outbox.markDead(errorCode, now);
+            }
             outboxRepository.saveAndFlush(outbox);
+            return;
+        }
+        if (!retryable) {
+            // 4xx (other than 429): non-transient rejection -> fail fast, no further attempts.
+            if (task.getStatus() == AgentTask.Status.RUNNING) {
+                task.fail(run == null ? null : run.getId(), errorCode, now);
+                taskRepository.saveAndFlush(task);
+            }
+            outbox.markDead(errorCode, now);
+            outboxRepository.saveAndFlush(outbox);
+            auditLogService.recordSuccess(task.getRequestedBy(), task.getWorkspaceId(), "AGENT_TASK_FAILED",
+                    RESOURCE_TASK, task.getId().toString(), AiAudit.metadata(
+                            "runId", run == null ? null : run.getId().toString(),
+                            "attempt", attempt, "errorCode", errorCode, "trigger", "SYSTEM"));
             return;
         }
         if (attempt < properties.getMaxAttempts()) {
@@ -305,13 +338,20 @@ public class AiWorkerService {
                 }
             }
         } catch (RuntimeException exception) {
+            boolean retryable = !(exception instanceof AgentRuntimeClient.AgentRuntimeUnavailableException unavailable)
+                    || unavailable.retryable();
             String errorCode = exception instanceof AgentRuntimeClient.AgentRuntimeUnavailableException unavailable
                     ? unavailable.errorCode() : "AGENT_RUNTIME_ERROR";
-            transactionTemplate.executeWithoutResult(status -> outboxRepository.findById(event.id()).ifPresent(outbox -> {
-                if (outbox.getStatus() == AgentTaskOutbox.Status.CLAIMED) {
-                    outbox.markFailed(errorCode, backoff(outbox.getAttempts()), clock.instant());
-                    outboxRepository.saveAndFlush(outbox);
+            transactionTemplate.executeWithoutResult(status -> outboxRepository.findByIdForUpdate(event.id()).ifPresent(outbox -> {
+                if (!isOwnedBy(outbox)) {
+                    return;
                 }
+                if (retryable) {
+                    outbox.markFailed(errorCode, backoff(outbox.getAttempts()), clock.instant());
+                } else {
+                    outbox.markDead(errorCode, clock.instant());
+                }
+                outboxRepository.saveAndFlush(outbox);
             }));
             return;
         }
@@ -319,12 +359,27 @@ public class AiWorkerService {
     }
 
     private void deliver(ClaimedEvent event) {
-        transactionTemplate.executeWithoutResult(status -> outboxRepository.findById(event.id()).ifPresent(outbox -> {
-            if (outbox.getStatus() == AgentTaskOutbox.Status.CLAIMED) {
+        transactionTemplate.executeWithoutResult(status -> outboxRepository.findByIdForUpdate(event.id()).ifPresent(outbox -> {
+            if (isOwnedBy(outbox)) {
                 outbox.markDelivered(clock.instant());
                 outboxRepository.saveAndFlush(outbox);
             }
         }));
+    }
+
+    /** True only while this worker still owns the claimed event (P1-1 / P2-5). */
+    private boolean isOwnedBy(AgentTaskOutbox outbox) {
+        return outbox.getStatus() == AgentTaskOutbox.Status.CLAIMED
+                && properties.getWorkerId().equals(outbox.getClaimedBy());
+    }
+
+    private void cancelOrphanRun(UUID runId) {
+        try {
+            runtimeClient.cancelRun(runId);
+        } catch (RuntimeException exception) {
+            log.warn("AI runtime cancel of orphan run failed: runId={} reason={}", runId,
+                    exception.getClass().getSimpleName());
+        }
     }
 
     // ------------------------------------------------------ approval expiry

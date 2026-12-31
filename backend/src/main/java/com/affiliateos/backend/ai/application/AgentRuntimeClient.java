@@ -41,23 +41,42 @@ public interface AgentRuntimeClient {
     ) {
     }
 
-    /** Transport/HTTP failure from the runtime. errorCode is a run error code. */
+    /**
+     * Transport/HTTP failure from the runtime. errorCode is a run error code.
+     * retryable=false means the runtime rejected the request for a
+     * non-transient reason (4xx other than 429): the worker fails fast instead
+     * of burning dispatch attempts. 429 and 5xx / IO / timeout are retryable.
+     */
     class AgentRuntimeUnavailableException extends RuntimeException {
 
         private final String errorCode;
+        private final boolean retryable;
 
         public AgentRuntimeUnavailableException(String errorCode, String message) {
-            super(message);
-            this.errorCode = errorCode;
+            this(errorCode, message, null, true);
         }
 
         public AgentRuntimeUnavailableException(String errorCode, String message, Throwable cause) {
+            this(errorCode, message, cause, true);
+        }
+
+        public AgentRuntimeUnavailableException(String errorCode, String message, boolean retryable) {
+            this(errorCode, message, null, retryable);
+        }
+
+        public AgentRuntimeUnavailableException(
+                String errorCode, String message, Throwable cause, boolean retryable) {
             super(message, cause);
             this.errorCode = errorCode;
+            this.retryable = retryable;
         }
 
         public String errorCode() {
             return errorCode;
+        }
+
+        public boolean retryable() {
+            return retryable;
         }
     }
 }

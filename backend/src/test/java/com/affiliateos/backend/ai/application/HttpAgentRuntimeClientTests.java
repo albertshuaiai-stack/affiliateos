@@ -30,6 +30,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** HMAC + payload contract of the Java -> Python runtime client (4.8 §4.1 / §7.1), no Spring. */
 class HttpAgentRuntimeClientTests {
@@ -137,6 +138,48 @@ class HttpAgentRuntimeClientTests {
                 + "|POST|" + request.path() + "|" + sha256Hex(new byte[0]));
         assertEquals(expected, request.signature());
         assertFalse(request.signature().isBlank());
+    }
+
+    @Test
+    void fixedCrossLanguageVectorMatchesPythonSigning() {
+        // Same vector asserted by agent/tests/test_signing.py (P2-3 cross-language contract).
+        String signature = HttpAgentRuntimeClient.sign(
+                "test-secret-value-0123456789", "affiliateos-java", "1798700000",
+                "0123456789abcdef0123456789abcdef", "POST", "/internal/v1/runs",
+                "{\"a\":1}".getBytes(StandardCharsets.UTF_8));
+        assertEquals("e552e1b2563a88d05d9977e531c025d3085dcf69ccdfcc70bbb74df5cd3257ef", signature);
+        assertEquals(
+                "affiliateos-java|1798700000|0123456789abcdef0123456789abcdef|POST|/internal/v1/runs|"
+                        + "015abd7f5cc57a2dd94b7590f04ad8084273905ee33ec5cebeae62276a97f862",
+                HttpAgentRuntimeClient.canonical("affiliateos-java", "1798700000",
+                        "0123456789abcdef0123456789abcdef", "POST", "/internal/v1/runs",
+                        "{\"a\":1}".getBytes(StandardCharsets.UTF_8)));
+    }
+
+    @Test
+    void clientErrorsAreNotRetryableWhileRateLimitAndServerErrorsAre() throws Exception {
+        HttpAgentRuntimeClient badRequest = client(400);
+        AgentRuntimeClient.AgentRuntimeUnavailableException rejected = assertThrows(
+                AgentRuntimeClient.AgentRuntimeUnavailableException.class,
+                () -> badRequest.pauseRun(UUID.randomUUID()));
+        assertEquals("AGENT_RUNTIME_REJECTED", rejected.errorCode());
+        assertFalse(rejected.retryable());
+        stopServer();
+
+        HttpAgentRuntimeClient rateLimited = client(429);
+        AgentRuntimeClient.AgentRuntimeUnavailableException limited = assertThrows(
+                AgentRuntimeClient.AgentRuntimeUnavailableException.class,
+                () -> rateLimited.pauseRun(UUID.randomUUID()));
+        assertEquals("AGENT_RUNTIME_RATE_LIMITED", limited.errorCode());
+        assertTrue(limited.retryable());
+        stopServer();
+
+        HttpAgentRuntimeClient serverError = client(500);
+        AgentRuntimeClient.AgentRuntimeUnavailableException failed = assertThrows(
+                AgentRuntimeClient.AgentRuntimeUnavailableException.class,
+                () -> serverError.pauseRun(UUID.randomUUID()));
+        assertEquals("AGENT_RUNTIME_ERROR", failed.errorCode());
+        assertTrue(failed.retryable());
     }
 
     @Test

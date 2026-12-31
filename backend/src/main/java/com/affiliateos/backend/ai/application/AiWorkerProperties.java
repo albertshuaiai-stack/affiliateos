@@ -15,13 +15,23 @@ public class AiWorkerProperties {
 
     private boolean enabled = false;
     private int batchSize = 5;
-    private Duration lease = Duration.ofSeconds(60);
+    /**
+     * Outbox lease. P1-1: the lease MUST cover the runtime HTTP read timeout
+     * plus a safety margin (default 180s vs 120s read timeout; enforced when
+     * the worker is enabled) because a claimed event is finalized only after
+     * the synchronous start/pause/resume/cancel call returns.
+     */
+    private Duration lease = Duration.ofSeconds(180);
     /** Task-level dispatch attempts before the task fails (design Q7 default 3). */
     private int maxAttempts = 3;
     private Duration backoffBase = Duration.ofSeconds(10);
     private Duration backoffCap = Duration.ofSeconds(300);
     private int timeoutBatchSize = 20;
     private int approvalBatchSize = 20;
+    /**
+     * Unique per worker instance (P2-4): two instances must never share a
+     * workerId, otherwise lease ownership checks cannot tell them apart.
+     */
     private String workerId = "ai-worker-" + UUID.randomUUID();
 
     public boolean isEnabled() {

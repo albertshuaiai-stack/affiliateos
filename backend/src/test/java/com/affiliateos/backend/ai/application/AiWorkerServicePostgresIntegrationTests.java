@@ -10,7 +10,6 @@ import com.affiliateos.backend.ai.infrastructure.AgentVersionToolRepository;
 import com.affiliateos.backend.ai.infrastructure.AiDecisionRepository;
 import com.affiliateos.backend.ai.infrastructure.PromptVersionRepository;
 import com.affiliateos.backend.audit.application.AuditLogService;
-import com.affiliateos.backend.platform.security.JwtTokenConstants;
 
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -37,21 +36,28 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * 4.8.3 dispatch worker integration (real PostgreSQL 16, stub runtime client):
- * outbox claim/lease -> task RUNNING + run attempt -> runtime start; failure
- * requeue/backoff/exhaustion; cooperative control events; approval expiry and
- * stale-run timeout sweepers. No real Python / model call happens here.
+ * 4.8.3 dispatch worker integration (real PostgreSQL 16, stub runtime client).
+ * Covers: dispatch success, failure/backoff/exhaustion with an injected clock,
+ * non-retryable 4xx fast failure, orphan-run cancel, lease protection against a
+ * slow runtime call (P1-1), lease-owner finalize guard (P1-1/P2-5), control
+ * events, stale dispatch event, batch size, approval expiry and stale-run
+ * timeout sweepers including idempotent second ticks.
  */
 @SpringBootTest(properties = "management.health.redis.enabled=false")
 @Testcontainers
@@ -103,22 +109,34 @@ class AiWorkerServicePostgresIntegrationTests {
     private PlatformTransactionManager transactionManager;
 
     private StubRuntimeClient stub;
+    private TestClock clock;
+    private AiWorkerProperties properties;
     private AiWorkerService worker;
 
     @BeforeEach
     void setUpWorker() {
         stub = new StubRuntimeClient();
-        AiWorkerProperties properties = new AiWorkerProperties();
-        properties.setWorkerId("test-worker");
-        properties.setBatchSize(10);
-        properties.setMaxAttempts(2);
-        properties.setBackoffBase(Duration.ZERO);
-        properties.setBackoffCap(Duration.ZERO);
-        properties.setLease(Duration.ofSeconds(30));
-        properties.setApprovalBatchSize(20);
-        properties.setTimeoutBatchSize(20);
-        worker = new AiWorkerService(
-                properties, stub, transactionManager, Clock.systemUTC(),
+        clock = new TestClock(Instant.now().plusSeconds(5));
+        properties = workerProperties("test-worker", 10);
+        worker = buildWorker(properties, stub, clock);
+    }
+
+    private AiWorkerProperties workerProperties(String workerId, int batchSize) {
+        AiWorkerProperties props = new AiWorkerProperties();
+        props.setWorkerId(workerId);
+        props.setBatchSize(batchSize);
+        props.setMaxAttempts(2);
+        props.setBackoffBase(Duration.ofSeconds(60));
+        props.setBackoffCap(Duration.ofSeconds(300));
+        props.setLease(Duration.ofSeconds(180));
+        props.setApprovalBatchSize(20);
+        props.setTimeoutBatchSize(20);
+        return props;
+    }
+
+    private AiWorkerService buildWorker(AiWorkerProperties props, AgentRuntimeClient client, Clock workerClock) {
+        return new AiWorkerService(
+                props, client, transactionManager, workerClock,
                 taskRepository, runRepository, agentVersionRepository, promptVersionRepository,
                 agentVersionToolRepository, agentToolRepository, outboxRepository, approvalRepository,
                 decisionRepository, auditLogService);
@@ -160,7 +178,7 @@ class AiWorkerServicePostgresIntegrationTests {
     }
 
     @Test
-    void dispatchFailureRequeuesWithBackoffThenExhausts() {
+    void dispatchFailureRequeuesWithClockBackoffThenExhaustsAndCancelsOrphans() {
         AgentSetup setup = seedAgent();
         UUID taskId = insertTask(setup, "QUEUED", "{\"brief\":\"hi\"}", null, 300);
         UUID eventId = insertOutbox(setup.workspaceId(), taskId, null, "DISPATCH_RUN");
@@ -177,10 +195,22 @@ class AiWorkerServicePostgresIntegrationTests {
         assertEquals("FAILED", runs.get(0).get("status"));
         assertEquals("AGENT_RUNTIME_TIMEOUT", runs.get(0).get("error_code"));
         Map<String, Object> outbox = jdbc.queryForMap(
-                "SELECT status, attempts FROM agent_task_outbox WHERE id = ?", eventId);
+                "SELECT status, attempts, available_at FROM agent_task_outbox WHERE id = ?", eventId);
         assertEquals("PENDING", outbox.get("status"));
         assertEquals(1, ((Number) outbox.get("attempts")).intValue());
+        Instant availableAt = ((Timestamp) outbox.get("available_at")).toInstant();
+        assertTrue(availableAt.isAfter(clock.instant()), "backoff must delay the retry beyond now");
+        // Retryable transport failure: the possibly-started run is cancelled best-effort (orphan guard).
+        assertEquals(1, stub.cancelled.size());
 
+        // Same clock: the backoff has not elapsed -> event not claimable.
+        AiWorkerService.TickResult early = worker.tick();
+        assertEquals(0, early.eventsProcessed());
+        assertEquals(1, jdbc.queryForList(
+                "SELECT id FROM agent_runs WHERE task_id = ?", taskId).size());
+
+        // Advance the injected clock past the backoff: second attempt runs and fails -> exhausted.
+        clock.advance(Duration.ofSeconds(60));
         stub.failNext = new AgentRuntimeClient.AgentRuntimeUnavailableException("AGENT_RUNTIME_TIMEOUT", "timeout");
         worker.tick();
 
@@ -194,14 +224,88 @@ class AiWorkerServicePostgresIntegrationTests {
                 "SELECT failure_code FROM agent_tasks WHERE id = ?", String.class, taskId));
         assertEquals("DEAD", jdbc.queryForObject(
                 "SELECT status FROM agent_task_outbox WHERE id = ?", String.class, eventId));
+        assertEquals(2, stub.cancelled.size());
         assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_RETRY_EXHAUSTED'", setup.workspaceId()));
         assertEquals(2, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_TASK_FAILED'", setup.workspaceId()));
     }
 
     @Test
+    void nonRetryableClientErrorFailsFastWithoutFurtherAttempts() {
+        AgentSetup setup = seedAgent();
+        UUID taskId = insertTask(setup, "QUEUED", "{}", null, 300);
+        UUID eventId = insertOutbox(setup.workspaceId(), taskId, null, "DISPATCH_RUN");
+
+        stub.failNext = new AgentRuntimeClient.AgentRuntimeUnavailableException(
+                "AGENT_RUNTIME_REJECTED", "400", false);
+        worker.tick();
+
+        assertEquals("FAILED", jdbc.queryForObject(
+                "SELECT status FROM agent_tasks WHERE id = ?", String.class, taskId));
+        assertEquals("AGENT_RUNTIME_REJECTED", jdbc.queryForObject(
+                "SELECT failure_code FROM agent_tasks WHERE id = ?", String.class, taskId));
+        assertEquals("DEAD", jdbc.queryForObject(
+                "SELECT status FROM agent_task_outbox WHERE id = ?", String.class, eventId));
+        assertEquals(0, stub.cancelled.size(), "no orphan cancel for a rejected (not started) request");
+        // No retry: one run, one AGENT_TASK_FAILED audit, no AGENT_RETRY_EXHAUSTED.
+        assertEquals(1, jdbc.queryForList("SELECT id FROM agent_runs WHERE task_id = ?", taskId).size());
+        assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_TASK_FAILED'", setup.workspaceId()));
+        assertEquals(0, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_RETRY_EXHAUSTED'", setup.workspaceId()));
+    }
+
+    @Test
+    void slowRuntimeCallIsProtectedByTheLeaseAndSecondWorkerDoesNotRedispatch() throws Exception {
+        AgentSetup setup = seedAgent();
+        UUID taskId = insertTask(setup, "QUEUED", "{\"brief\":\"hi\"}", null, 300);
+        insertOutbox(setup.workspaceId(), taskId, null, "DISPATCH_RUN");
+        stub.startDelayMillis = 500;
+
+        StubRuntimeClient otherStub = new StubRuntimeClient();
+        AiWorkerProperties otherProps = workerProperties("other-worker", 10);
+        AiWorkerService otherWorker = buildWorker(otherProps, otherStub, clock);
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            Future<Integer> inFlight = executor.submit(worker::processOutboxEvents);
+            Thread.sleep(150);
+            AiWorkerService.TickResult other = otherWorker.tick();
+            assertEquals(0, other.eventsProcessed(), "claimed event must not be re-claimed before lease expiry");
+            assertEquals(0, otherStub.starts.size());
+            assertTrue(inFlight.get(5, TimeUnit.SECONDS) >= 1);
+            assertEquals(1, stub.starts.size());
+            assertEquals(0, otherStub.starts.size());
+            assertEquals(1, count("SELECT COUNT(*) FROM agent_runs WHERE task_id = ?", taskId));
+            assertEquals("DELIVERED", jdbc.queryForObject(
+                    "SELECT status FROM agent_task_outbox WHERE task_id = ?", String.class, taskId));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void finalizeIsSkippedWhenTheLeaseOwnerChanged() {
+        AgentSetup setup = seedAgent();
+        UUID taskId = insertTask(setup, "QUEUED", "{}", null, 300);
+        UUID eventId = insertOutbox(setup.workspaceId(), taskId, null, "DISPATCH_RUN");
+        // Simulate another worker taking over the event while the start call is in flight.
+        stub.onStart = () -> jdbc.update(
+                "UPDATE agent_task_outbox SET claimed_by = 'other-worker' WHERE id = ?", eventId);
+
+        worker.tick();
+
+        assertEquals(1, stub.starts.size());
+        Map<String, Object> outbox = jdbc.queryForMap(
+                "SELECT status, claimed_by FROM agent_task_outbox WHERE id = ?", eventId);
+        assertEquals("CLAIMED", outbox.get("status"));
+        assertEquals("other-worker", outbox.get("claimed_by"));
+        assertEquals("RUNNING", jdbc.queryForObject(
+                "SELECT status FROM agent_tasks WHERE id = ?", String.class, taskId));
+        assertEquals(1, count("SELECT COUNT(*) FROM agent_runs WHERE task_id = ?", taskId));
+    }
+
+    @Test
     void controlEventsCallRuntimeCooperatively() {
         AgentSetup setup = seedAgent();
-        UUID taskId = insertTask(setup, "RUNNING", "{}", Instant.now(), 300);
+        UUID taskId = insertTask(setup, "RUNNING", "{}", clock.instant(), 300);
         UUID runId = insertRun(setup, taskId, 1, "RUNNING");
         jdbc.update("UPDATE agent_tasks SET final_run_id = ? WHERE id = ?", runId, taskId);
         insertOutbox(setup.workspaceId(), taskId, runId, "PAUSE_RUN");
@@ -218,7 +322,43 @@ class AiWorkerServicePostgresIntegrationTests {
     }
 
     @Test
-    void expiresApprovalsAndTimesOutStaleRuns() {
+    void staleDispatchEventForCancelledTaskIsDroppedAndCancelReachesRuntime() {
+        AgentSetup setup = seedAgent();
+        UUID taskId = insertTask(setup, "CANCELLED", "{}", null, 300);
+        UUID runId = insertRun(setup, taskId, 1, "CANCELLED");
+        jdbc.update("UPDATE agent_tasks SET final_run_id = ?, finished_at = now() WHERE id = ?", runId, taskId);
+        insertOutbox(setup.workspaceId(), taskId, null, "DISPATCH_RUN");
+        insertOutbox(setup.workspaceId(), taskId, runId, "CANCEL_RUN");
+
+        AiWorkerService.TickResult result = worker.tick();
+
+        assertTrue(result.eventsProcessed() >= 2);
+        assertEquals(0, stub.starts.size(), "a cancelled task must never be started");
+        assertEquals(List.of(runId), stub.cancelled);
+        assertEquals(2, count("SELECT COUNT(*) FROM agent_task_outbox WHERE task_id = ? AND status = 'DELIVERED'", taskId));
+        assertEquals(1, count("SELECT COUNT(*) FROM agent_runs WHERE task_id = ?", taskId), "no new run for a dropped dispatch");
+    }
+
+    @Test
+    void batchSizeLimitsEventsPerTick() {
+        AgentSetup setup = seedAgent();
+        UUID taskA = insertTask(setup, "QUEUED", "{\"brief\":\"a\"}", null, 300);
+        UUID taskB = insertTask(setup, "QUEUED", "{\"brief\":\"b\"}", null, 300);
+        insertOutbox(setup.workspaceId(), taskA, null, "DISPATCH_RUN");
+        insertOutbox(setup.workspaceId(), taskB, null, "DISPATCH_RUN");
+        AiWorkerProperties single = workerProperties("batch-worker", 1);
+        AiWorkerService batchWorker = buildWorker(single, stub, clock);
+
+        AiWorkerService.TickResult firstTick = batchWorker.tick();
+        assertEquals(1, firstTick.eventsProcessed());
+        assertEquals(1, stub.starts.size());
+        AiWorkerService.TickResult secondTick = batchWorker.tick();
+        assertEquals(1, secondTick.eventsProcessed());
+        assertEquals(2, stub.starts.size());
+    }
+
+    @Test
+    void expiresApprovalsAndTimesOutStaleRunsIdempotently() {
         AgentSetup setup = seedAgent();
 
         UUID approvalId = jdbc.queryForObject("""
@@ -241,7 +381,7 @@ class AiWorkerServicePostgresIntegrationTests {
                 """, UUID.class, setup.workspaceId(), approvalId, SHA, setup.userId(), hex64(), setup.userId());
         jdbc.update("UPDATE agent_approvals SET decision_id = ? WHERE id = ?", decisionId, approvalId);
 
-        UUID taskId = insertTask(setup, "RUNNING", "{}", Instant.now().minusSeconds(3600), 60);
+        UUID taskId = insertTask(setup, "RUNNING", "{}", clock.instant().minusSeconds(3600), 60);
         UUID runId = insertRun(setup, taskId, 1, "RUNNING");
         jdbc.update("UPDATE agent_tasks SET final_run_id = ? WHERE id = ?", runId, taskId);
 
@@ -263,7 +403,13 @@ class AiWorkerServicePostgresIntegrationTests {
                 "SELECT status FROM agent_runs WHERE id = ?", String.class, runId));
         assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_TASK_TIMED_OUT'", setup.workspaceId()));
         assertTrue(stub.cancelled.contains(runId));
-        assertFalse(stub.starts.contains(runId));
+
+        // Idempotent second tick: nothing is processed or audited twice.
+        AiWorkerService.TickResult second = worker.tick();
+        assertEquals(0, second.approvalsExpired());
+        assertEquals(0, second.runsTimedOut());
+        assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_APPROVAL_EXPIRED'", setup.workspaceId()));
+        assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_TASK_TIMED_OUT'", setup.workspaceId()));
     }
 
     // ---------------------------------------------------------------- fixtures
@@ -358,7 +504,36 @@ class AiWorkerServicePostgresIntegrationTests {
         return value == null ? 0 : value;
     }
 
-    /** Stub runtime: records calls; fails startRun when failNext is set. */
+    /** Mutable clock so backoff / timeout / expiry boundaries are testable. */
+    private static final class TestClock extends Clock {
+
+        private Instant now;
+
+        TestClock(Instant now) {
+            this.now = now;
+        }
+
+        void advance(Duration duration) {
+            now = now.plus(duration);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+
+        @Override
+        public Instant instant() {
+            return now;
+        }
+    }
+
+    /** Stub runtime: records calls; can fail, delay, or run a hook while the start call is in flight. */
     private static final class StubRuntimeClient implements AgentRuntimeClient {
 
         private final List<RunStartCommand> starts = new CopyOnWriteArrayList<>();
@@ -366,9 +541,23 @@ class AiWorkerServicePostgresIntegrationTests {
         private final List<UUID> paused = new CopyOnWriteArrayList<>();
         private final List<UUID> resumed = new CopyOnWriteArrayList<>();
         private volatile RuntimeException failNext;
+        private volatile long startDelayMillis;
+        private volatile Runnable onStart;
 
         @Override
         public void startRun(RunStartCommand command) {
+            if (startDelayMillis > 0) {
+                try {
+                    Thread.sleep(startDelayMillis);
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            Runnable hook = onStart;
+            if (hook != null) {
+                onStart = null;
+                hook.run();
+            }
             RuntimeException failure = failNext;
             if (failure != null) {
                 failNext = null;
