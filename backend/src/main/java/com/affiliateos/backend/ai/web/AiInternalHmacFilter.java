@@ -55,6 +55,13 @@ public class AiInternalHmacFilter extends OncePerRequestFilter {
             return;
         }
         response.setHeader("Cache-Control", "no-store");
+        if (!properties.isEnabled()) {
+            // Fail-closed (P2-2): the internal surface only exists when explicitly enabled.
+            // This filter is registered unconditionally so that the permitAll rule can never
+            // expose a future /internal/v1/** mapping in a disabled deployment.
+            writeProblem(response, path, 404, "NOT_FOUND", "Not found", "The requested resource was not found.");
+            return;
+        }
         byte[] body;
         try {
             body = readBoundedBody(request, properties.getMaxBodyBytes());

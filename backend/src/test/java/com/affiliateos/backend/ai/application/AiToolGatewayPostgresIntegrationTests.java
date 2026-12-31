@@ -232,10 +232,15 @@ class AiToolGatewayPostgresIntegrationTests {
         assertEquals(0, count("SELECT COUNT(*) FROM agent_run_steps WHERE run_id = ?", memberSeed.runId()));
         assertEquals("AGENT_TOOL_NOT_ALLOWED", lastErrorBody(memberPath,
                 "{\"callId\":\"m-1\",\"toolCode\":\"analytics.get_overview\",\"arguments\":{}}"));
-        // Stub content handler only needs ai:run -> MEMBER can run it.
+        // content stubs are explicit NOT_IMPLEMENTED (501): the ai:run gate passed (it is
+        // not a 403) and the failure is the declared stub, never a fake success.
         call("POST", memberPath,
                 "{\"callId\":\"m-2\",\"toolCode\":\"content.create_draft_version\",\"arguments\":{}}")
-                .andExpect(status().isOk());
+                .andExpect(status().isNotImplemented());
+        MvcResult stub = call("POST", memberPath,
+                "{\"callId\":\"m-2\",\"toolCode\":\"content.create_draft_version\",\"arguments\":{}}")
+                .andExpect(status().isNotImplemented()).andReturn();
+        assertEquals("AGENT_TOOL_NOT_IMPLEMENTED", String.valueOf(parse(stub).get("code")));
     }
 
     @Test
@@ -251,9 +256,9 @@ class AiToolGatewayPostgresIntegrationTests {
         // Unknown tool code.
         call("POST", path, "{\"callId\":\"w-3\",\"toolCode\":\"no.such.tool\",\"arguments\":{}}")
                 .andExpect(status().isNotFound());
-        // Stub content handler succeeds.
+        // Stub content handler is explicit NOT_IMPLEMENTED (501), never a fake success.
         call("POST", path, "{\"callId\":\"w-4\",\"toolCode\":\"content.get_asset_context\",\"arguments\":{}}")
-                .andExpect(status().isOk());
+                .andExpect(status().isNotImplemented());
         // Run no longer RUNNING -> 409.
         jdbc.update("UPDATE agent_runs SET status = 'SUCCEEDED', finished_at = now() WHERE id = ?", seed.runId());
         call("POST", path, "{\"callId\":\"w-5\",\"toolCode\":\"analytics.get_overview\",\"arguments\":{}}")
@@ -276,7 +281,8 @@ class AiToolGatewayPostgresIntegrationTests {
         call("POST", path, "{\"callId\":\"c-1\",\"toolCode\":\"content.create_draft_version\",\"arguments\":{}}")
                 .andExpect(status().isConflict());
         // A step stuck in STARTED (in-flight) -> 409, never a second execution.
-        String digest = ToolGatewayService.callDigest("analytics.get_overview", Map.of(), seed.runId(), "c-2");
+        String digest = ToolGatewayService.callDigest("analytics.get_overview", Map.of(), seed.runId(), "c-2",
+                seed.taskId(), seed.versionId());
         jdbc.update("""
                 INSERT INTO agent_run_steps
                     (workspace_id, task_id, run_id, step_index, step_type, status, tool_code, call_id,
@@ -434,6 +440,9 @@ class AiToolGatewayPostgresIntegrationTests {
         assertTrue(body.contains("\"content\":\"Do {{task}}\""));
         assertTrue(body.contains("analytics.get_overview"));
         assertTrue(body.contains("content.create_draft_version"));
+        // Explicit stub handlers are advertised as unsupported; the real adapter is supported.
+        assertTrue(body.contains("\"supported\":true"));
+        assertTrue(body.contains("\"supported\":false"));
         assertFalse(body.contains("campaign.update_budget"), "HIGH write tools must not be exposed to the runtime");
         assertFalse(body.contains("handler_key"), "handler keys must never be exposed");
         assertEquals("no-store", result.getResponse().getHeader("Cache-Control"));

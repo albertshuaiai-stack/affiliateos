@@ -21,6 +21,14 @@ public interface ToolHandler {
     }
 
     /**
+     * False for explicit stub handlers (they throw AgentToolNotImplementedException
+     * and runtime-spec marks them "supported": false). Real adapters return true.
+     */
+    default boolean implemented() {
+        return true;
+    }
+
+    /**
      * Executes the tool and returns a JSON-compatible result map (sent to the
      * model; must not contain secrets). Exceptions should be validation or
      * domain exceptions (mapped by the gateway to a failed step / 4xx).

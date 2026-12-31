@@ -8,6 +8,7 @@ import com.affiliateos.backend.ai.application.AiExceptions.AgentTaskNotFoundExce
 import com.affiliateos.backend.ai.application.AiExceptions.AgentToolExecutionException;
 import com.affiliateos.backend.ai.application.AiExceptions.AgentToolNotAllowedException;
 import com.affiliateos.backend.ai.application.AiExceptions.AgentToolNotFoundException;
+import com.affiliateos.backend.ai.application.AiExceptions.AgentToolNotImplementedException;
 import com.affiliateos.backend.ai.application.AiExceptions.AgentToolValidationException;
 import com.affiliateos.backend.ai.application.AiExceptions.AgentVersionNotFoundException;
 import com.affiliateos.backend.ai.application.AiExceptions.InvalidAgentTaskStateException;
@@ -139,7 +140,7 @@ public class ToolGatewayService {
     }
 
     private enum Outcome {
-        SUCCESS, VALIDATION, DENIED, REJECTED, ERROR
+        SUCCESS, VALIDATION, DENIED, REJECTED, NOT_IMPLEMENTED, ERROR
     }
 
     private record Prepared(
@@ -220,6 +221,8 @@ public class ToolGatewayService {
             outcome = Outcome.SUCCESS;
         } catch (AgentToolValidationException exception) {
             outcome = Outcome.VALIDATION;
+        } catch (AgentToolNotImplementedException exception) {
+            outcome = Outcome.NOT_IMPLEMENTED;
         } catch (WorkspaceAccessDeniedException exception) {
             outcome = Outcome.DENIED;
         } catch (RuntimeException exception) {
@@ -242,6 +245,7 @@ public class ToolGatewayService {
             case VALIDATION -> throw new AgentToolValidationException("Tool arguments are invalid.");
             case DENIED -> throw new AgentToolNotAllowedException();
             case REJECTED -> throw finalRejection;
+            case NOT_IMPLEMENTED -> throw new AgentToolNotImplementedException();
             case ERROR -> throw new AgentToolExecutionException();
         };
     }
@@ -314,7 +318,8 @@ public class ToolGatewayService {
 
         // Gate 5: arguments validated against the tool input schema (400, nothing persisted).
         JsonSchemaValidator.validate(tool.getInputSchema(), request.arguments());
-        String digest = callDigest(tool.getCode(), request.arguments(), runId, request.callId());
+        String digest = callDigest(tool.getCode(), request.arguments(), runId, request.callId(),
+                task.getId(), run.getAgentVersionId());
 
         var existing = stepRepository.findByRunIdAndCallIdForUpdate(runId, request.callId());
         if (existing.isPresent()) {
@@ -404,6 +409,9 @@ public class ToolGatewayService {
         if ("AGENT_TOOL_NOT_ALLOWED".equals(errorCode)) {
             return new AgentToolNotAllowedException();
         }
+        if ("AGENT_TOOL_NOT_IMPLEMENTED".equals(errorCode)) {
+            return new AgentToolNotImplementedException();
+        }
         return new AgentDataConflictException("The tool call previously failed.");
     }
 
@@ -426,7 +434,8 @@ public class ToolGatewayService {
         if (approval.getActionRequestId() == null || !approval.getActionRequestId().equals(request.callId())) {
             throw AgentApprovalNotAvailableException.notAvailable("The approval does not match this callId.");
         }
-        String digest = callDigest(tool.getCode(), request.arguments(), run.getId(), request.callId());
+        String digest = callDigest(tool.getCode(), request.arguments(), run.getId(), request.callId(),
+                task.getId(), run.getAgentVersionId());
         if (!digest.equals(approval.getPayloadDigest())) {
             throw AgentApprovalNotAvailableException.notAvailable(
                     "The approval payload digest does not match the tool arguments.");
@@ -507,6 +516,7 @@ public class ToolGatewayService {
                     case VALIDATION -> "AGENT_TOOL_INPUT_INVALID";
                     case DENIED -> "AGENT_TOOL_NOT_ALLOWED";
                     case REJECTED -> errorCodeOf(rejection);
+                    case NOT_IMPLEMENTED -> "AGENT_TOOL_NOT_IMPLEMENTED";
                     default -> "AGENT_TOOL_HANDLER_ERROR";
                 };
                 step.complete(outcome == Outcome.DENIED ? AgentRunStep.Status.DENIED : AgentRunStep.Status.FAILED,
@@ -644,6 +654,9 @@ public class ToolGatewayService {
             item.put("riskLevel", tool.getRiskLevel().name());
             item.put("operationClass", operationClass.name());
             item.put("requiresApproval", tool.isRequiresApproval());
+            boolean supported = handlerRegistry.contains(tool.getHandlerKey())
+                    && handlerRegistry.require(tool.getHandlerKey()).implemented();
+            item.put("supported", supported);
             item.put("inputSchema", tool.getInputSchema());
             item.put("outputSchema", tool.getOutputSchema());
             tools.add(item);
@@ -685,9 +698,18 @@ public class ToolGatewayService {
         return null;
     }
 
-    static String callDigest(String toolCode, Map<String, Object> arguments, UUID runId, String callId) {
+    /**
+     * Canonical approval binding digest: sha256(canonicalJson([toolCode, arguments,
+     * runId, callId, taskId, agentVersionId])). JsonHashing.canonicalJson sorts object
+     * keys, strips insignificant whitespace and normalises BigDecimal scale, so the
+     * same logical arguments produce the same digest regardless of JSON key order or
+     * numeric representation (1 vs 1.0 stays distinct - clients must send stable types).
+     */
+    static String callDigest(String toolCode, Map<String, Object> arguments, UUID runId, String callId,
+                             UUID taskId, UUID agentVersionId) {
         return JsonHashing.sha256Hex(JsonHashing.canonicalJson(List.of(
-                toolCode, arguments == null ? Map.of() : arguments, runId.toString(), callId)));
+                toolCode, arguments == null ? Map.of() : arguments, runId.toString(), callId,
+                taskId.toString(), agentVersionId.toString())));
     }
 
     private static boolean isWriteTool(AgentTool tool) {

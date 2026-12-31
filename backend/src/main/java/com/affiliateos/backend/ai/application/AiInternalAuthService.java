@@ -101,11 +101,18 @@ public class AiInternalAuthService {
     }
 
     private void consumeNonce(String key, Instant now) {
-        if (usedNonces.size() > MAX_NONCE_ENTRIES) {
+        if (usedNonces.size() >= MAX_NONCE_ENTRIES) {
             usedNonces.entrySet().removeIf(entry -> !entry.getValue().isAfter(now));
+            if (usedNonces.size() >= MAX_NONCE_ENTRIES) {
+                // Fail closed instead of evicting live nonces (evicting would reopen a replay window).
+                throw new InternalAuthException();
+            }
         }
-        Instant expiresAt = now.plus(properties.getNonceTtl());
         Duration ttl = properties.getNonceTtl();
+        if (ttl == null || ttl.isZero() || ttl.isNegative()) {
+            throw new InternalAuthException();
+        }
+        Instant expiresAt = now.plus(ttl);
         Instant[] seen = new Instant[1];
         usedNonces.compute(key, (ignored, previous) -> {
             if (previous != null && previous.isAfter(now)) {
@@ -115,9 +122,6 @@ public class AiInternalAuthService {
             return expiresAt;
         });
         if (seen[0] != null) {
-            throw new InternalAuthException();
-        }
-        if (ttl.isZero() || ttl.isNegative()) {
             throw new InternalAuthException();
         }
     }

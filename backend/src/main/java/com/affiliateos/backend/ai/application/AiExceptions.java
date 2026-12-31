@@ -349,6 +349,28 @@ public final class AiExceptions {
         }
     }
 
+    /** Tool handler exists but is an explicit stub (4.8.4 content stubs; real wiring in 4.8.6). */
+    public static class AgentToolNotImplementedException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentToolNotImplementedException() {
+            super("The tool is registered but not implemented yet.");
+        }
+
+        @Override
+        public String code() {
+            return "AGENT_TOOL_NOT_IMPLEMENTED";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.NOT_IMPLEMENTED;
+        }
+
+        @Override
+        public String title() {
+            return "Tool not implemented";
+        }
+    }
+
     /** Unexpected handler failure; rendered as a generic 500 (no internals leaked). */
     public static class AgentToolExecutionException extends RuntimeException implements ErrorCodeCarrier {
         public AgentToolExecutionException() {
