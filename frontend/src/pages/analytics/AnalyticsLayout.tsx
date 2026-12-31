@@ -1,30 +1,34 @@
 import { NavLink, Outlet } from 'react-router';
+import { useCan } from '@/features/workspace/workspace-context';
 import { cn } from '@/lib/utils';
 
 const TABS = [
-  { to: 'overview', label: '概览' },
-  { to: 'performance', label: '表现' },
-  { to: 'revenue', label: '收入' },
-  { to: 'anomalies', label: '异常' },
-  { to: 'exports', label: '导出' },
-];
+  { to: 'overview', label: '概览', permission: undefined },
+  { to: 'performance', label: '表现', permission: undefined },
+  { to: 'revenue', label: '收入', permission: undefined },
+  { to: 'anomalies', label: '异常', permission: undefined },
+  { to: 'exports', label: '导出', permission: 'analytics:export' },
+] as const;
 
 /**
- * Analytics 模块布局（4.10；仅只读骨架/占位）：子导航 + Outlet；路由守卫 analytics:read（OWNER/ADMIN）。
- * 数据接口就绪后替换占位；收入/利润相关页面在利润披露口径确认（R3-05）前保持禁用态。
+ * Analytics 模块布局（4.10）：子导航 + Outlet；路由守卫 analytics:read（OWNER/ADMIN）；导出需 analytics:export。
+ * 收入（R3-05 利润口径）/ 异常（4.10.5 未接入）仍为占位/门禁态；概览/表现/导出已接 4.10.4/4.10.6。
  */
 export function AnalyticsLayout() {
+  const canExport = useCan('analytics:export');
+  const tabs = TABS.filter((tab) => !tab.permission || canExport);
+
   return (
     <div className="space-y-4">
       <div>
         <p className="text-xs text-muted-foreground">工作区 / Analytics</p>
         <h1 className="text-xl font-semibold">Analytics</h1>
         <p className="text-sm text-muted-foreground">
-          数据看板、表现、收入、异常与导出；各页面在数据接口就绪后开放（当前为只读占位）。
+          数据看板、表现、收入、异常与导出；收入/异常在与口径确认后开放。
         </p>
       </div>
       <nav aria-label="Analytics 子导航" className="flex flex-wrap gap-1 border-b">
-        {TABS.map((tab) => (
+        {tabs.map((tab) => (
           <NavLink
             key={tab.to}
             to={tab.to}
