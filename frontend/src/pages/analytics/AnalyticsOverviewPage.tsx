@@ -34,26 +34,40 @@ import {
   TableWrapper,
 } from '@/components/ui/table';
 import { useCan } from '@/features/workspace/workspace-context';
+import { useI18n } from '@/i18n/useI18n';
+import type { MessageKey } from '@/i18n';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import { statusLabel } from '@/lib/statusLabels';
 import { useUrlQuery } from '@/lib/url-state';
 import { Pagination } from '@/components/Pagination';
 
+type TFn = (key: MessageKey, params?: Record<string, string | number>) => string;
+
 const SOURCES = [
-  { key: 'cost', label: '费用数据' },
-  { key: 'conversion', label: '转化数据' },
-  { key: 'revenue', label: '收入数据' },
+  { key: 'cost', labelKey: 'analytics.overview.source.cost' },
+  { key: 'conversion', labelKey: 'analytics.overview.source.conversion' },
+  { key: 'revenue', labelKey: 'analytics.overview.source.revenue' },
 ] as const;
 
-const WEEK_DAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+const WEEK_DAY_KEYS: MessageKey[] = [
+  'analytics.weekday.mon',
+  'analytics.weekday.tue',
+  'analytics.weekday.wed',
+  'analytics.weekday.thu',
+  'analytics.weekday.fri',
+  'analytics.weekday.sat',
+  'analytics.weekday.sun',
+];
 
-function lagText(seconds: number | null): string {
+function lagText(seconds: number | null, t: TFn): string {
   if (seconds === null || seconds === undefined) return '—';
-  if (seconds < 60) return `${seconds} 秒`;
-  if (seconds < 3600) return `${Math.round(seconds / 60)} 分钟`;
-  if (seconds < 86400) return `${(seconds / 3600).toFixed(1)} 小时`;
-  return `${(seconds / 86400).toFixed(1)} 天`;
+  if (seconds < 60) return t('analytics.overview.lag.seconds', { n: seconds });
+  if (seconds < 3600) return t('analytics.overview.lag.minutes', { n: Math.round(seconds / 60) });
+  if (seconds < 86400) {
+    return t('analytics.overview.lag.hours', { n: (seconds / 3600).toFixed(1) });
+  }
+  return t('analytics.overview.lag.days', { n: (seconds / 86400).toFixed(1) });
 }
 
 function runBadgeVariant(status: string): BadgeVariant {
@@ -72,21 +86,22 @@ function runBadgeVariant(status: string): BadgeVariant {
   }
 }
 
-function refreshErrorText(error: unknown): string {
+function refreshErrorText(error: unknown, t: TFn): string {
   if (isApiError(error)) {
     if (error.status === 409 || error.code === 'ANALYTICS_REFRESH_IN_PROGRESS') {
-      return '已有刷新正在执行，请稍后再试。';
+      return t('analytics.overview.manual.errRunning');
     }
     if (error.status === 400) {
-      return '刷新窗口参数无效（开始日期不能晚于结束日期，窗口最多 366 天）。';
+      return t('analytics.overview.manual.errWindow');
     }
     return error.message;
   }
-  return '刷新失败，请稍后重试。';
+  return t('analytics.overview.manual.errFailed');
 }
 
 /** 数据新鲜度卡（GET /data-freshness）：三源新鲜度 + 整体状态 + 最近刷新。 */
 function FreshnessCard({ ws }: { ws: string }) {
+  const { t } = useI18n();
   const query = useQuery({
     queryKey: queryKeys.analytics.freshness(ws),
     queryFn: () => getAnalyticsFreshness(ws),
@@ -95,17 +110,21 @@ function FreshnessCard({ ws }: { ws: string }) {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">数据新鲜度</h2>
+          <h2 className="text-base font-semibold">{t('analytics.overview.freshness.title')}</h2>
         </CardTitle>
-        <CardDescription>
-          各数据源最近成功刷新时间、最大指标日与延迟；整体是否需要刷新。
-        </CardDescription>
+        <CardDescription>{t('analytics.overview.freshness.desc')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {query.isPending ? <PageSkeleton label="正在加载数据新鲜度…" rows={2} /> : null}
+        {query.isPending ? (
+          <PageSkeleton label={t('analytics.overview.freshness.loading')} rows={2} />
+        ) : null}
         {query.isError ? (
           <ErrorState
-            message={isApiError(query.error) ? query.error.message : '加载数据新鲜度失败'}
+            message={
+              isApiError(query.error)
+                ? query.error.message
+                : t('analytics.overview.freshness.loadFailed')
+            }
             code={isApiError(query.error) ? query.error.code : undefined}
             onRetry={() => void query.refetch()}
           />
@@ -117,23 +136,26 @@ function FreshnessCard({ ws }: { ws: string }) {
 }
 
 function FreshnessBody({ data }: { data: AnalyticsFreshness }) {
+  const { t } = useI18n();
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">整体状态</span>
+        <span className="text-muted-foreground">{t('analytics.overview.overallStatus')}</span>
         <Badge variant={data.overallStale ? 'warning' : 'success'}>
-          {data.overallStale ? '需要刷新' : '数据新鲜'}
+          {data.overallStale
+            ? t('analytics.overview.needsRefresh')
+            : t('analytics.overview.dataFresh')}
         </Badge>
       </div>
       <TableWrapper>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>数据源</TableHead>
-              <TableHead>最近成功</TableHead>
-              <TableHead>最大指标日</TableHead>
-              <TableHead>延迟</TableHead>
-              <TableHead>状态</TableHead>
+              <TableHead>{t('analytics.overview.col.source')}</TableHead>
+              <TableHead>{t('analytics.overview.col.lastSuccess')}</TableHead>
+              <TableHead>{t('analytics.overview.col.maxMetricDate')}</TableHead>
+              <TableHead>{t('analytics.overview.col.lag')}</TableHead>
+              <TableHead>{t('analytics.overview.col.status')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -141,17 +163,19 @@ function FreshnessBody({ data }: { data: AnalyticsFreshness }) {
               const state = data[source.key];
               return (
                 <TableRow key={source.key}>
-                  <TableCell>{source.label}</TableCell>
+                  <TableCell>{t(source.labelKey)}</TableCell>
                   <TableCell>{formatDateTime(state.lastSuccessAt)}</TableCell>
                   <TableCell>{state.maxMetricDate ?? '—'}</TableCell>
-                  <TableCell>{lagText(state.lagSeconds)}</TableCell>
+                  <TableCell>{lagText(state.lagSeconds, t)}</TableCell>
                   <TableCell>
                     {state.lastSuccessAt === null ? (
-                      <Badge variant="secondary">尚未刷新</Badge>
+                      <Badge variant="secondary">
+                        {t('analytics.overview.status.notRefreshed')}
+                      </Badge>
                     ) : state.stale ? (
-                      <Badge variant="warning">已过期</Badge>
+                      <Badge variant="warning">{t('analytics.overview.status.stale')}</Badge>
                     ) : (
-                      <Badge variant="success">新鲜</Badge>
+                      <Badge variant="success">{t('analytics.overview.status.fresh')}</Badge>
                     )}
                   </TableCell>
                 </TableRow>
@@ -166,6 +190,7 @@ function FreshnessBody({ data }: { data: AnalyticsFreshness }) {
 
 /** 手动刷新卡（POST /refresh；Phase A 同步返回 200；409 已有刷新在执行）。 */
 function ManualRefreshCard({ ws }: { ws: string }) {
+  const { t, locale } = useI18n();
   const canManage = useCan('analytics:manage');
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -183,14 +208,16 @@ function ManualRefreshCard({ ws }: { ws: string }) {
       setRefreshError(null);
       toast.success(
         result.status === 'SUCCEEDED'
-          ? '刷新已完成。'
-          : `刷新结束：${statusLabel(result.status)}。`,
+          ? t('analytics.overview.manual.refreshCompleted')
+          : t('analytics.overview.manual.refreshEnded', {
+              status: statusLabel(result.status, locale),
+            }),
       );
       // 刷新后一并重取新鲜度、刷新记录、指标卡（概览）等 analytics 命名空间数据（手动刷新，不轮询）
       await queryClient.invalidateQueries({ queryKey: queryKeys.analytics.all(ws) });
     },
     onError: (error) => {
-      setRefreshError(refreshErrorText(error));
+      setRefreshError(refreshErrorText(error, t));
     },
   });
 
@@ -199,12 +226,12 @@ function ManualRefreshCard({ ws }: { ws: string }) {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">手动刷新</h2>
+            <h2 className="text-base font-semibold">{t('analytics.overview.manual.title')}</h2>
           </CardTitle>
-          <CardDescription>重新计算指标数据（同步执行，完成后刷新新鲜度与记录）。</CardDescription>
+          <CardDescription>{t('analytics.overview.manual.descReadOnly')}</CardDescription>
         </CardHeader>
         <CardContent>
-          <p className="text-sm text-muted-foreground">只读：手动刷新需要管理权限。</p>
+          <p className="text-sm text-muted-foreground">{t('analytics.overview.manual.readOnly')}</p>
         </CardContent>
       </Card>
     );
@@ -214,11 +241,9 @@ function ManualRefreshCard({ ws }: { ws: string }) {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">手动刷新</h2>
+          <h2 className="text-base font-semibold">{t('analytics.overview.manual.title')}</h2>
         </CardTitle>
-        <CardDescription>
-          重新计算指标数据；同步执行，点击后等待完成（不自动轮询）。窗口留空时按服务端默认范围。
-        </CardDescription>
+        <CardDescription>{t('analytics.overview.manual.desc')}</CardDescription>
       </CardHeader>
       <CardContent>
         <form
@@ -231,7 +256,9 @@ function ManualRefreshCard({ ws }: { ws: string }) {
           }}
         >
           <div className="space-y-1.5">
-            <Label htmlFor="analytics-window-from">窗口开始（可选）</Label>
+            <Label htmlFor="analytics-window-from">
+              {t('analytics.overview.manual.windowFrom')}
+            </Label>
             <Input
               id="analytics-window-from"
               type="date"
@@ -240,7 +267,7 @@ function ManualRefreshCard({ ws }: { ws: string }) {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="analytics-window-to">窗口结束（可选）</Label>
+            <Label htmlFor="analytics-window-to">{t('analytics.overview.manual.windowTo')}</Label>
             <Input
               id="analytics-window-to"
               type="date"
@@ -249,7 +276,7 @@ function ManualRefreshCard({ ws }: { ws: string }) {
             />
           </div>
           <Button type="submit" loading={mutation.isPending}>
-            立即刷新
+            {t('analytics.overview.manual.refreshNow')}
           </Button>
         </form>
         {refreshError ? (
@@ -258,7 +285,7 @@ function ManualRefreshCard({ ws }: { ws: string }) {
           </p>
         ) : null}
         <p className="mt-3 text-xs text-muted-foreground">
-          刷新完成后可查看下方刷新记录；同一工作区同时只允许一个刷新在执行。
+          {t('analytics.overview.manual.footnote')}
         </p>
       </CardContent>
     </Card>
@@ -267,6 +294,7 @@ function ManualRefreshCard({ ws }: { ws: string }) {
 
 /** 刷新记录卡（GET /refresh-runs，Spring 分页）。 */
 function RefreshRunsCard({ ws }: { ws: string }) {
+  const { t, locale } = useI18n();
   const canManage = useCan('analytics:manage');
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(10);
@@ -282,26 +310,32 @@ function RefreshRunsCard({ ws }: { ws: string }) {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">刷新记录</h2>
+          <h2 className="text-base font-semibold">{t('analytics.overview.runs.title')}</h2>
         </CardTitle>
-        <CardDescription>最近的手动/定时刷新运行；显示窗口、结果与写入行数。</CardDescription>
+        <CardDescription>{t('analytics.overview.runs.desc')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
-        {query.isPending ? <PageSkeleton label="正在加载刷新记录…" rows={3} /> : null}
+        {query.isPending ? (
+          <PageSkeleton label={t('analytics.overview.runs.loading')} rows={3} />
+        ) : null}
         {query.isError ? (
           <ErrorState
-            message={isApiError(query.error) ? query.error.message : '加载刷新记录失败'}
+            message={
+              isApiError(query.error)
+                ? query.error.message
+                : t('analytics.overview.runs.loadFailed')
+            }
             code={isApiError(query.error) ? query.error.code : undefined}
             onRetry={() => void query.refetch()}
           />
         ) : null}
         {query.data && runs.length === 0 ? (
           <EmptyState
-            title="暂无刷新记录"
+            title={t('analytics.overview.runs.emptyTitle')}
             description={
               canManage
-                ? '点击「立即刷新」后在此查看刷新记录。'
-                : '管理员手动刷新后会在此显示记录。'
+                ? t('analytics.overview.runs.emptyManage')
+                : t('analytics.overview.runs.emptyReadOnly')
             }
           />
         ) : null}
@@ -310,12 +344,12 @@ function RefreshRunsCard({ ws }: { ws: string }) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>时间</TableHead>
-                  <TableHead>触发</TableHead>
-                  <TableHead>状态</TableHead>
-                  <TableHead>窗口</TableHead>
-                  <TableHead>结果</TableHead>
-                  <TableHead>记录 ID</TableHead>
+                  <TableHead>{t('analytics.overview.runs.col.time')}</TableHead>
+                  <TableHead>{t('analytics.overview.runs.col.trigger')}</TableHead>
+                  <TableHead>{t('analytics.overview.runs.col.status')}</TableHead>
+                  <TableHead>{t('analytics.overview.runs.col.window')}</TableHead>
+                  <TableHead>{t('analytics.overview.runs.col.result')}</TableHead>
+                  <TableHead>{t('analytics.overview.runs.col.id')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -324,16 +358,22 @@ function RefreshRunsCard({ ws }: { ws: string }) {
                     <TableCell className="whitespace-nowrap">
                       {formatDateTime(run.createdAt)}
                     </TableCell>
-                    <TableCell>{statusLabel(run.triggerType)}</TableCell>
+                    <TableCell>{statusLabel(run.triggerType, locale)}</TableCell>
                     <TableCell>
-                      <Badge variant={runBadgeVariant(run.status)}>{statusLabel(run.status)}</Badge>
+                      <Badge variant={runBadgeVariant(run.status)}>
+                        {statusLabel(run.status, locale)}
+                      </Badge>
                     </TableCell>
                     <TableCell className="whitespace-nowrap">
                       {run.windowFrom ?? '—'} ~ {run.windowTo ?? '—'}
                     </TableCell>
                     <TableCell className="text-xs">
-                      成功 {run.daysSucceeded} / 共 {run.daysTotal} 天（失败 {run.daysFailed}）·
-                      写入 {run.rowsWritten} 行
+                      {t('analytics.overview.runs.result', {
+                        succeeded: run.daysSucceeded,
+                        total: run.daysTotal,
+                        failed: run.daysFailed,
+                        rows: run.rowsWritten,
+                      })}
                       {run.errorSummary ? (
                         <p
                           className="mt-1 max-w-md break-all text-destructive"
@@ -383,6 +423,7 @@ function ReportingSettingsCard({
   settings: ReportingSettings;
   canManage: boolean;
 }) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [timezone, setTimezone] = useState(settings.displayTimezone);
@@ -397,16 +438,16 @@ function ReportingSettingsCard({
       }),
     onSuccess: async () => {
       setSaveError(null);
-      toast.success('显示设置已保存。');
+      toast.success(t('analytics.overview.settings.saved'));
       await queryClient.invalidateQueries({ queryKey: queryKeys.analytics.settings(ws) });
     },
     onError: (error) => {
       setSaveError(
         isApiError(error) && error.status === 400
-          ? '显示设置无效：时区需为有效时区（如 Asia/Shanghai），周起始日需为 1–7。'
+          ? t('analytics.overview.settings.invalid')
           : isApiError(error)
             ? error.message
-            : '保存显示设置失败，请稍后重试。',
+            : t('analytics.overview.settings.saveFailed'),
       );
     },
   });
@@ -415,9 +456,9 @@ function ReportingSettingsCard({
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">显示设置</h2>
+          <h2 className="text-base font-semibold">{t('analytics.overview.settings.title')}</h2>
         </CardTitle>
-        <CardDescription>报表展示的时区与周起始日（影响周维度与日期展示）。</CardDescription>
+        <CardDescription>{t('analytics.overview.settings.desc')}</CardDescription>
       </CardHeader>
       <CardContent>
         <form
@@ -431,7 +472,9 @@ function ReportingSettingsCard({
         >
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="analytics-timezone">显示时区</Label>
+              <Label htmlFor="analytics-timezone">
+                {t('analytics.overview.settings.timezone')}
+              </Label>
               <Input
                 id="analytics-timezone"
                 value={timezone}
@@ -442,16 +485,18 @@ function ReportingSettingsCard({
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="analytics-week-start">周起始日</Label>
+              <Label htmlFor="analytics-week-start">
+                {t('analytics.overview.settings.weekStart')}
+              </Label>
               <Select
                 id="analytics-week-start"
                 value={weekStart}
                 disabled={!canManage}
                 onChange={(event) => setWeekStart(event.target.value)}
               >
-                {WEEK_DAYS.map((label, index) => (
-                  <option key={label} value={String(index + 1)}>
-                    {label}
+                {WEEK_DAY_KEYS.map((labelKey, index) => (
+                  <option key={labelKey} value={String(index + 1)}>
+                    {t(labelKey)}
                   </option>
                 ))}
               </Select>
@@ -465,14 +510,18 @@ function ReportingSettingsCard({
           {canManage ? (
             <div className="flex items-center gap-2">
               <Button type="submit" loading={mutation.isPending}>
-                保存显示设置
+                {t('analytics.overview.settings.save')}
               </Button>
               <span className="text-xs text-muted-foreground">
-                最近更新：{formatDateTime(settings.updatedAt)}
+                {t('analytics.overview.settings.lastUpdated', {
+                  time: formatDateTime(settings.updatedAt),
+                })}
               </span>
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">只读：修改显示设置需要管理权限。</p>
+            <p className="text-sm text-muted-foreground">
+              {t('analytics.overview.settings.readOnly')}
+            </p>
           )}
         </form>
       </CardContent>
@@ -485,6 +534,7 @@ function ReportingSettingsCard({
  * 无 currency 时用 byCurrency[]（不跨币种合并）；NULL 显示「—」。
  */
 function KpiSection({ ws }: { ws: string }) {
+  const { t } = useI18n();
   const { params, setQuery } = useUrlQuery();
   const dateFrom = params.get('dateFrom') ?? '';
   const dateTo = params.get('dateTo') ?? '';
@@ -509,7 +559,7 @@ function KpiSection({ ws }: { ws: string }) {
   const apply = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (form.dateFrom && form.dateTo && form.dateFrom > form.dateTo) {
-      setApplyError('开始日期不能晚于结束日期。');
+      setApplyError(t('analytics.common.dateOrderError'));
       return;
     }
     setApplyError(null);
@@ -534,16 +584,14 @@ function KpiSection({ ws }: { ws: string }) {
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">核心指标</h2>
+          <h2 className="text-base font-semibold">{t('analytics.overview.kpi.title')}</h2>
         </CardTitle>
-        <CardDescription>
-          按所选时间范围与币种汇总（默认最近 30 天）；不跨币种合计；缺失值显示「—」，不显示 0。
-        </CardDescription>
+        <CardDescription>{t('analytics.overview.kpi.desc')}</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         <form className="flex flex-wrap items-end gap-3" noValidate onSubmit={apply}>
           <div className="space-y-1.5">
-            <Label htmlFor="kpi-date-from">开始日期</Label>
+            <Label htmlFor="kpi-date-from">{t('analytics.common.dateFrom')}</Label>
             <Input
               id="kpi-date-from"
               type="date"
@@ -552,7 +600,7 @@ function KpiSection({ ws }: { ws: string }) {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="kpi-date-to">结束日期</Label>
+            <Label htmlFor="kpi-date-to">{t('analytics.common.dateTo')}</Label>
             <Input
               id="kpi-date-to"
               type="date"
@@ -561,19 +609,19 @@ function KpiSection({ ws }: { ws: string }) {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="kpi-currency">币种（可选）</Label>
+            <Label htmlFor="kpi-currency">{t('analytics.common.currencyOptional')}</Label>
             <Input
               id="kpi-currency"
               className="w-32"
               maxLength={3}
-              placeholder="如 USD"
+              placeholder={t('analytics.common.currencyPlaceholder')}
               value={form.currency}
               onChange={(event) => setForm({ ...form, currency: event.target.value })}
             />
           </div>
-          <Button type="submit">应用筛选</Button>
+          <Button type="submit">{t('analytics.common.apply')}</Button>
           <Button type="button" variant="outline" onClick={clear}>
-            清除筛选
+            {t('analytics.common.clear')}
           </Button>
         </form>
         {applyError ? (
@@ -581,15 +629,17 @@ function KpiSection({ ws }: { ws: string }) {
             {applyError}
           </p>
         ) : null}
-        {query.isPending ? <PageSkeleton label="正在加载指标…" rows={3} /> : null}
+        {query.isPending ? (
+          <PageSkeleton label={t('analytics.overview.kpi.loading')} rows={3} />
+        ) : null}
         {query.isError ? (
           <ErrorState
             message={
               isApiError(query.error)
                 ? query.error.status === 400
-                  ? '查询参数无效（日期范围不合法或超过 366 天）。'
+                  ? t('analytics.common.invalidQuery')
                   : query.error.message
-                : '加载核心指标失败'
+                : t('analytics.overview.kpi.loadFailed')
             }
             code={isApiError(query.error) ? query.error.code : undefined}
             onRetry={() => void query.refetch()}
@@ -604,11 +654,13 @@ function KpiSection({ ws }: { ws: string }) {
             ) : data.byCurrency.length > 0 ? (
               <div className="space-y-4">
                 <p className="text-xs text-muted-foreground">
-                  不跨币种合并：按币种分别展示（如需合并口径，请选择币种后重新查询）。
+                  {t('analytics.overview.kpi.byCurrencyNote')}
                 </p>
                 {data.byCurrency.map((bucket) => (
                   <div key={bucket.currency} className="space-y-2">
-                    <h3 className="text-sm font-medium">币种 {bucket.currency}</h3>
+                    <h3 className="text-sm font-medium">
+                      {t('analytics.overview.kpi.currencyBucket', { currency: bucket.currency })}
+                    </h3>
                     <MetricGrid
                       totals={bucket.totals}
                       kpis={bucket.kpis}
@@ -619,8 +671,8 @@ function KpiSection({ ws }: { ws: string }) {
               </div>
             ) : (
               <EmptyState
-                title="所选时间范围内暂无指标数据"
-                description="可以调整时间范围或清除币种筛选后重试；数据新鲜度与刷新记录见下方。"
+                title={t('analytics.overview.kpi.emptyTitle')}
+                description={t('analytics.overview.kpi.emptyDesc')}
               />
             )}
           </div>
@@ -637,6 +689,7 @@ function KpiSection({ ws }: { ws: string }) {
  * 收入/利润页仍为门禁禁用态（R3-05）；as-of 仍为门禁禁用态（R3-02）。
  */
 export function AnalyticsOverviewPage() {
+  const { t } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const canManage = useCan('analytics:manage');
   const settingsQuery = useQuery({
@@ -650,11 +703,15 @@ export function AnalyticsOverviewPage() {
       <FreshnessCard ws={ws} />
       <ManualRefreshCard ws={ws} />
       <RefreshRunsCard ws={ws} />
-      {settingsQuery.isPending ? <PageSkeleton label="正在加载显示设置…" rows={2} /> : null}
+      {settingsQuery.isPending ? (
+        <PageSkeleton label={t('analytics.overview.settings.loading')} rows={2} />
+      ) : null}
       {settingsQuery.isError ? (
         <ErrorState
           message={
-            isApiError(settingsQuery.error) ? settingsQuery.error.message : '加载显示设置失败'
+            isApiError(settingsQuery.error)
+              ? settingsQuery.error.message
+              : t('analytics.overview.settings.loadFailed')
           }
           code={isApiError(settingsQuery.error) ? settingsQuery.error.code : undefined}
           onRetry={() => void settingsQuery.refetch()}
