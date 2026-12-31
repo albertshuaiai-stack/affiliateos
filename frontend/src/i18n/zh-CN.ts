@@ -355,6 +355,47 @@ export const zhCN = {
   'analytics.weekday.fri': '周五',
   'analytics.weekday.sat': '周六',
   'analytics.weekday.sun': '周日',
+
+  'settings.breadcrumb': '工作区 / 设置',
+  'settings.title': '设置',
+  'settings.desc':
+    '个人资料、成员与角色、邀请、工作区信息、审计日志与集成配置；只显示你有权限查看的分区。',
+  'settings.navAria': '设置子导航',
+  'settings.tab.profile': '我的资料',
+  'settings.tab.members': '成员与角色',
+  'settings.tab.invitations': '邀请',
+  'settings.tab.workspace': '工作区',
+  'settings.tab.audit': '审计日志',
+  'settings.tab.integrations': '集成与流量源',
+  'settings.workspace.title': '工作区信息',
+  'settings.workspace.desc': '只读展示：修改工作区名称 / 删除 / 转让工作区暂未开放（不提供入口）。',
+  'settings.workspace.name': '名称',
+  'settings.workspace.slug': '标识（slug）',
+  'settings.workspace.status': '状态',
+  'settings.workspace.tech': '技术信息',
+  'settings.workspace.id': '工作区 ID：{id}',
+  'settings.workspace.secret': '配置密钥：由环境变量配置（不展示值）。',
+  'settings.workspace.notFound': '当前工作区信息未在列表中返回；可刷新重试或切换工作区后再看。',
+  'settings.invitations.title': '创建邀请',
+  'settings.invitations.desc':
+    '输入对方邮箱生成一次性邀请链接；对方使用该链接登录后即可接受邀请并加入工作区。邀请链接仅显示一次。',
+  'settings.invitations.email': '邮箱',
+  'settings.invitations.submit': '创建邀请',
+  'settings.invitations.errEmail': '请输入有效的邮箱地址（最多 320 个字符）。',
+  'settings.invitations.errMember': '该邮箱已是工作区成员，无需重复邀请。',
+  'settings.invitations.errFailed': '创建邀请失败，请稍后重试',
+  'settings.invitations.created': '邀请已创建；邀请链接仅显示一次，请立即复制保存。',
+  'settings.invitations.records': '邀请记录',
+  'settings.invitations.recordsNote':
+    '邀请记录查询暂未开放（接口尚未提供）：当前可创建邀请；如需撤销未接受的邀请，请保留创建时返回的邀请信息并联系管理员处理。',
+  'settings.invitations.reveal.title': '邀请已创建：邀请链接仅显示一次',
+  'settings.invitations.reveal.desc':
+    '邀请 {email}；有效期至 {expiresAt}。请把链接发给对方：对方登录后打开即可接受邀请。',
+  'settings.invitations.reveal.warning':
+    '如链接丢失，请重新创建邀请（旧链接仍有效，直至过期或被使用）。',
+  'settings.switcher.aria': '切换工作区',
+  'settings.switcher.loadFailed': '工作区列表加载失败',
+  'settings.switcher.all': '全部工作区',
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

@@ -2,6 +2,7 @@ import type { ChangeEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { listWorkspaces } from '@/api/workspaces';
+import { useI18n } from '@/i18n/useI18n';
 import { queryKeys } from '@/lib/queryKeys';
 
 /**
@@ -11,6 +12,7 @@ import { queryKeys } from '@/lib/queryKeys';
  * - 新 ws 的 G1 权限上下文随路由变化重新拉取。
  */
 export function WorkspaceSwitcher({ currentWorkspaceId }: { currentWorkspaceId: string }) {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
   const queryClient = useQueryClient();
@@ -30,7 +32,7 @@ export function WorkspaceSwitcher({ currentWorkspaceId }: { currentWorkspaceId: 
   return (
     <div className="flex items-center gap-2 text-sm">
       <select
-        aria-label="切换工作区"
+        aria-label={t('settings.switcher.aria')}
         className="h-8 rounded-md border border-input bg-background px-2 text-sm"
         value={currentWorkspaceId}
         onChange={handleChange}
@@ -44,14 +46,14 @@ export function WorkspaceSwitcher({ currentWorkspaceId }: { currentWorkspaceId: 
       </select>
       {query.isError ? (
         <span className="text-xs text-destructive" role="status">
-          工作区列表加载失败
+          {t('settings.switcher.loadFailed')}
         </span>
       ) : null}
       <Link
         to="/choose-workspace"
         className="text-xs text-primary underline-offset-4 hover:underline"
       >
-        全部工作区
+        {t('settings.switcher.all')}
       </Link>
     </div>
   );

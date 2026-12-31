@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { useI18n } from '@/i18n/useI18n';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 
@@ -26,6 +27,7 @@ interface RevealedInvite {
  * 对方用该链接登录后接受（`/invite/:token`）。
  */
 export function InvitationsPage() {
+  const { t } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const queryClient = useQueryClient();
   const toast = useToast();
@@ -38,7 +40,7 @@ export function InvitationsPage() {
     event.preventDefault();
     const trimmed = email.trim();
     if (trimmed === '' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed) || trimmed.length > 320) {
-      setError('请输入有效的邮箱地址（最多 320 个字符）。');
+      setError(t('settings.invitations.errEmail'));
       return;
     }
     setSubmitting(true);
@@ -55,12 +57,12 @@ export function InvitationsPage() {
       });
       setEmail('');
       await queryClient.invalidateQueries({ queryKey: queryKeys.audit.all(ws) });
-      toast.success('邀请已创建；邀请链接仅显示一次，请立即复制保存。');
+      toast.success(t('settings.invitations.created'));
     } catch (caught) {
       if (isApiError(caught) && caught.code === 'DATA_CONFLICT') {
-        setError('该邮箱已是工作区成员，无需重复邀请。');
+        setError(t('settings.invitations.errMember'));
       } else {
-        setError(isApiError(caught) ? caught.message : '创建邀请失败，请稍后重试');
+        setError(isApiError(caught) ? caught.message : t('settings.invitations.errFailed'));
       }
     } finally {
       setSubmitting(false);
@@ -72,11 +74,9 @@ export function InvitationsPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">创建邀请</h2>
+            <h2 className="text-base font-semibold">{t('settings.invitations.title')}</h2>
           </CardTitle>
-          <CardDescription>
-            输入对方邮箱生成一次性邀请链接；对方使用该链接登录后即可接受邀请并加入工作区。邀请链接仅显示一次。
-          </CardDescription>
+          <CardDescription>{t('settings.invitations.desc')}</CardDescription>
         </CardHeader>
         <CardContent>
           <form
@@ -85,7 +85,7 @@ export function InvitationsPage() {
             noValidate
           >
             <div className="space-y-1.5">
-              <Label htmlFor="invite-email">邮箱</Label>
+              <Label htmlFor="invite-email">{t('settings.invitations.email')}</Label>
               <Input
                 id="invite-email"
                 type="email"
@@ -104,7 +104,7 @@ export function InvitationsPage() {
               ) : null}
             </div>
             <Button type="submit" size="sm" loading={submitting}>
-              创建邀请
+              {t('settings.invitations.submit')}
             </Button>
           </form>
         </CardContent>
@@ -113,20 +113,23 @@ export function InvitationsPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">邀请记录</h2>
+            <h2 className="text-base font-semibold">{t('settings.invitations.records')}</h2>
           </CardTitle>
         </CardHeader>
         <CardContent className="text-sm text-muted-foreground">
-          邀请记录查询暂未开放（接口尚未提供）：当前可创建邀请；如需撤销未接受的邀请，请保留创建时返回的邀请信息并联系管理员处理。
+          {t('settings.invitations.recordsNote')}
         </CardContent>
       </Card>
 
       {revealed ? (
         <SecretRevealDialog
-          title="邀请已创建：邀请链接仅显示一次"
-          description={`邀请 ${revealed.email}；有效期至 ${formatDateTime(revealed.expiresAt)}。请把链接发给对方：对方登录后打开即可接受邀请。`}
+          title={t('settings.invitations.reveal.title')}
+          description={t('settings.invitations.reveal.desc', {
+            email: revealed.email,
+            expiresAt: formatDateTime(revealed.expiresAt),
+          })}
           secret={revealed.link}
-          warning="如链接丢失，请重新创建邀请（旧链接仍有效，直至过期或被使用）。"
+          warning={t('settings.invitations.reveal.warning')}
           onClose={() => setRevealed(null)}
         />
       ) : null}

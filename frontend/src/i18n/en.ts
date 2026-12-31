@@ -377,4 +377,50 @@ export const en: Record<MessageKey, string> = {
   'analytics.weekday.fri': 'Fri',
   'analytics.weekday.sat': 'Sat',
   'analytics.weekday.sun': 'Sun',
+
+  'settings.breadcrumb': 'Workspace / Settings',
+  'settings.title': 'Settings',
+  'settings.desc':
+    'Profile, members and roles, invitations, workspace details, audit log and integrations. Only sections you have permission to view are shown.',
+  'settings.navAria': 'Settings sections',
+  'settings.tab.profile': 'Profile',
+  'settings.tab.members': 'Members & roles',
+  'settings.tab.invitations': 'Invitations',
+  'settings.tab.workspace': 'Workspace',
+  'settings.tab.audit': 'Audit log',
+  'settings.tab.integrations': 'Integrations & traffic sources',
+  'settings.workspace.title': 'Workspace details',
+  'settings.workspace.desc':
+    'Read-only: renaming, deleting or transferring the workspace is not available yet.',
+  'settings.workspace.name': 'Name',
+  'settings.workspace.slug': 'Slug',
+  'settings.workspace.status': 'Status',
+  'settings.workspace.tech': 'Technical details',
+  'settings.workspace.id': 'Workspace ID: {id}',
+  'settings.workspace.secret':
+    'Configuration secrets come from environment variables (values are never shown).',
+  'settings.workspace.notFound':
+    'This workspace was not returned in the list. Refresh and retry, or switch workspaces.',
+  'settings.invitations.title': 'Create invitation',
+  'settings.invitations.desc':
+    "Enter the invitee's email to create a one-time invitation link. They sign in through the link to accept and join the workspace. The link is shown only once.",
+  'settings.invitations.email': 'Email',
+  'settings.invitations.submit': 'Create invitation',
+  'settings.invitations.errEmail': 'Enter a valid email address (at most 320 characters).',
+  'settings.invitations.errMember':
+    'This email is already a workspace member — no need to invite again.',
+  'settings.invitations.errFailed': 'Failed to create the invitation. Please try again later.',
+  'settings.invitations.created':
+    'Invitation created. The link is shown only once — copy and save it now.',
+  'settings.invitations.records': 'Invitations',
+  'settings.invitations.recordsNote':
+    'Invitation history is not available yet (no list API). You can create invitations now; to revoke an unaccepted invitation, keep the details returned at creation and contact an administrator.',
+  'settings.invitations.reveal.title': 'Invitation created: the link is shown only once',
+  'settings.invitations.reveal.desc':
+    'Invitation for {email}; valid until {expiresAt}. Send the link to the invitee — they open it after signing in to accept.',
+  'settings.invitations.reveal.warning':
+    'If the link is lost, create a new invitation (the old link stays valid until it expires or is used).',
+  'settings.switcher.aria': 'Switch workspace',
+  'settings.switcher.loadFailed': 'Failed to load workspaces',
+  'settings.switcher.all': 'All workspaces',
 };
