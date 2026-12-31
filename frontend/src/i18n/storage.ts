@@ -38,6 +38,12 @@ export function writeStored(key: string, value: string | null): void {
   try {
     window.localStorage.setItem(key, value);
     persistent = true;
+    // 双源一致：localStorage 写成功后清掉可能残留的 sessionStorage 副本（避免清掉 local 后读到陈旧值）
+    try {
+      window.sessionStorage.removeItem(key);
+    } catch {
+      // ignore
+    }
     return;
   } catch {
     persistent = false;

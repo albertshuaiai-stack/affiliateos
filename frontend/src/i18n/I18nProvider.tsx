@@ -1,17 +1,8 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
   LANG_STORAGE_KEY,
   SUPPORTED_LOCALES,
   detectLocale,
-  getCurrentLocale,
   normalizeLocale,
   persistLocale,
   setCurrentLocale,
@@ -19,6 +10,7 @@ import {
   type Locale,
   type MessageKey,
 } from './index';
+import { I18nContext, type I18nContextValue } from './useI18n';
 import {
   TZ_STORAGE_KEY,
   browserTimeZone,
@@ -27,44 +19,7 @@ import {
   setTimeZoneOverride as writeTimeZoneOverride,
 } from './timezone';
 
-export interface I18nContextValue {
-  locale: Locale;
-  setLocale: (locale: Locale) => void;
-  /** 当前语言翻译（模板 `{param}` 插值）；缺 key 回退 zh-CN 再回退 key。 */
-  t: (key: MessageKey, params?: Record<string, string | number>) => string;
-  /** 当前生效的显示时区（手动覆盖 > 浏览器 IANA）。 */
-  timeZone: string;
-  /** 浏览器 IANA 时区（自动基准）。 */
-  browserTz: string;
-  /** 手动覆盖（null = 自动）。 */
-  timeZoneOverride: string | null;
-  /** 设置手动覆盖（null = 恢复自动）；非法 IANA 回退自动；持久化到 ao.tz。 */
-  setTimeZoneOverride: (value: string | null) => void;
-}
-
-const I18nContext = createContext<I18nContextValue | null>(null);
-
-/** 无 Provider 时的回退（单元测试里单独渲染组件）；用模块级当前语言。 */
-function fallbackValue(): I18nContextValue {
-  const locale = getCurrentLocale();
-  const browser = browserTimeZone();
-  const override = getTimeZoneOverride();
-  return {
-    locale,
-    setLocale: (next) => {
-      setCurrentLocale(next);
-      persistLocale(next);
-    },
-    t: (key, params) => tFor(locale, key, params),
-    timeZone: override ?? browser,
-    browserTz: browser,
-    timeZoneOverride: override,
-    setTimeZoneOverride: (value) => {
-      writeTimeZoneOverride(value);
-    },
-  };
-}
-
+/** 语言/显示时区 Provider（locale 切换即时生效、不刷新、不失效 queryClient；storage 跨标签同步）。 */
 export function I18nProvider({ children }: { children: ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(() => {
     const initial = detectLocale();
@@ -125,15 +80,4 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
-}
-
-/** 组件内使用：订阅语言/时区变化（语言切换即时重渲染；不失效 queryClient）。 */
-export function useI18n(): I18nContextValue {
-  const context = useContext(I18nContext);
-  return context ?? fallbackValue();
-}
-
-/** 只要翻译函数时使用（等价 useI18n().t）。 */
-export function useT(): (key: MessageKey, params?: Record<string, string | number>) => string {
-  return useI18n().t;
 }

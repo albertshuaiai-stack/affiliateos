@@ -1,7 +1,7 @@
 import { Link } from 'react-router';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { useI18n } from '@/i18n/I18nProvider';
+import { useI18n } from '@/i18n/useI18n';
 
 /** 403 页面（设计 §4.3）：不展示内部 code/堆栈，不泄露资源是否存在。embedded 用于 AppShell 内渲染。 */
 export function ForbiddenPage({ embedded = false }: { embedded?: boolean }) {

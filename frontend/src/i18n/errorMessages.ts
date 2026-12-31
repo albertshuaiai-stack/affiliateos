@@ -44,6 +44,26 @@ export const errorMessages: Record<string, string> = {
   TRAFFIC_SOURCE_NOT_FOUND: '流量源不存在或已不可用',
   CAMPAIGN_MAPPING_CONFLICT: '该外部实体已映射到其他 Campaign',
   LAUNCH_PAYLOAD_INCOMPLETE: 'Launch payload 不完整，无法创建任务',
+  // 4.10 Analytics（4.10.2/4.10.4/4.10.5/4.10.6 实际 code）
+  INVALID_ANALYTICS_REQUEST: '请求参数无效，请检查后重试',
+  INVALID_ANALYTICS_STATE: '操作与当前状态冲突，请刷新后重试',
+  ANALYTICS_REFRESH_IN_PROGRESS: '已有刷新正在执行，请稍后再试',
+  ANALYTICS_EXPORT_QUOTA_EXCEEDED: '导出配额或并发超限，请稍后再试',
+  ANALYTICS_EXPORT_NOT_READY: '导出尚未完成，请稍后刷新再试',
+  ANALYTICS_EXPORT_FAILED: '导出失败',
+  ANALYTICS_EXPORT_EXPIRED: '导出文件已过期（保留 7 天），请重新创建导出',
+  ANALYTICS_EXPORT_NOT_FOUND: '导出任务不存在或已无权访问',
+  ANALYTICS_ANOMALY_NOT_FOUND: '异常记录不存在或已无权访问',
+  // 通用 HTTP 状态（与 genericStatusMessages 同文；便于 error 双语表 key 对齐）
+  HTTP_400: '请求有误，请检查后重试',
+  HTTP_401: '登录状态已失效，请重新登录',
+  HTTP_403: '没有权限执行该操作',
+  HTTP_404: '资源不存在或无权访问',
+  HTTP_409: '操作与当前状态冲突，请刷新后重试',
+  HTTP_413: '提交内容过大',
+  HTTP_429: '操作过于频繁，请稍后重试',
+  HTTP_500: '服务器内部错误，请稍后重试',
+  HTTP_503: '服务暂不可用，请稍后重试',
 };
 
 /** 错误码 → English 文案（i18n v1.4；与中文表同 key；未知 code 用通用文案，不用后端中文 detail）。 */
@@ -92,6 +112,17 @@ export const errorMessagesEn: Record<string, string> = {
   TRAFFIC_SOURCE_NOT_FOUND: 'Traffic source not found or unavailable.',
   CAMPAIGN_MAPPING_CONFLICT: 'This external entity is already mapped to another campaign.',
   LAUNCH_PAYLOAD_INCOMPLETE: 'The launch payload is incomplete; the task cannot be created.',
+  INVALID_ANALYTICS_REQUEST: 'Invalid request parameters. Please check and try again.',
+  INVALID_ANALYTICS_STATE:
+    'The action conflicts with the current state. Please refresh and try again.',
+  ANALYTICS_REFRESH_IN_PROGRESS: 'A refresh is already running. Please try again later.',
+  ANALYTICS_EXPORT_QUOTA_EXCEEDED:
+    'Export quota or concurrency limit exceeded. Please try again later.',
+  ANALYTICS_EXPORT_NOT_READY: 'The export is not ready yet. Refresh and try again shortly.',
+  ANALYTICS_EXPORT_FAILED: 'The export failed.',
+  ANALYTICS_EXPORT_EXPIRED: 'The export file has expired (kept for 7 days). Create a new export.',
+  ANALYTICS_EXPORT_NOT_FOUND: 'Export job not found or you no longer have access.',
+  ANALYTICS_ANOMALY_NOT_FOUND: 'Anomaly not found or you no longer have access.',
   NETWORK_ERROR: 'Network error. Check your connection and try again.',
   HTTP_400: 'Invalid request. Please check and try again.',
   HTTP_401: 'Your session has expired. Please sign in again.',

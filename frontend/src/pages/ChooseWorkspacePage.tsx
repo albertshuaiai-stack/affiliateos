@@ -15,7 +15,7 @@ import { LogoutButton } from '@/features/auth/LogoutButton';
 import { useAuthMe } from '@/features/auth/useAuthMe';
 import { createWorkspaceSchema, type CreateWorkspaceValues } from '@/features/auth/schemas';
 import { rememberWorkspace } from '@/features/workspace/last-workspace';
-import { useI18n } from '@/i18n/I18nProvider';
+import { useI18n } from '@/i18n/useI18n';
 import { useDocumentTitle } from '@/i18n/useDocumentTitle';
 import { env } from '@/lib/env';
 import { queryKeys } from '@/lib/queryKeys';

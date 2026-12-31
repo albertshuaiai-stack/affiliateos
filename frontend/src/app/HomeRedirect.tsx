@@ -5,7 +5,7 @@ import { listWorkspaces } from '@/api/workspaces';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { getLastWorkspace } from '@/features/workspace/last-workspace';
-import { useI18n } from '@/i18n/I18nProvider';
+import { useI18n } from '@/i18n/useI18n';
 import { queryKeys } from '@/lib/queryKeys';
 
 /**

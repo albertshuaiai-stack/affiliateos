@@ -13,7 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { loginSchema, type LoginValues } from '@/features/auth/schemas';
 import { clearSessionExpired, hasSessionExpiredNotice } from '@/features/auth/session-expired';
-import { useI18n } from '@/i18n/I18nProvider';
+import { useI18n } from '@/i18n/useI18n';
 import { useDocumentTitle } from '@/i18n/useDocumentTitle';
 import { env } from '@/lib/env';
 import { sanitizeNextPath } from '@/lib/navigation';

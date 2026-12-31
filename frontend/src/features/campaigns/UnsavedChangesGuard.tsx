@@ -1,7 +1,7 @@
 import { useEffect, type MutableRefObject } from 'react';
 import { useBlocker } from 'react-router';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { useI18n } from '@/i18n/I18nProvider';
+import { useI18n } from '@/i18n/useI18n';
 
 /**
  * 未保存变更提醒（组件规范 §7.4；小舍 P2）：

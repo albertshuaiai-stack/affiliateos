@@ -6,7 +6,7 @@ import { getWorkspaceMe } from '@/api/workspaces';
 import { ErrorState } from '@/components/feedback/ErrorState';
 import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { ForbiddenPage } from '@/pages/ForbiddenPage';
-import { useI18n } from '@/i18n/I18nProvider';
+import { useI18n } from '@/i18n/useI18n';
 import { queryKeys } from '@/lib/queryKeys';
 import { rememberWorkspace } from './last-workspace';
 import { WorkspaceMeContext } from './workspace-context';

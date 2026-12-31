@@ -1,6 +1,6 @@
 import type { AnalyticsKpis, AnalyticsReportMeta, AnalyticsTotals } from '@/api/analytics';
 import { Badge } from '@/components/ui/badge';
-import { useI18n } from '@/i18n/I18nProvider';
+import { useI18n } from '@/i18n/useI18n';
 import { formatDateTime } from '@/lib/format';
 import { dataStateLabel, flagLabel } from '@/lib/statusLabels';
 import {

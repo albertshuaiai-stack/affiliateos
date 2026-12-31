@@ -21,8 +21,18 @@ import {
 } from '@/lib/statusLabels';
 import { en } from './en';
 import { zhCN, type MessageKey } from './zh-CN';
-import { LANG_STORAGE_KEY, detectLocale, normalizeLocale, setCurrentLocale, tFor } from './index';
-import { I18nProvider, useI18n } from './I18nProvider';
+import {
+  LANG_STORAGE_KEY,
+  detectLocale,
+  normalizeLocale,
+  persistLocale,
+  readPersistedLocale,
+  setCurrentLocale,
+  tFor,
+} from './index';
+import { errorMessages, errorMessagesEn } from './errorMessages';
+import { I18nProvider } from './I18nProvider';
+import { useI18n } from './useI18n';
 import {
   TZ_STORAGE_KEY,
   browserTimeZone,
@@ -42,6 +52,7 @@ afterEach(() => {
   setCurrentLocale('zh-CN');
   setTimeZoneOverride(null);
   window.localStorage.setItem(LANG_STORAGE_KEY, 'zh-CN');
+  window.sessionStorage.removeItem(LANG_STORAGE_KEY);
   window.localStorage.removeItem(TZ_STORAGE_KEY);
   vi.restoreAllMocks();
 });
@@ -299,5 +310,88 @@ describe('I18nProvider：即时切换、持久化、跨标签、html lang', () =
       </I18nProvider>,
     );
     expect(screen.getByTestId('locale').textContent).toBe('en');
+  });
+});
+
+describe('P2 加固：ao.lang 双源一致 / 语言检测边界 / 错误表对账', () => {
+  it('localStorage 写成功后清掉 session 残留；读取优先 local（清掉 local 不回落陈旧 session）', () => {
+    window.sessionStorage.setItem(LANG_STORAGE_KEY, 'zh-CN');
+    persistLocale('en');
+    expect(window.localStorage.getItem(LANG_STORAGE_KEY)).toBe('en');
+    expect(window.sessionStorage.getItem(LANG_STORAGE_KEY)).toBeNull();
+    window.localStorage.removeItem(LANG_STORAGE_KEY);
+    setBrowserLanguage('en-US', ['en-US']);
+    expect(detectLocale()).toBe('en');
+    expect(readPersistedLocale()).toBeNull();
+
+    // localStorage 不可用 → 落 sessionStorage；读回一致
+    const original = Storage.prototype.setItem;
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (
+      this: Storage,
+      key: string,
+      value: string,
+    ) {
+      if (this === window.localStorage) throw new Error('quota');
+      original.call(this, key, value);
+    });
+    window.localStorage.removeItem(LANG_STORAGE_KEY);
+    window.sessionStorage.removeItem(LANG_STORAGE_KEY);
+    persistLocale('zh-CN');
+    spy.mockRestore();
+    expect(window.localStorage.getItem(LANG_STORAGE_KEY)).toBeNull();
+    expect(window.sessionStorage.getItem(LANG_STORAGE_KEY)).toBe('zh-CN');
+    expect(readPersistedLocale()).toBe('zh-CN');
+  });
+
+  it('语言检测边界：languages 空数组 → 回退 language；und/非法 → en；zh-HK/zh-TW → zh-CN', () => {
+    window.localStorage.removeItem(LANG_STORAGE_KEY);
+    window.sessionStorage.removeItem(LANG_STORAGE_KEY);
+    setBrowserLanguage('zh-TW', []);
+    expect(detectLocale()).toBe('zh-CN');
+    setBrowserLanguage('und', ['und']);
+    expect(detectLocale()).toBe('en');
+    setBrowserLanguage('', ['']);
+    expect(detectLocale()).toBe('en');
+    setBrowserLanguage('zh-HK', ['zh-HK', 'en']);
+    expect(detectLocale()).toBe('zh-CN');
+    // languages 缺失/undefined → 回退 navigator.language
+    Object.defineProperty(window.navigator, 'languages', {
+      value: undefined,
+      configurable: true,
+    });
+    setBrowserLanguage('zh-CN', ['zh-CN']);
+    Object.defineProperty(window.navigator, 'languages', {
+      value: undefined,
+      configurable: true,
+    });
+    expect(detectLocale()).toBe('zh-CN');
+  });
+
+  it('错误表 zh/en key 完全一致；含 4.10 analytics code；en 未知 code 不显示中文 detail', () => {
+    expect(Object.keys(errorMessagesEn).sort()).toEqual(Object.keys(errorMessages).sort());
+    for (const code of [
+      'INVALID_ANALYTICS_REQUEST',
+      'INVALID_ANALYTICS_STATE',
+      'ANALYTICS_REFRESH_IN_PROGRESS',
+      'ANALYTICS_EXPORT_QUOTA_EXCEEDED',
+      'ANALYTICS_EXPORT_NOT_READY',
+      'ANALYTICS_EXPORT_FAILED',
+      'ANALYTICS_EXPORT_EXPIRED',
+      'ANALYTICS_EXPORT_NOT_FOUND',
+      'ANALYTICS_ANOMALY_NOT_FOUND',
+      'NETWORK_ERROR',
+    ]) {
+      expect(typeof errorMessages[code]).toBe('string');
+      expect(typeof errorMessagesEn[code]).toBe('string');
+    }
+    expect(problemMessage('ANALYTICS_EXPORT_QUOTA_EXCEEDED', 429, undefined, 'en')).toBe(
+      'Export quota or concurrency limit exceeded. Please try again later.',
+    );
+    expect(problemMessage('ANALYTICS_EXPORT_QUOTA_EXCEEDED', 429, undefined, 'zh-CN')).toBe(
+      '导出配额或并发超限，请稍后再试',
+    );
+    expect(problemMessage('ANALYTICS_ANOMALY_NOT_FOUND', 404, undefined, 'en')).toBe(
+      'Anomaly not found or you no longer have access.',
+    );
   });
 });

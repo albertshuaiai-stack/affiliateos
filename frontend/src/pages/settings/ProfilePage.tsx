@@ -4,7 +4,7 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { useAuthMe } from '@/features/auth/useAuthMe';
 import { useWorkspaceMe } from '@/features/workspace/workspace-context';
-import { useI18n } from '@/i18n/I18nProvider';
+import { useI18n } from '@/i18n/useI18n';
 import { timeZoneBadge, timeZoneOptions } from '@/i18n/timezone';
 import { useDocumentTitle } from '@/i18n/useDocumentTitle';
 import { roleLabel, statusLabel } from '@/lib/statusLabels';

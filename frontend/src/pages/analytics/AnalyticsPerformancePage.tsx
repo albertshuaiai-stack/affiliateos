@@ -28,7 +28,7 @@ import {
   formatRatioPercent,
 } from '@/features/analytics/format';
 import { ReportDisclosure, ReportMetaBar } from '@/features/analytics/report';
-import { useI18n } from '@/i18n/I18nProvider';
+import { useI18n } from '@/i18n/useI18n';
 import { queryKeys } from '@/lib/queryKeys';
 import { readPageParams, useUrlQuery } from '@/lib/url-state';
 

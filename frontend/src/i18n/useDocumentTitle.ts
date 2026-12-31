@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { APP_NAME, type MessageKey } from './index';
-import { useI18n } from './I18nProvider';
+import { useI18n } from './useI18n';
 
 /**
  * 页面标题（设计 §6.6：document.title 随语言更新）。

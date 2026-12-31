@@ -1,6 +1,6 @@
 import { EmptyState } from '@/components/feedback/EmptyState';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { useI18n } from '@/i18n/I18nProvider';
+import { useI18n } from '@/i18n/useI18n';
 
 /**
  * 收入报表（4.10 revenue，`/analytics/revenue`）：

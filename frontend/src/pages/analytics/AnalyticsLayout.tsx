@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from 'react-router';
 import { useCan } from '@/features/workspace/workspace-context';
-import { useI18n } from '@/i18n/I18nProvider';
+import { useI18n } from '@/i18n/useI18n';
 import { useDocumentTitle } from '@/i18n/useDocumentTitle';
 import type { MessageKey } from '@/i18n';
 import { cn } from '@/lib/utils';
