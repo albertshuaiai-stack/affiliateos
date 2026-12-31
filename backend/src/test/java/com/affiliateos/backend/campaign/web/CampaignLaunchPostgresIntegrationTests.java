@@ -403,6 +403,22 @@ class CampaignLaunchPostgresIntegrationTests {
                 .andExpect(jsonPath("$.code").value("INVALID_LAUNCH_TASK_STATE"));
         assertEquals(1, count("SELECT COUNT(*) FROM launch_task_results WHERE task_id = ?", taskId));
         assertEquals(2, count("SELECT COUNT(*) FROM campaign_ad_mappings WHERE campaign_id = ?", campaignId));
+        // identical replay after terminal success -> 200 idempotent no-op (no new result/mapping/audit)
+        String replayPayload = "{\"claimToken\":\"" + claimToken + "\"," + bodyBase
+                + ",\"trackingTemplate\":\"" + TEMPLATE + "\","
+                + "\"requestSummary\":{\"action\":\"CREATE_CAMPAIGN\"},"
+                + "\"responseSummary\":{\"googleAdsCampaignId\":\"111\"},"
+                + "\"httpStatus\":200,\"rawHash\":\"" + "f".repeat(64) + "\","
+                + "\"startedAt\":\"2026-01-01T00:00:00Z\",\"finishedAt\":\"2026-01-01T00:00:02Z\"}";
+        mockMvc.perform(post(MACHINE + "/{taskId}/results", taskId).header(TOKEN_HEADER, token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(replayPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.attempt").value(1));
+        assertEquals(1, count("SELECT COUNT(*) FROM launch_task_results WHERE task_id = ?", taskId));
+        assertEquals(2, count("SELECT COUNT(*) FROM campaign_ad_mappings WHERE campaign_id = ?", campaignId));
+        assertEquals(1, auditCount(workspace.getId(), "CAMPAIGN_GOOGLE_ADS_REGISTERED"));
 
         // expired claim can be reclaimed with a rotated token; old token is rejected
         String secondCampaign = createCampaign(owner, workspace, offer);
