@@ -538,4 +538,56 @@ export const en: Record<MessageKey, string> = {
   'firstRun.step.data.desc':
     'The data module is coming later; this step lights up when a postback arrives.',
   'firstRun.step.data.hint': 'Lights up automatically when a postback arrives.',
+
+  'members.desc':
+    'Members and roles: suspend/reactivate (reversible), remove (irreversible), replace all roles. A workspace keeps at least one Owner.',
+  'members.includeRemoved': 'Include removed members',
+  'members.loading': 'Loading members…',
+  'members.loadFailed': 'Failed to load members',
+  'members.col.displayName': 'Name',
+  'members.col.email': 'Email',
+  'members.col.roles': 'Roles',
+  'members.col.status': 'Status',
+  'members.col.joinedAt': 'Joined',
+  'members.col.actions': 'Actions',
+  'members.me': ' (me)',
+  'members.removed': 'Removed',
+  'members.readOnly': 'Read-only',
+  'members.emptyTitle': 'No members match the filters',
+  'members.emptyDesc':
+    'Toggle "Include removed members" to see more, or clear pagination and try again.',
+  'members.action.suspend': 'Suspend',
+  'members.action.reactivate': 'Reactivate',
+  'members.action.roles': 'Roles',
+  'members.action.leave': 'Leave workspace',
+  'members.action.remove': 'Remove',
+  'members.confirm.suspend.title': 'Suspend this member?',
+  'members.confirm.suspend.desc':
+    '{name}: once suspended, this member cannot access the workspace; you can reactivate them anytime.',
+  'members.confirm.reactivate.title': 'Reactivate this member?',
+  'members.confirm.reactivate.desc':
+    '{name}: after reactivation, this member can access the workspace again.',
+  'members.confirm.leave.title': 'Leave the workspace?',
+  'members.confirm.leave.desc':
+    'Leaving removes your access to this workspace; this cannot be undone (an administrator must invite you again).',
+  'members.confirm.leave.confirmLabel': 'Leave',
+  'members.confirm.remove.title': 'Remove this member?',
+  'members.confirm.remove.desc':
+    '{name}: once removed, this member loses access to the workspace; this cannot be undone.',
+  'members.confirm.remove.confirmLabel': 'Remove',
+  'members.err.lastOwner': 'At least one Owner must remain.',
+  'members.err.state': 'Membership status has changed. Please refresh and try again.',
+  'members.err.failed': 'Action failed. Please try again later.',
+  'members.err.rolesEmpty': 'Select at least one role.',
+  'members.err.rolesFailed': 'Failed to save roles. Please try again later.',
+  'members.toast.suspended': 'Member suspended.',
+  'members.toast.reactivated': 'Member reactivated.',
+  'members.toast.left': 'You left the workspace.',
+  'members.toast.removed': 'Member removed.',
+  'members.toast.rolesUpdated': 'Roles updated (full replacement).',
+  'members.rolesDialog.title': 'Edit roles (full replacement)',
+  'members.rolesDialog.desc':
+    '{name}: saving replaces all existing roles with the selected ones; at least one role is required.',
+  'members.rolesDialog.cancel': 'Cancel',
+  'members.rolesDialog.save': 'Save roles',
 };

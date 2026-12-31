@@ -32,6 +32,8 @@ import {
 } from '@/components/ui/table';
 import { useAuthMe } from '@/features/auth/useAuthMe';
 import { useCan } from '@/features/workspace/workspace-context';
+import { useI18n } from '@/i18n/useI18n';
+import type { MessageKey } from '@/i18n';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import { roleLabel } from '@/lib/statusLabels';
@@ -39,12 +41,14 @@ import { useUrlQuery } from '@/lib/url-state';
 
 const ALL_ROLES = ['OWNER', 'ADMIN', 'MEMBER'] as const;
 
-/** 409 LAST_OWNER_PROTECTION → 用户语言（其它错误用后端 message）。 */
-function memberError(error: unknown, fallback: string): string {
+type TFn = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+/** 409 LAST_OWNER_PROTECTION → 当前语言（其它错误用后端 message / fallback）。 */
+function memberError(error: unknown, fallback: string, t: TFn): string {
   if (isApiError(error)) {
-    if (error.code === 'LAST_OWNER_PROTECTION') return '至少保留一名所有者。';
+    if (error.code === 'LAST_OWNER_PROTECTION') return t('members.err.lastOwner');
     if (error.code === 'INVALID_WORKSPACE_MEMBER_STATE') {
-      return '成员状态已变化，请刷新后重试。';
+      return t('members.err.state');
     }
     return error.message || fallback;
   }
@@ -59,6 +63,7 @@ type RowAction = { kind: 'suspend' | 'reactivate' | 'remove' | 'leave'; member: 
  * 末位所有者保护：409 LAST_OWNER_PROTECTION → 「至少保留一名所有者。」
  */
 export function MembersPage() {
+  const { t, locale } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -99,26 +104,26 @@ export function MembersPage() {
     try {
       if (rowAction.kind === 'suspend') {
         await suspendMember(ws, rowAction.member.userId);
-        toast.success('已暂停该成员。');
+        toast.success(t('members.toast.suspended'));
       } else if (rowAction.kind === 'reactivate') {
         await reactivateMember(ws, rowAction.member.userId);
-        toast.success('已恢复该成员。');
+        toast.success(t('members.toast.reactivated'));
       } else {
         await removeMember(ws, rowAction.member.userId);
         if (rowAction.kind === 'leave') {
-          toast.success('已离开工作区。');
+          toast.success(t('members.toast.left'));
           setRowAction(null);
           await invalidateMembers();
           await queryClient.invalidateQueries({ queryKey: queryKeys.workspaces() });
           navigate('/choose-workspace');
           return;
         }
-        toast.success('已移除该成员。');
+        toast.success(t('members.toast.removed'));
       }
       await invalidateMembers();
       setRowAction(null);
     } catch (error) {
-      setActionError(memberError(error, '操作失败，请稍后重试'));
+      setActionError(memberError(error, t('members.err.failed'), t));
     } finally {
       setActionPending(false);
     }
@@ -133,7 +138,7 @@ export function MembersPage() {
   const saveRoles = async () => {
     if (!roleTarget) return;
     if (roleDraft.length === 0) {
-      setRoleError('请至少选择一个角色。');
+      setRoleError(t('members.err.rolesEmpty'));
       return;
     }
     setRolePending(true);
@@ -141,10 +146,10 @@ export function MembersPage() {
     try {
       await updateMemberRoles(ws, roleTarget.userId, roleDraft);
       await invalidateMembers();
-      toast.success('已更新角色（全量替换）。');
+      toast.success(t('members.toast.rolesUpdated'));
       setRoleTarget(null);
     } catch (error) {
-      setRoleError(memberError(error, '保存角色失败，请稍后重试'));
+      setRoleError(memberError(error, t('members.err.rolesFailed'), t));
     } finally {
       setRolePending(false);
     }
@@ -159,35 +164,35 @@ export function MembersPage() {
     const name = rowAction.member.displayName || rowAction.member.email;
     if (rowAction.kind === 'suspend') {
       return {
-        title: '暂停该成员？',
-        description: `${name}：暂停后该成员无法访问本工作区；可随时恢复。`,
-        confirmLabel: '暂停',
+        title: t('members.confirm.suspend.title'),
+        description: t('members.confirm.suspend.desc', { name }),
+        confirmLabel: t('members.action.suspend'),
         danger: false,
         acknowledge: false,
       };
     }
     if (rowAction.kind === 'reactivate') {
       return {
-        title: '恢复该成员？',
-        description: `${name}：恢复后可重新访问本工作区。`,
-        confirmLabel: '恢复',
+        title: t('members.confirm.reactivate.title'),
+        description: t('members.confirm.reactivate.desc', { name }),
+        confirmLabel: t('members.action.reactivate'),
         danger: false,
         acknowledge: false,
       };
     }
     if (rowAction.kind === 'leave') {
       return {
-        title: '离开工作区？',
-        description: '离开后将失去对本工作区的访问；不可恢复（需要管理员重新邀请）。',
-        confirmLabel: '离开',
+        title: t('members.confirm.leave.title'),
+        description: t('members.confirm.leave.desc'),
+        confirmLabel: t('members.confirm.leave.confirmLabel'),
         danger: true,
         acknowledge: true,
       };
     }
     return {
-      title: '移除该成员？',
-      description: `${name}：移除后该成员将失去对本工作区的访问；不可恢复。`,
-      confirmLabel: '移除',
+      title: t('members.confirm.remove.title'),
+      description: t('members.confirm.remove.desc', { name }),
+      confirmLabel: t('members.confirm.remove.confirmLabel'),
       danger: true,
       acknowledge: true,
     };
@@ -196,10 +201,7 @@ export function MembersPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          成员与角色：暂停 /
-          恢复（可恢复）、移除（不可恢复）、角色全量替换；工作区至少保留一名所有者。
-        </p>
+        <p className="text-sm text-muted-foreground">{t('members.desc')}</p>
         {canManage ? (
           <label className="flex items-center gap-2 text-sm">
             <input
@@ -210,16 +212,16 @@ export function MembersPage() {
                 setQuery({ includeRemoved: event.target.checked ? '1' : null, page: null })
               }
             />
-            <span>含已移除成员</span>
+            <span>{t('members.includeRemoved')}</span>
           </label>
         ) : null}
       </div>
 
       {listQuery.isPending ? (
-        <PageSkeleton label="正在加载成员…" />
+        <PageSkeleton label={t('members.loading')} />
       ) : listQuery.isError ? (
         <ErrorState
-          message={isApiError(listQuery.error) ? listQuery.error.message : '加载成员列表失败'}
+          message={isApiError(listQuery.error) ? listQuery.error.message : t('members.loadFailed')}
           code={isApiError(listQuery.error) ? listQuery.error.code : undefined}
           onRetry={() => {
             void listQuery.refetch();
@@ -233,12 +235,12 @@ export function MembersPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>显示名</TableHead>
-                      <TableHead>邮箱</TableHead>
-                      <TableHead>角色</TableHead>
-                      <TableHead>状态</TableHead>
-                      <TableHead>加入时间</TableHead>
-                      <TableHead>操作</TableHead>
+                      <TableHead>{t('members.col.displayName')}</TableHead>
+                      <TableHead>{t('members.col.email')}</TableHead>
+                      <TableHead>{t('members.col.roles')}</TableHead>
+                      <TableHead>{t('members.col.status')}</TableHead>
+                      <TableHead>{t('members.col.joinedAt')}</TableHead>
+                      <TableHead>{t('members.col.actions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -251,7 +253,9 @@ export function MembersPage() {
                             <TableCell>
                               <span className="font-medium">{member.displayName || '—'}</span>
                               {self ? (
-                                <span className="ml-1 text-xs text-muted-foreground">（我）</span>
+                                <span className="ml-1 text-xs text-muted-foreground">
+                                  {t('members.me')}
+                                </span>
                               ) : null}
                             </TableCell>
                             <TableCell>
@@ -269,7 +273,7 @@ export function MembersPage() {
                                     key={role.code}
                                     className="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground"
                                   >
-                                    {roleLabel(role.code)}
+                                    {roleLabel(role.code, locale)}
                                   </span>
                                 ))}
                               </div>
@@ -282,7 +286,9 @@ export function MembersPage() {
                             </TableCell>
                             <TableCell>
                               {removed ? (
-                                <span className="text-xs text-muted-foreground">已移除</span>
+                                <span className="text-xs text-muted-foreground">
+                                  {t('members.removed')}
+                                </span>
                               ) : canManage ? (
                                 <div className="flex flex-wrap gap-2">
                                   {member.status === 'ACTIVE' ? (
@@ -294,7 +300,7 @@ export function MembersPage() {
                                         setRowAction({ kind: 'suspend', member });
                                       }}
                                     >
-                                      暂停
+                                      {t('members.action.suspend')}
                                     </Button>
                                   ) : null}
                                   {member.status === 'SUSPENDED' ? (
@@ -306,7 +312,7 @@ export function MembersPage() {
                                         setRowAction({ kind: 'reactivate', member });
                                       }}
                                     >
-                                      恢复
+                                      {t('members.action.reactivate')}
                                     </Button>
                                   ) : null}
                                   {canManageRoles ? (
@@ -315,7 +321,7 @@ export function MembersPage() {
                                       variant="outline"
                                       onClick={() => openRoleDialog(member)}
                                     >
-                                      角色
+                                      {t('members.action.roles')}
                                     </Button>
                                   ) : null}
                                   {self ? (
@@ -327,7 +333,7 @@ export function MembersPage() {
                                         setRowAction({ kind: 'leave', member });
                                       }}
                                     >
-                                      离开工作区
+                                      {t('members.action.leave')}
                                     </Button>
                                   ) : (
                                     <Button
@@ -338,7 +344,7 @@ export function MembersPage() {
                                         setRowAction({ kind: 'remove', member });
                                       }}
                                     >
-                                      移除
+                                      {t('members.action.remove')}
                                     </Button>
                                   )}
                                 </div>
@@ -352,10 +358,12 @@ export function MembersPage() {
                                     setRowAction({ kind: 'leave', member });
                                   }}
                                 >
-                                  离开工作区
+                                  {t('members.action.leave')}
                                 </Button>
                               ) : (
-                                <span className="text-xs text-muted-foreground">只读</span>
+                                <span className="text-xs text-muted-foreground">
+                                  {t('members.readOnly')}
+                                </span>
                               )}
                             </TableCell>
                           </TableRow>
@@ -364,8 +372,8 @@ export function MembersPage() {
                     ) : (
                       <TableEmpty colSpan={6}>
                         <EmptyState
-                          title="没有符合条件的成员"
-                          description="可以切换「含已移除成员」查看，或清除分页后重试。"
+                          title={t('members.emptyTitle')}
+                          description={t('members.emptyDesc')}
                         />
                       </TableEmpty>
                     )}
@@ -417,11 +425,12 @@ export function MembersPage() {
         pending={rolePending}
       >
         <h2 id="member-roles-title" className="text-base font-semibold">
-          修改角色（全量替换）
+          {t('members.rolesDialog.title')}
         </h2>
         <p className="mt-2 text-sm text-muted-foreground">
-          {roleTarget?.displayName || roleTarget?.email}
-          ：提交后将用所选角色替换原有全部角色；至少保留一个角色。
+          {t('members.rolesDialog.desc', {
+            name: roleTarget?.displayName || roleTarget?.email || '',
+          })}
         </p>
         <div className="mt-3 space-y-2">
           {ALL_ROLES.map((code) => (
@@ -438,7 +447,7 @@ export function MembersPage() {
                   setRoleDraft(next);
                 }}
               />
-              <span>{roleLabel(code)}</span>
+              <span>{roleLabel(code, locale)}</span>
             </label>
           ))}
         </div>
@@ -459,10 +468,10 @@ export function MembersPage() {
               setRoleError(null);
             }}
           >
-            取消
+            {t('members.rolesDialog.cancel')}
           </Button>
           <Button loading={rolePending} onClick={() => void saveRoles()}>
-            保存角色
+            {t('members.rolesDialog.save')}
           </Button>
         </div>
       </Dialog>
