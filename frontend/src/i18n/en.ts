@@ -222,4 +222,68 @@ export const en: Record<MessageKey, string> = {
   'analytics.revenue.gateTitle': 'Revenue report is not available yet',
   'analytics.revenue.gateDesc':
     'Revenue and profit definitions are still being confirmed. Profit-related metrics are hidden to avoid misinterpretation. Once confirmed, revenue views by time / Offer / Campaign / network will appear here.',
+
+  'analytics.exports.create.title': 'Create export',
+  'analytics.exports.create.desc':
+    'Generates a CSV asynchronously (kept for 7 days). Includes backend disclosure lines and data-state columns. Consumers should skip lines starting with #.',
+  'analytics.exports.reportType': 'Report type',
+  'analytics.exports.type.overviewTrend': 'Overview trend (daily metrics)',
+  'analytics.exports.type.campaignPerformance': 'Campaign performance (per campaign, daily)',
+  'analytics.exports.submit': 'Create export',
+  'analytics.exports.note':
+    'Only "Overview trend" and "Campaign performance" are supported. Dates are required and the range can be at most 366 days.',
+  'analytics.exports.err.missingDates': 'Select both the start and end date.',
+  'analytics.exports.err.range': 'The export range can be at most 366 days.',
+  'analytics.exports.err.currency': 'Currency must be 3 letters (e.g. USD).',
+  'analytics.exports.err.quota':
+    'The daily export quota is used up (or too many exports are running). Please try again later.',
+  'analytics.exports.err.badRequest':
+    'Invalid export parameters (dates required, start not after end, at most 366 days, 3-letter currency).',
+  'analytics.exports.err.forbidden': 'You do not have export permission.',
+  'analytics.exports.err.createFailed': 'Failed to create the export. Please try again later.',
+  'analytics.exports.created': 'Export job created ({status}). Check its progress here later.',
+  'analytics.exports.status.queued': 'Queued',
+  'analytics.exports.status.running': 'Generating',
+  'analytics.exports.status.succeeded': 'Completed',
+  'analytics.exports.status.failed': 'Failed',
+  'analytics.exports.status.expired': 'Expired',
+  'analytics.exports.jobs.title': 'Export jobs',
+  'analytics.exports.jobs.desc':
+    'No automatic polling: click "Refresh list" or "Refresh status" on a job. When complete, download the CSV (kept for 7 days; expired jobs must be re-created).',
+  'analytics.exports.filter.status': 'Status',
+  'analytics.exports.filter.all': 'All',
+  'analytics.exports.refreshList': 'Refresh list',
+  'analytics.exports.loading': 'Loading export jobs…',
+  'analytics.exports.loadFailed': 'Failed to load export jobs',
+  'analytics.exports.empty.title': 'No export jobs yet',
+  'analytics.exports.empty.desc':
+    'Create an export above to see its progress, row count and download button here.',
+  'analytics.exports.col.createdAt': 'Created',
+  'analytics.exports.col.reportType': 'Report type',
+  'analytics.exports.col.params': 'Parameters',
+  'analytics.exports.col.status': 'Status',
+  'analytics.exports.col.result': 'Result',
+  'analytics.exports.col.expiresAt': 'Expires at',
+  'analytics.exports.col.actions': 'Actions',
+  'analytics.exports.rows': '{rows} rows',
+  'analytics.exports.downloaded': 'downloaded {count} times',
+  'analytics.exports.failure.expired': 'This export has expired. Create a new one.',
+  'analytics.exports.failure.rowLimit':
+    'The export exceeds the row limit (200,000 rows). Narrow the date range.',
+  'analytics.exports.failure.generic': 'The export failed. Try again.',
+  'analytics.exports.download': 'Download CSV',
+  'analytics.exports.refreshJob': 'Refresh status',
+  'analytics.exports.action.expiredOnly': 'Expired — create a new one',
+  'analytics.exports.action.notDownloadable': 'Not downloadable',
+  'analytics.exports.refreshJobFailed': 'Failed to refresh the job status. Please try again later.',
+  'analytics.exports.downloadStarted': 'Download started: {filename}.',
+  'analytics.exports.downloadErr.notReady':
+    'The export is not ready yet. Refresh and try again shortly.',
+  'analytics.exports.downloadErr.expired':
+    'The export file has expired (kept for 7 days). Create a new export.',
+  'analytics.exports.downloadErr.failed': 'The export failed and cannot be downloaded.',
+  'analytics.exports.downloadErr.notFound':
+    'The export job was not found or you no longer have access.',
+  'analytics.exports.downloadErr.forbidden': 'You do not have export permission.',
+  'analytics.exports.downloadErr.generic': 'Download failed. Please try again later.',
 };

@@ -30,28 +30,38 @@ import {
   TableRow,
   TableWrapper,
 } from '@/components/ui/table';
+import { useI18n } from '@/i18n/useI18n';
+import type { MessageKey } from '@/i18n';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import { readPageParams, useUrlQuery } from '@/lib/url-state';
 
-const REPORT_TYPES: { value: AnalyticsExportReportType; label: string }[] = [
-  { value: 'OVERVIEW_TREND', label: '概览趋势（每日指标）' },
-  { value: 'CAMPAIGN_PERFORMANCE', label: 'Campaign 表现（按 Campaign 每日）' },
+type TFn = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+const REPORT_TYPE_KEYS: Record<string, MessageKey> = {
+  OVERVIEW_TREND: 'analytics.exports.type.overviewTrend',
+  CAMPAIGN_PERFORMANCE: 'analytics.exports.type.campaignPerformance',
+};
+
+const REPORT_TYPES: { value: AnalyticsExportReportType; labelKey: MessageKey }[] = [
+  { value: 'OVERVIEW_TREND', labelKey: 'analytics.exports.type.overviewTrend' },
+  { value: 'CAMPAIGN_PERFORMANCE', labelKey: 'analytics.exports.type.campaignPerformance' },
 ];
 
-const EXPORT_STATUS_LABELS: Record<string, string> = {
-  QUEUED: '排队中',
-  RUNNING: '生成中',
-  SUCCEEDED: '已完成',
-  FAILED: '失败',
-  EXPIRED: '已过期',
+const EXPORT_STATUS_KEYS: Record<string, MessageKey> = {
+  QUEUED: 'analytics.exports.status.queued',
+  RUNNING: 'analytics.exports.status.running',
+  SUCCEEDED: 'analytics.exports.status.succeeded',
+  FAILED: 'analytics.exports.status.failed',
+  EXPIRED: 'analytics.exports.status.expired',
 };
 
 const STATUS_FILTERS = ['QUEUED', 'RUNNING', 'SUCCEEDED', 'FAILED', 'EXPIRED'] as const;
 
-function exportStatusLabel(status: string | null): string {
+function exportStatusLabel(status: string | null, t: TFn): string {
   if (!status) return '—';
-  return EXPORT_STATUS_LABELS[status] ?? status;
+  const key = EXPORT_STATUS_KEYS[status];
+  return key ? t(key) : status;
 }
 
 function exportStatusVariant(status: string | null): BadgeVariant {
@@ -70,9 +80,10 @@ function exportStatusVariant(status: string | null): BadgeVariant {
   }
 }
 
-function reportTypeLabel(type: string | null): string {
+function reportTypeLabel(type: string | null, t: TFn): string {
   if (!type) return '—';
-  return REPORT_TYPES.find((item) => item.value === type)?.label ?? type;
+  const key = REPORT_TYPE_KEYS[type];
+  return key ? t(key) : type;
 }
 
 function formatFileSize(bytes: number | null): string {
@@ -90,13 +101,11 @@ function paramsText(params: Record<string, unknown> | null): string {
   return `${from} ~ ${to}${currency}`;
 }
 
-function failureText(job: AnalyticsExportJob): string | null {
-  if (job.status === 'EXPIRED') return '文件已过期，请重新创建导出。';
+function failureText(job: AnalyticsExportJob, t: TFn): string | null {
+  if (job.status === 'EXPIRED') return t('analytics.exports.failure.expired');
   if (job.status !== 'FAILED') return null;
-  if (job.errorCode === 'ROW_LIMIT_EXCEEDED') {
-    return '导出行数超过上限（200000 行），请缩小时间范围。';
-  }
-  return job.errorMessage ?? '导出失败，请重试。';
+  if (job.errorCode === 'ROW_LIMIT_EXCEEDED') return t('analytics.exports.failure.rowLimit');
+  return job.errorMessage ?? t('analytics.exports.failure.generic');
 }
 
 function createIdempotencyKey(): string {
@@ -119,48 +128,50 @@ function saveBlob(blob: Blob, filename: string): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-function createErrorText(error: unknown): string {
+function createErrorText(error: unknown, t: TFn): string {
   if (isApiError(error)) {
     if (error.status === 429 || error.code === 'ANALYTICS_EXPORT_QUOTA_EXCEEDED') {
-      return '今日导出配额已用完（或并发导出任务过多），请稍后再试。';
+      return t('analytics.exports.err.quota');
     }
-    if (error.status === 400) {
-      return '导出参数无效（日期必填、开始不晚于结束、范围最多 366 天、币种为 3 位字母）。';
-    }
-    if (error.status === 403) return '没有导出权限。';
+    if (error.status === 400) return t('analytics.exports.err.badRequest');
+    if (error.status === 403) return t('analytics.exports.err.forbidden');
     return error.message;
   }
-  return '创建导出失败，请稍后重试。';
+  return t('analytics.exports.err.createFailed');
 }
 
-function downloadErrorText(error: unknown): string {
+function downloadErrorText(error: unknown, t: TFn): string {
   if (isApiError(error)) {
-    if (error.code === 'ANALYTICS_EXPORT_NOT_READY' || error.status === 409) {
-      if (error.code === 'ANALYTICS_EXPORT_EXPIRED') {
-        return '导出文件已过期（保留 7 天），请重新创建导出。';
+    if (error.status === 409) {
+      if (error.code === 'ANALYTICS_EXPORT_EXPIRED')
+        return t('analytics.exports.downloadErr.expired');
+      if (error.code === 'ANALYTICS_EXPORT_FAILED')
+        return t('analytics.exports.downloadErr.failed');
+      if (error.code === 'ANALYTICS_EXPORT_NOT_READY') {
+        return t('analytics.exports.downloadErr.notReady');
       }
-      if (error.code === 'ANALYTICS_EXPORT_FAILED') return '导出失败，无法下载。';
-      if (error.code === 'ANALYTICS_EXPORT_NOT_READY') return '导出尚未完成，请稍后刷新再试。';
     }
     if (error.code === 'ANALYTICS_EXPORT_NOT_FOUND' || error.status === 404) {
-      return '导出任务不存在或已无权访问。';
+      return t('analytics.exports.downloadErr.notFound');
     }
-    if (error.status === 403) return '没有导出权限。';
+    if (error.status === 403) return t('analytics.exports.downloadErr.forbidden');
     return error.message;
   }
-  return '下载失败，请稍后重试。';
+  return t('analytics.exports.downloadErr.generic');
 }
 
 /**
- * 导出页（4.10.6 `/analytics/exports`；路由守卫 analytics:export；OWNER/ADMIN）：
- * 创建导出 job（reportType=OVERVIEW_TREND/CAMPAIGN_PERFORMANCE；dateFrom+dateTo 必填 ≤366 天；currency 可选；
+ * 导出页（`/analytics/exports`；路由守卫 analytics:export；OWNER/ADMIN）：
+ * 创建导出 job（OVERVIEW_TREND / CAMPAIGN_PERFORMANCE；dateFrom+dateTo 必填 ≤366 天；currency 可选；
  * Idempotency-Key 重试安全；202 → 排队中）+ 任务列表（状态筛选/分页入 URL；手动「刷新列表」/「刷新状态」，不自动轮询）+
  * 下载 CSV（fetch + JWT → Blob；token 不进 URL；7 天过期/409 中文）+ 429 配额中文；R3-05 披露由后端 CSV 文件头/列提供。
+ * i18n v1.4：全部文案走 t()（中文默认/英文可切）。
  */
 export function AnalyticsExportsPage() {
   const { ws = '' } = useParams<{ ws: string }>();
   const queryClient = useQueryClient();
   const toast = useToast();
+  const { t } = useI18n();
   const { params, setQuery } = useUrlQuery();
   const { page, size } = readPageParams(params);
   const statusFilter = params.get('status') ?? '';
@@ -204,11 +215,13 @@ export function AnalyticsExportsPage() {
     onSuccess: async (result) => {
       idemRef.current = null;
       setFormError(null);
-      toast.success(`导出任务已创建（${exportStatusLabel(result.status)}），稍后在此查看进度。`);
+      toast.success(
+        t('analytics.exports.created', { status: exportStatusLabel(result.status, t) }),
+      );
       await queryClient.invalidateQueries({ queryKey: queryKeys.analytics.exportsAll(ws) });
     },
     onError: (error) => {
-      setFormError(createErrorText(error));
+      setFormError(createErrorText(error, t));
     },
   });
 
@@ -218,7 +231,7 @@ export function AnalyticsExportsPage() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.analytics.exportsAll(ws) });
     },
     onError: () => {
-      toast.error('刷新任务状态失败，请稍后重试。');
+      toast.error(t('analytics.exports.refreshJobFailed'));
     },
   });
 
@@ -226,11 +239,11 @@ export function AnalyticsExportsPage() {
     mutationFn: (job: AnalyticsExportJob) => downloadAnalyticsExport(ws, job.exportId),
     onSuccess: async ({ blob, filename }) => {
       saveBlob(blob, filename);
-      toast.success(`已开始下载：${filename}。`);
+      toast.success(t('analytics.exports.downloadStarted', { filename }));
       await queryClient.invalidateQueries({ queryKey: queryKeys.analytics.exportsAll(ws) });
     },
     onError: (error) => {
-      const message = downloadErrorText(error);
+      const message = downloadErrorText(error, t);
       setActionError(message);
       toast.error(message);
     },
@@ -239,11 +252,11 @@ export function AnalyticsExportsPage() {
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!dateFrom || !dateTo) {
-      setFormError('请选择开始日期和结束日期。');
+      setFormError(t('analytics.exports.err.missingDates'));
       return;
     }
     if (dateFrom > dateTo) {
-      setFormError('开始日期不能晚于结束日期。');
+      setFormError(t('analytics.common.dateOrderError'));
       return;
     }
     const rangeDays =
@@ -251,11 +264,11 @@ export function AnalyticsExportsPage() {
         (Date.parse(`${dateTo}T00:00:00Z`) - Date.parse(`${dateFrom}T00:00:00Z`)) / 86_400_000,
       ) + 1;
     if (rangeDays > 366) {
-      setFormError('导出时间范围最多 366 天。');
+      setFormError(t('analytics.exports.err.range'));
       return;
     }
     if (currency.trim() && !/^[A-Za-z]{3}$/.test(currency.trim())) {
-      setFormError('币种需为 3 位字母（如 USD）。');
+      setFormError(t('analytics.exports.err.currency'));
       return;
     }
     setFormError(null);
@@ -275,16 +288,14 @@ export function AnalyticsExportsPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">创建导出</h2>
+            <h2 className="text-base font-semibold">{t('analytics.exports.create.title')}</h2>
           </CardTitle>
-          <CardDescription>
-            异步生成 CSV（文件保留 7 天）；含后端披露行与数据状态列。消费方请跳过以 # 开头的行。
-          </CardDescription>
+          <CardDescription>{t('analytics.exports.create.desc')}</CardDescription>
         </CardHeader>
         <CardContent>
           <form className="flex flex-wrap items-end gap-3" noValidate onSubmit={submit}>
             <div className="space-y-1.5">
-              <Label htmlFor="ex-report-type">报表类型</Label>
+              <Label htmlFor="ex-report-type">{t('analytics.exports.reportType')}</Label>
               <Select
                 id="ex-report-type"
                 className="w-64"
@@ -296,13 +307,13 @@ export function AnalyticsExportsPage() {
               >
                 {REPORT_TYPES.map((option) => (
                   <option key={option.value} value={option.value}>
-                    {option.label}
+                    {t(option.labelKey)}
                   </option>
                 ))}
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ex-date-from">开始日期</Label>
+              <Label htmlFor="ex-date-from">{t('analytics.common.dateFrom')}</Label>
               <Input
                 id="ex-date-from"
                 type="date"
@@ -314,7 +325,7 @@ export function AnalyticsExportsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ex-date-to">结束日期</Label>
+              <Label htmlFor="ex-date-to">{t('analytics.common.dateTo')}</Label>
               <Input
                 id="ex-date-to"
                 type="date"
@@ -326,12 +337,12 @@ export function AnalyticsExportsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ex-currency">币种（可选）</Label>
+              <Label htmlFor="ex-currency">{t('analytics.common.currencyOptional')}</Label>
               <Input
                 id="ex-currency"
                 className="w-32"
                 maxLength={3}
-                placeholder="如 USD"
+                placeholder={t('analytics.common.currencyPlaceholder')}
                 value={currency}
                 onChange={(event) => {
                   resetIdem();
@@ -340,7 +351,7 @@ export function AnalyticsExportsPage() {
               />
             </div>
             <Button type="submit" loading={createMutation.isPending}>
-              创建导出
+              {t('analytics.exports.submit')}
             </Button>
           </form>
           {formError ? (
@@ -348,36 +359,31 @@ export function AnalyticsExportsPage() {
               {formError}
             </p>
           ) : null}
-          <p className="mt-3 text-xs text-muted-foreground">
-            报表类型仅支持「概览趋势」与「Campaign 表现」；日期必填、范围最多 366 天。
-          </p>
+          <p className="mt-3 text-xs text-muted-foreground">{t('analytics.exports.note')}</p>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">导出任务</h2>
+            <h2 className="text-base font-semibold">{t('analytics.exports.jobs.title')}</h2>
           </CardTitle>
-          <CardDescription>
-            不自动轮询：可点「刷新列表」或对单个任务「刷新状态」；完成后可下载 CSV（保留 7
-            天，过期需重新创建）。
-          </CardDescription>
+          <CardDescription>{t('analytics.exports.jobs.desc')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="flex flex-wrap items-end gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor="ex-status">状态</Label>
+              <Label htmlFor="ex-status">{t('analytics.exports.filter.status')}</Label>
               <Select
                 id="ex-status"
                 className="w-36"
                 value={statusFilter}
                 onChange={(event) => setQuery({ status: event.target.value || null, page: null })}
               >
-                <option value="">全部</option>
+                <option value="">{t('analytics.exports.filter.all')}</option>
                 {STATUS_FILTERS.map((status) => (
                   <option key={status} value={status}>
-                    {exportStatusLabel(status)}
+                    {exportStatusLabel(status, t)}
                   </option>
                 ))}
               </Select>
@@ -388,7 +394,7 @@ export function AnalyticsExportsPage() {
               loading={listQuery.isFetching}
               onClick={() => void listQuery.refetch()}
             >
-              刷新列表
+              {t('analytics.exports.refreshList')}
             </Button>
           </div>
           {actionError ? (
@@ -396,18 +402,24 @@ export function AnalyticsExportsPage() {
               {actionError}
             </p>
           ) : null}
-          {listQuery.isPending ? <PageSkeleton label="正在加载导出任务…" rows={3} /> : null}
+          {listQuery.isPending ? (
+            <PageSkeleton label={t('analytics.exports.loading')} rows={3} />
+          ) : null}
           {listQuery.isError ? (
             <ErrorState
-              message={isApiError(listQuery.error) ? listQuery.error.message : '加载导出任务失败'}
+              message={
+                isApiError(listQuery.error)
+                  ? listQuery.error.message
+                  : t('analytics.exports.loadFailed')
+              }
               code={isApiError(listQuery.error) ? listQuery.error.code : undefined}
               onRetry={() => void listQuery.refetch()}
             />
           ) : null}
           {data && jobs.length === 0 ? (
             <EmptyState
-              title="暂无导出任务"
-              description="在上方创建导出后，这里会显示任务进度、行数与下载入口。"
+              title={t('analytics.exports.empty.title')}
+              description={t('analytics.exports.empty.desc')}
             />
           ) : null}
           {data && jobs.length > 0 ? (
@@ -415,26 +427,26 @@ export function AnalyticsExportsPage() {
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>创建时间</TableHead>
-                    <TableHead>报表类型</TableHead>
-                    <TableHead>参数</TableHead>
-                    <TableHead>状态</TableHead>
-                    <TableHead>结果</TableHead>
-                    <TableHead>过期时间</TableHead>
-                    <TableHead>操作</TableHead>
+                    <TableHead>{t('analytics.exports.col.createdAt')}</TableHead>
+                    <TableHead>{t('analytics.exports.col.reportType')}</TableHead>
+                    <TableHead>{t('analytics.exports.col.params')}</TableHead>
+                    <TableHead>{t('analytics.exports.col.status')}</TableHead>
+                    <TableHead>{t('analytics.exports.col.result')}</TableHead>
+                    <TableHead>{t('analytics.exports.col.expiresAt')}</TableHead>
+                    <TableHead>{t('analytics.exports.col.actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
                   {jobs.map((job) => {
                     const downloadable = job.status === 'SUCCEEDED';
                     const pending = job.status === 'QUEUED' || job.status === 'RUNNING';
-                    const failure = failureText(job);
+                    const failure = failureText(job, t);
                     return (
                       <TableRow key={job.exportId}>
                         <TableCell className="whitespace-nowrap">
                           {formatDateTime(job.createdAt)}
                         </TableCell>
-                        <TableCell>{reportTypeLabel(job.reportType)}</TableCell>
+                        <TableCell>{reportTypeLabel(job.reportType, t)}</TableCell>
                         <TableCell className="whitespace-nowrap">
                           {paramsText(job.params)}
                         </TableCell>
@@ -443,13 +455,17 @@ export function AnalyticsExportsPage() {
                             variant={exportStatusVariant(job.status)}
                             title={job.status ?? undefined}
                           >
-                            {exportStatusLabel(job.status)}
+                            {exportStatusLabel(job.status, t)}
                           </Badge>
                         </TableCell>
                         <TableCell className="text-xs">
-                          {job.rowCount !== null ? `${job.rowCount} 行 · ` : ''}
+                          {job.rowCount !== null
+                            ? `${t('analytics.exports.rows', { rows: job.rowCount })} · `
+                            : ''}
                           {formatFileSize(job.fileSizeBytes)}
-                          {job.downloadedCount > 0 ? ` · 已下载 ${job.downloadedCount} 次` : ''}
+                          {job.downloadedCount > 0
+                            ? ` · ${t('analytics.exports.downloaded', { count: job.downloadedCount })}`
+                            : ''}
                           {failure ? (
                             <p className="mt-1 max-w-xs break-words text-destructive">{failure}</p>
                           ) : null}
@@ -471,7 +487,7 @@ export function AnalyticsExportsPage() {
                                   downloadMutation.mutate(job);
                                 }}
                               >
-                                下载 CSV
+                                {t('analytics.exports.download')}
                               </Button>
                             ) : null}
                             {pending ? (
@@ -487,12 +503,14 @@ export function AnalyticsExportsPage() {
                                   refreshJobMutation.mutate(job.exportId);
                                 }}
                               >
-                                刷新状态
+                                {t('analytics.exports.refreshJob')}
                               </Button>
                             ) : null}
                             {!downloadable && !pending ? (
                               <span className="text-xs text-muted-foreground">
-                                {job.status === 'EXPIRED' ? '过期，需重新创建' : '不可下载'}
+                                {job.status === 'EXPIRED'
+                                  ? t('analytics.exports.action.expiredOnly')
+                                  : t('analytics.exports.action.notDownloadable')}
                               </span>
                             ) : null}
                           </div>
