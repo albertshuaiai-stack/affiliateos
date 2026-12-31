@@ -274,7 +274,7 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "membership_roles", "SELECT", true);
             assertPrivilege(statement, "membership_roles", "INSERT", true);
             assertPrivilege(statement, "membership_roles", "UPDATE", false);
-            assertPrivilege(statement, "membership_roles", "DELETE", false);
+            assertPrivilege(statement, "membership_roles", "DELETE", true);
 
             assertPrivilege(statement, "roles", "SELECT", true);
             assertPrivilege(statement, "roles", "INSERT", false);

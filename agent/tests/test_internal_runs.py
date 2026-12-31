@@ -239,6 +239,30 @@ def test_cancel_interrupts_inflight_model_call(settings: Settings) -> None:
         assert sink.sent[-1][1].status == "CANCELLED"
 
 
+def test_java_dispatch_payload_shape_is_accepted(client: TestClient, callback_sink: RecordingCallbackSink) -> None:
+    """Concatenation test with the Java 4.8.3 worker payload (camelCase, promptText, tools, limits)."""
+    payload = {
+        "runId": "run-java-shape",
+        "taskId": "task-1",
+        "workspaceId": "ws-1",
+        "agentVersionId": "av-1",
+        "input": {"brief": "java"},
+        "context": {"campaignId": "c1"},
+        "promptText": "Summarize java",
+        "model": "gpt-test",
+        "modelParams": {"temperature": 0},
+        "tools": [{"code": "analytics.get_overview", "operationClass": "READ"}],
+        "timeoutSeconds": 300,
+        "maxTokens": 1000,
+        "maxCost": 0.5,
+    }
+    response = _start(client, payload)
+    assert response.status_code == 202
+    view = _wait_terminal(client, "run-java-shape")
+    assert view["status"] == "SUCCEEDED"
+    assert callback_sink.sent[-1][0] == "run-java-shape"
+
+
 def test_pause_is_a_safe_point_before_completion(settings: Settings) -> None:
     gateway, sink, app = _slow_client(settings)
     with TestClient(app) as client:

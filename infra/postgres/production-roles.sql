@@ -104,9 +104,9 @@ BEGIN
         END IF;
     END LOOP;
 
-    -- SELECT, INSERT only
+    -- SELECT, INSERT, DELETE: role changes delete and re-insert membership_roles rows.
     IF to_regclass('public.membership_roles') IS NOT NULL THEN
-        GRANT SELECT, INSERT ON TABLE public.membership_roles
+        GRANT SELECT, INSERT, DELETE ON TABLE public.membership_roles
             TO affiliateos_app;
     END IF;
 

@@ -56,6 +56,11 @@ public class SecurityConfiguration {
                     "/api/v1/integrations/ads-front/**"
                 ).permitAll()
 
+                // 4.8.4 machine interface: authenticated by the ai internal HMAC filter (no JWT).
+                .requestMatchers(
+                    "/internal/v1/**"
+                ).permitAll()
+
                 .requestMatchers(
                     "/api/v1/webhooks/affiliate/**"
                 ).permitAll()

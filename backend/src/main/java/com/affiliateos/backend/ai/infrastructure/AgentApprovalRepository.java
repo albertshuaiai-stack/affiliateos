@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -24,9 +25,20 @@ public interface AgentApprovalRepository extends JpaRepository<AgentApproval, UU
 
     Page<AgentApproval> findByWorkspaceIdAndStatus(UUID workspaceId, AgentApproval.Status status, Pageable pageable);
 
+    List<AgentApproval> findByStatusAndExpiresAtLessThanEqual(
+            AgentApproval.Status status, Instant now, Pageable pageable);
+
     Page<AgentApproval> findByWorkspaceId(UUID workspaceId, Pageable pageable);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from AgentApproval a where a.id = :id and a.workspaceId = :workspaceId")
     Optional<AgentApproval> findByIdAndWorkspaceIdForUpdate(@Param("id") UUID id, @Param("workspaceId") UUID workspaceId);
+
+    /** Latest approval for a run tool-call step in a given status (4.8.4 gateway). */
+    Optional<AgentApproval> findFirstByStepIdAndWorkspaceIdAndStatusOrderByCreatedAtDesc(
+            UUID stepId, UUID workspaceId, AgentApproval.Status status);
+
+    /** Pending approvals bound to a run (used when a WAITING_APPROVAL task is cancelled). */
+    List<AgentApproval> findByWorkspaceIdAndTargetResourceTypeAndTargetResourceIdAndStatus(
+            UUID workspaceId, String targetResourceType, UUID targetResourceId, AgentApproval.Status status);
 }
