@@ -55,7 +55,7 @@ public class CommissionStatusHistory {
     @Column(name = "created_at")
     private Instant createdAt;
 
-    protected CommissionStatusHistory() {
+    public CommissionStatusHistory() {
     }
 
     public UUID getId() {
@@ -100,5 +100,48 @@ public class CommissionStatusHistory {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public void setWorkspaceId(UUID workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
+    public void setConversionId(UUID conversionId) {
+        this.conversionId = conversionId;
+    }
+
+    public void setFromStatus(String fromStatus) {
+        this.fromStatus = fromStatus;
+    }
+
+    public void setToStatus(String toStatus) {
+        this.toStatus = toStatus;
+    }
+
+    public void setCausedByEntryId(UUID causedByEntryId) {
+        this.causedByEntryId = causedByEntryId;
+    }
+
+    public void setReasonCode(String reasonCode) {
+        this.reasonCode = reasonCode;
+    }
+
+    public void setOccurredAt(Instant occurredAt) {
+        this.occurredAt = occurredAt;
+    }
+
+    public void setEffectiveAt(Instant effectiveAt) {
+        this.effectiveAt = effectiveAt;
+    }
+
+    public void setRecordedAt(Instant recordedAt) {
+        this.recordedAt = recordedAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
     }
 }

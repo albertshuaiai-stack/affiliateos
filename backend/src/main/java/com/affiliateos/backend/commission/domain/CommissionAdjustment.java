@@ -84,7 +84,7 @@ public class CommissionAdjustment {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
-    protected CommissionAdjustment() {
+    public CommissionAdjustment() {
     }
 
     public UUID getId() {
@@ -165,5 +165,84 @@ public class CommissionAdjustment {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public void setWorkspaceId(UUID workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
+    public void setConversionId(UUID conversionId) {
+        this.conversionId = conversionId;
+    }
+
+    public void setTargetEntryId(UUID targetEntryId) {
+        this.targetEntryId = targetEntryId;
+    }
+
+    public void setKind(CommissionAdjustmentKind kind) {
+        this.kind = kind;
+    }
+
+    public void setAmount(BigDecimal amount) {
+        this.amount = amount;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
+    }
+
+    public void setReason(String reason) {
+        this.reason = reason;
+    }
+
+    public void setStatus(CommissionAdjustmentStatus status) {
+        this.status = status;
+    }
+
+    public void setRequestedBy(UUID requestedBy) {
+        this.requestedBy = requestedBy;
+    }
+
+    public void setRequestedAt(Instant requestedAt) {
+        this.requestedAt = requestedAt;
+    }
+
+    public void setDecidedBy(UUID decidedBy) {
+        this.decidedBy = decidedBy;
+    }
+
+    public void setDecidedAt(Instant decidedAt) {
+        this.decidedAt = decidedAt;
+    }
+
+    public void setDecisionNote(String decisionNote) {
+        this.decisionNote = decisionNote;
+    }
+
+    public void setApprovedEntryId(UUID approvedEntryId) {
+        this.approvedEntryId = approvedEntryId;
+    }
+
+    public void setIdempotencyKey(String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
+    }
+
+    public void setEffectiveAt(Instant effectiveAt) {
+        this.effectiveAt = effectiveAt;
+    }
+
+    public void setRecordedAt(Instant recordedAt) {
+        this.recordedAt = recordedAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

@@ -80,7 +80,7 @@ public class PayoutRecord {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
-    protected PayoutRecord() {
+    public PayoutRecord() {
     }
 
     public UUID getId() {
@@ -157,5 +157,80 @@ public class PayoutRecord {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public void setWorkspaceId(UUID workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
+    public void setSettlementId(UUID settlementId) {
+        this.settlementId = settlementId;
+    }
+
+    public void setNetworkAccountId(UUID networkAccountId) {
+        this.networkAccountId = networkAccountId;
+    }
+
+    public void setAmount(BigDecimal amount) {
+        this.amount = amount;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
+    }
+
+    public void setPaidAt(Instant paidAt) {
+        this.paidAt = paidAt;
+    }
+
+    public void setStatus(PayoutStatus status) {
+        this.status = status;
+    }
+
+    public void setVoidedAt(Instant voidedAt) {
+        this.voidedAt = voidedAt;
+    }
+
+    public void setVoidReason(String voidReason) {
+        this.voidReason = voidReason;
+    }
+
+    public void setExternalPayoutId(String externalPayoutId) {
+        this.externalPayoutId = externalPayoutId;
+    }
+
+    public void setMethod(String method) {
+        this.method = method;
+    }
+
+    public void setReference(String reference) {
+        this.reference = reference;
+    }
+
+    public void setNote(String note) {
+        this.note = note;
+    }
+
+    public void setCreatedBy(UUID createdBy) {
+        this.createdBy = createdBy;
+    }
+
+    public void setEffectiveAt(Instant effectiveAt) {
+        this.effectiveAt = effectiveAt;
+    }
+
+    public void setRecordedAt(Instant recordedAt) {
+        this.recordedAt = recordedAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

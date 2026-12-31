@@ -72,7 +72,7 @@ public class CommissionReconciliationRun {
     @Column(name = "recorded_at")
     private Instant recordedAt;
 
-    protected CommissionReconciliationRun() {
+    public CommissionReconciliationRun() {
     }
 
     public UUID getId() {
@@ -137,5 +137,68 @@ public class CommissionReconciliationRun {
 
     public Instant getRecordedAt() {
         return recordedAt;
+    }
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public void setWorkspaceId(UUID workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
+    public void setRunType(CommissionReconRunType runType) {
+        this.runType = runType;
+    }
+
+    public void setWindowStart(LocalDate windowStart) {
+        this.windowStart = windowStart;
+    }
+
+    public void setWindowEnd(LocalDate windowEnd) {
+        this.windowEnd = windowEnd;
+    }
+
+    public void setPeriodStart(LocalDate periodStart) {
+        this.periodStart = periodStart;
+    }
+
+    public void setPeriodEnd(LocalDate periodEnd) {
+        this.periodEnd = periodEnd;
+    }
+
+    public void setAsOf(Instant asOf) {
+        this.asOf = asOf;
+    }
+
+    public void setStatus(CommissionReconRunStatus status) {
+        this.status = status;
+    }
+
+    public void setRecordCount(int recordCount) {
+        this.recordCount = recordCount;
+    }
+
+    public void setMismatchCount(int mismatchCount) {
+        this.mismatchCount = mismatchCount;
+    }
+
+    public void setErrorSummary(String errorSummary) {
+        this.errorSummary = errorSummary;
+    }
+
+    public void setCreatedBy(UUID createdBy) {
+        this.createdBy = createdBy;
+    }
+
+    public void setStartedAt(Instant startedAt) {
+        this.startedAt = startedAt;
+    }
+
+    public void setFinishedAt(Instant finishedAt) {
+        this.finishedAt = finishedAt;
+    }
+
+    public void setRecordedAt(Instant recordedAt) {
+        this.recordedAt = recordedAt;
     }
 }

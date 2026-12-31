@@ -90,7 +90,7 @@ public class CommissionPlatformObservation {
     @Column(name = "created_at")
     private Instant createdAt;
 
-    protected CommissionPlatformObservation() {
+    public CommissionPlatformObservation() {
     }
 
     public UUID getId() {
@@ -179,5 +179,92 @@ public class CommissionPlatformObservation {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public void setWorkspaceId(UUID workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
+    public void setConversionId(UUID conversionId) {
+        this.conversionId = conversionId;
+    }
+
+    public void setOfferId(UUID offerId) {
+        this.offerId = offerId;
+    }
+
+    public void setCampaignId(UUID campaignId) {
+        this.campaignId = campaignId;
+    }
+
+    public void setNetworkAccountId(UUID networkAccountId) {
+        this.networkAccountId = networkAccountId;
+    }
+
+    public void setObservedStatus(ObservationStatus observedStatus) {
+        this.observedStatus = observedStatus;
+    }
+
+    public void setRawAmount(BigDecimal rawAmount) {
+        this.rawAmount = rawAmount;
+    }
+
+    public void setRawCurrency(String rawCurrency) {
+        this.rawCurrency = rawCurrency;
+    }
+
+    public void setRawCommissionAmount(BigDecimal rawCommissionAmount) {
+        this.rawCommissionAmount = rawCommissionAmount;
+    }
+
+    public void setRawCommissionCurrency(String rawCommissionCurrency) {
+        this.rawCommissionCurrency = rawCommissionCurrency;
+    }
+
+    public void setConversionTime(Instant conversionTime) {
+        this.conversionTime = conversionTime;
+    }
+
+    public void setCampaignLocalDate(LocalDate campaignLocalDate) {
+        this.campaignLocalDate = campaignLocalDate;
+    }
+
+    public void setMetricDate(LocalDate metricDate) {
+        this.metricDate = metricDate;
+    }
+
+    public void setSourceKind(ObservationSourceKind sourceKind) {
+        this.sourceKind = sourceKind;
+    }
+
+    public void setSourceEventId(String sourceEventId) {
+        this.sourceEventId = sourceEventId;
+    }
+
+    public void setSourceWebhookEventId(UUID sourceWebhookEventId) {
+        this.sourceWebhookEventId = sourceWebhookEventId;
+    }
+
+    public void setObservationFingerprint(String observationFingerprint) {
+        this.observationFingerprint = observationFingerprint;
+    }
+
+    public void setEffectiveAt(Instant effectiveAt) {
+        this.effectiveAt = effectiveAt;
+    }
+
+    public void setRecordedAt(Instant recordedAt) {
+        this.recordedAt = recordedAt;
+    }
+
+    public void setObservedAt(Instant observedAt) {
+        this.observedAt = observedAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
     }
 }

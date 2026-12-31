@@ -89,7 +89,7 @@ public class Settlement {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
-    protected Settlement() {
+    public Settlement() {
     }
 
     public UUID getId() {
@@ -178,5 +178,92 @@ public class Settlement {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public void setWorkspaceId(UUID workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
+    public void setNetworkAccountId(UUID networkAccountId) {
+        this.networkAccountId = networkAccountId;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
+    }
+
+    public void setPeriodStart(LocalDate periodStart) {
+        this.periodStart = periodStart;
+    }
+
+    public void setPeriodEnd(LocalDate periodEnd) {
+        this.periodEnd = periodEnd;
+    }
+
+    public void setStatus(SettlementStatus status) {
+        this.status = status;
+    }
+
+    public void setExpectedAmount(BigDecimal expectedAmount) {
+        this.expectedAmount = expectedAmount;
+    }
+
+    public void setTransactionCount(int transactionCount) {
+        this.transactionCount = transactionCount;
+    }
+
+    public void setPlatformReportedAmount(BigDecimal platformReportedAmount) {
+        this.platformReportedAmount = platformReportedAmount;
+    }
+
+    public void setPaidAmount(BigDecimal paidAmount) {
+        this.paidAmount = paidAmount;
+    }
+
+    public void setExternalSettlementId(String externalSettlementId) {
+        this.externalSettlementId = externalSettlementId;
+    }
+
+    public void setExpectedPayoutDate(LocalDate expectedPayoutDate) {
+        this.expectedPayoutDate = expectedPayoutDate;
+    }
+
+    public void setOpenedAt(Instant openedAt) {
+        this.openedAt = openedAt;
+    }
+
+    public void setClosedAt(Instant closedAt) {
+        this.closedAt = closedAt;
+    }
+
+    public void setVoidedAt(Instant voidedAt) {
+        this.voidedAt = voidedAt;
+    }
+
+    public void setVoidReason(String voidReason) {
+        this.voidReason = voidReason;
+    }
+
+    public void setCreatedBy(UUID createdBy) {
+        this.createdBy = createdBy;
+    }
+
+    public void setEffectiveAt(Instant effectiveAt) {
+        this.effectiveAt = effectiveAt;
+    }
+
+    public void setRecordedAt(Instant recordedAt) {
+        this.recordedAt = recordedAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

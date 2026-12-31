@@ -84,7 +84,7 @@ public class CommissionCurrentState {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
-    protected CommissionCurrentState() {
+    public CommissionCurrentState() {
     }
 
     public UUID getId() {
@@ -165,5 +165,84 @@ public class CommissionCurrentState {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public void setWorkspaceId(UUID workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
+    public void setConversionId(UUID conversionId) {
+        this.conversionId = conversionId;
+    }
+
+    public void setOfferId(UUID offerId) {
+        this.offerId = offerId;
+    }
+
+    public void setCampaignId(UUID campaignId) {
+        this.campaignId = campaignId;
+    }
+
+    public void setNetworkAccountId(UUID networkAccountId) {
+        this.networkAccountId = networkAccountId;
+    }
+
+    public void setStatus(CommissionCurrentStatus status) {
+        this.status = status;
+    }
+
+    public void setAmount(BigDecimal amount) {
+        this.amount = amount;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
+    }
+
+    public void setMetricDate(LocalDate metricDate) {
+        this.metricDate = metricDate;
+    }
+
+    public void setOccurredAt(Instant occurredAt) {
+        this.occurredAt = occurredAt;
+    }
+
+    public void setApprovedAt(Instant approvedAt) {
+        this.approvedAt = approvedAt;
+    }
+
+    public void setReversedAt(Instant reversedAt) {
+        this.reversedAt = reversedAt;
+    }
+
+    public void setLatestEntryId(UUID latestEntryId) {
+        this.latestEntryId = latestEntryId;
+    }
+
+    public void setLatestPlatformEntryId(UUID latestPlatformEntryId) {
+        this.latestPlatformEntryId = latestPlatformEntryId;
+    }
+
+    public void setAdjustmentApprovedAmount(BigDecimal adjustmentApprovedAmount) {
+        this.adjustmentApprovedAmount = adjustmentApprovedAmount;
+    }
+
+    public void setReversedAmount(BigDecimal reversedAmount) {
+        this.reversedAmount = reversedAmount;
+    }
+
+    public void setFlags(List<String> flags) {
+        this.flags = flags;
+    }
+
+    public void setRebuildVersion(int rebuildVersion) {
+        this.rebuildVersion = rebuildVersion;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

@@ -107,7 +107,7 @@ public class CommissionReconciliationRecord {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
-    protected CommissionReconciliationRecord() {
+    public CommissionReconciliationRecord() {
     }
 
     public UUID getId() {
@@ -216,5 +216,112 @@ public class CommissionReconciliationRecord {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public void setWorkspaceId(UUID workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
+    public void setNetworkAccountId(UUID networkAccountId) {
+        this.networkAccountId = networkAccountId;
+    }
+
+    public void setSettlementId(UUID settlementId) {
+        this.settlementId = settlementId;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
+    }
+
+    public void setPeriodStart(LocalDate periodStart) {
+        this.periodStart = periodStart;
+    }
+
+    public void setPeriodEnd(LocalDate periodEnd) {
+        this.periodEnd = periodEnd;
+    }
+
+    public void setComparisonScope(CommissionReconScope comparisonScope) {
+        this.comparisonScope = comparisonScope;
+    }
+
+    public void setCheckType(CommissionReconCheckType checkType) {
+        this.checkType = checkType;
+    }
+
+    public void setExpectedAmount(BigDecimal expectedAmount) {
+        this.expectedAmount = expectedAmount;
+    }
+
+    public void setExpectedTransactionCount(int expectedTransactionCount) {
+        this.expectedTransactionCount = expectedTransactionCount;
+    }
+
+    public void setActualAmount(BigDecimal actualAmount) {
+        this.actualAmount = actualAmount;
+    }
+
+    public void setActualTransactionCount(Integer actualTransactionCount) {
+        this.actualTransactionCount = actualTransactionCount;
+    }
+
+    public void setDifferenceAmount(BigDecimal differenceAmount) {
+        this.differenceAmount = differenceAmount;
+    }
+
+    public void setDifferenceDetails(Map<String, Object> differenceDetails) {
+        this.differenceDetails = differenceDetails;
+    }
+
+    public void setExternalSettlementId(String externalSettlementId) {
+        this.externalSettlementId = externalSettlementId;
+    }
+
+    public void setStatus(CommissionReconRecordStatus status) {
+        this.status = status;
+    }
+
+    public void setResolutionNote(String resolutionNote) {
+        this.resolutionNote = resolutionNote;
+    }
+
+    public void setResolvedBy(UUID resolvedBy) {
+        this.resolvedBy = resolvedBy;
+    }
+
+    public void setResolvedAt(Instant resolvedAt) {
+        this.resolvedAt = resolvedAt;
+    }
+
+    public void setRunId(UUID runId) {
+        this.runId = runId;
+    }
+
+    public void setAsOf(Instant asOf) {
+        this.asOf = asOf;
+    }
+
+    public void setEffectiveAt(Instant effectiveAt) {
+        this.effectiveAt = effectiveAt;
+    }
+
+    public void setRecordedAt(Instant recordedAt) {
+        this.recordedAt = recordedAt;
+    }
+
+    public void setCreatedBy(UUID createdBy) {
+        this.createdBy = createdBy;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public void setUpdatedAt(Instant updatedAt) {
+        this.updatedAt = updatedAt;
     }
 }

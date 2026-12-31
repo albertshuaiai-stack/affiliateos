@@ -59,7 +59,7 @@ public class SettlementItem {
     @Column(name = "voided_at")
     private Instant voidedAt;
 
-    protected SettlementItem() {
+    public SettlementItem() {
     }
 
     public UUID getId() {
@@ -108,5 +108,52 @@ public class SettlementItem {
 
     public Instant getVoidedAt() {
         return voidedAt;
+    }
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public void setWorkspaceId(UUID workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
+    public void setSettlementId(UUID settlementId) {
+        this.settlementId = settlementId;
+    }
+
+    public void setEntryId(UUID entryId) {
+        this.entryId = entryId;
+    }
+
+    public void setAmountSnapshot(BigDecimal amountSnapshot) {
+        this.amountSnapshot = amountSnapshot;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
+    }
+
+    public void setMetricDate(LocalDate metricDate) {
+        this.metricDate = metricDate;
+    }
+
+    public void setStatus(SettlementItemStatus status) {
+        this.status = status;
+    }
+
+    public void setEffectiveAt(Instant effectiveAt) {
+        this.effectiveAt = effectiveAt;
+    }
+
+    public void setRecordedAt(Instant recordedAt) {
+        this.recordedAt = recordedAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
+    }
+
+    public void setVoidedAt(Instant voidedAt) {
+        this.voidedAt = voidedAt;
     }
 }

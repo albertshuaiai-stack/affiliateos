@@ -55,7 +55,7 @@ public class PayoutStatusHistory {
     @Column(name = "created_at")
     private Instant createdAt;
 
-    protected PayoutStatusHistory() {
+    public PayoutStatusHistory() {
     }
 
     public UUID getId() {
@@ -100,5 +100,48 @@ public class PayoutStatusHistory {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public void setWorkspaceId(UUID workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
+    public void setPayoutId(UUID payoutId) {
+        this.payoutId = payoutId;
+    }
+
+    public void setFromStatus(String fromStatus) {
+        this.fromStatus = fromStatus;
+    }
+
+    public void setToStatus(String toStatus) {
+        this.toStatus = toStatus;
+    }
+
+    public void setReason(String reason) {
+        this.reason = reason;
+    }
+
+    public void setActorUserId(UUID actorUserId) {
+        this.actorUserId = actorUserId;
+    }
+
+    public void setOccurredAt(Instant occurredAt) {
+        this.occurredAt = occurredAt;
+    }
+
+    public void setEffectiveAt(Instant effectiveAt) {
+        this.effectiveAt = effectiveAt;
+    }
+
+    public void setRecordedAt(Instant recordedAt) {
+        this.recordedAt = recordedAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
     }
 }

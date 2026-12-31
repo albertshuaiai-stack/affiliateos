@@ -126,7 +126,7 @@ public class CommissionTransaction {
     @Column(name = "created_at")
     private Instant createdAt;
 
-    protected CommissionTransaction() {
+    public CommissionTransaction() {
     }
 
     public UUID getId() {
@@ -259,5 +259,136 @@ public class CommissionTransaction {
 
     public Instant getCreatedAt() {
         return createdAt;
+    }
+    public void setId(UUID id) {
+        this.id = id;
+    }
+
+    public void setWorkspaceId(UUID workspaceId) {
+        this.workspaceId = workspaceId;
+    }
+
+    public void setConversionId(UUID conversionId) {
+        this.conversionId = conversionId;
+    }
+
+    public void setOfferId(UUID offerId) {
+        this.offerId = offerId;
+    }
+
+    public void setCampaignId(UUID campaignId) {
+        this.campaignId = campaignId;
+    }
+
+    public void setNetworkAccountId(UUID networkAccountId) {
+        this.networkAccountId = networkAccountId;
+    }
+
+    public void setEntryType(CommissionEntryType entryType) {
+        this.entryType = entryType;
+    }
+
+    public void setEntrySeq(int entrySeq) {
+        this.entrySeq = entrySeq;
+    }
+
+    public void setStatus(CommissionEntryStatus status) {
+        this.status = status;
+    }
+
+    public void setOrigin(CommissionOrigin origin) {
+        this.origin = origin;
+    }
+
+    public void setAmount(BigDecimal amount) {
+        this.amount = amount;
+    }
+
+    public void setCurrency(String currency) {
+        this.currency = currency;
+    }
+
+    public void setBaseAmount(BigDecimal baseAmount) {
+        this.baseAmount = baseAmount;
+    }
+
+    public void setBaseCurrency(String baseCurrency) {
+        this.baseCurrency = baseCurrency;
+    }
+
+    public void setMetricDate(LocalDate metricDate) {
+        this.metricDate = metricDate;
+    }
+
+    public void setOccurredAt(Instant occurredAt) {
+        this.occurredAt = occurredAt;
+    }
+
+    public void setPlatformObservationId(UUID platformObservationId) {
+        this.platformObservationId = platformObservationId;
+    }
+
+    public void setTargetEntryId(UUID targetEntryId) {
+        this.targetEntryId = targetEntryId;
+    }
+
+    public void setAdjustmentId(UUID adjustmentId) {
+        this.adjustmentId = adjustmentId;
+    }
+
+    public void setRuleId(UUID ruleId) {
+        this.ruleId = ruleId;
+    }
+
+    public void setRuleType(String ruleType) {
+        this.ruleType = ruleType;
+    }
+
+    public void setRuleVersion(String ruleVersion) {
+        this.ruleVersion = ruleVersion;
+    }
+
+    public void setRuleSnapshot(Map<String, Object> ruleSnapshot) {
+        this.ruleSnapshot = ruleSnapshot;
+    }
+
+    public void setRuleSnapshotHash(String ruleSnapshotHash) {
+        this.ruleSnapshotHash = ruleSnapshotHash;
+    }
+
+    public void setEngineVersion(String engineVersion) {
+        this.engineVersion = engineVersion;
+    }
+
+    public void setCalculationSnapshot(Map<String, Object> calculationSnapshot) {
+        this.calculationSnapshot = calculationSnapshot;
+    }
+
+    public void setReasonCode(String reasonCode) {
+        this.reasonCode = reasonCode;
+    }
+
+    public void setReason(String reason) {
+        this.reason = reason;
+    }
+
+    public void setCreatedBy(UUID createdBy) {
+        this.createdBy = createdBy;
+    }
+
+    public void setIdempotencyKey(String idempotencyKey) {
+        this.idempotencyKey = idempotencyKey;
+    }
+
+    public void setEffectiveAt(Instant effectiveAt) {
+        this.effectiveAt = effectiveAt;
+    }
+
+    public void setRecordedAt(Instant recordedAt) {
+        this.recordedAt = recordedAt;
+    }
+
+    public void setCreatedAt(Instant createdAt) {
+        this.createdAt = createdAt;
     }
 }
