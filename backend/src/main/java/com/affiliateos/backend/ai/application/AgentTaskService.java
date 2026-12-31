@@ -9,11 +9,13 @@ import com.affiliateos.backend.ai.application.AiExceptions.IdempotencyKeyConflic
 import com.affiliateos.backend.ai.application.AiExceptions.InvalidAgentStateException;
 import com.affiliateos.backend.ai.application.AiExceptions.InvalidAgentTaskStateException;
 import com.affiliateos.backend.ai.domain.Agent;
+import com.affiliateos.backend.ai.domain.AgentApproval;
 import com.affiliateos.backend.ai.domain.AgentRun;
 import com.affiliateos.backend.ai.domain.AgentRunStep;
 import com.affiliateos.backend.ai.domain.AgentTask;
 import com.affiliateos.backend.ai.domain.AgentTaskOutbox;
 import com.affiliateos.backend.ai.domain.AgentVersion;
+import com.affiliateos.backend.ai.infrastructure.AgentApprovalRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentRunRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentRunStepRepository;
@@ -66,6 +68,7 @@ public class AgentTaskService {
     private final AgentRunRepository runRepository;
     private final AgentRunStepRepository stepRepository;
     private final AgentTaskOutboxRepository outboxRepository;
+    private final AgentApprovalRepository approvalRepository;
 
     public AgentTaskService(
             WorkspaceLookup workspaceLookup,
@@ -76,7 +79,8 @@ public class AgentTaskService {
             AgentTaskRepository taskRepository,
             AgentRunRepository runRepository,
             AgentRunStepRepository stepRepository,
-            AgentTaskOutboxRepository outboxRepository
+            AgentTaskOutboxRepository outboxRepository,
+            AgentApprovalRepository approvalRepository
     ) {
         this.workspaceLookup = workspaceLookup;
         this.authorizationService = authorizationService;
@@ -87,6 +91,7 @@ public class AgentTaskService {
         this.runRepository = runRepository;
         this.stepRepository = stepRepository;
         this.outboxRepository = outboxRepository;
+        this.approvalRepository = approvalRepository;
     }
 
     /** Creation request fields (validated here, not in the controller). */
@@ -349,6 +354,11 @@ public class AgentTaskService {
             throw new InvalidAgentTaskStateException(exception.getMessage());
         }
         taskRepository.saveAndFlush(task);
+        if (from == AgentTask.Status.WAITING_APPROVAL && task.getFinalRunId() != null) {
+            // Cancelling a task waiting for a tool-call approval also cancels the pending
+            // approval and closes the waiting step (4.8.4; cooperative cancel semantics).
+            cancelPendingRunApprovals(workspaceId, task.getFinalRunId(), now);
+        }
         enqueue(task, AgentTaskOutbox.EventType.CANCEL_RUN, null, now);
         auditLogService.recordSuccess(actorUserId, workspaceId, "AGENT_TASK_CANCELLED", RESOURCE_TASK,
                 task.getId().toString(), AiAudit.metadata(
@@ -395,6 +405,29 @@ public class AgentTaskService {
             throw new InvalidAgentStateException("The agent version must be PUBLISHED.");
         }
         return version;
+    }
+
+    private void cancelPendingRunApprovals(UUID workspaceId, UUID runId, Instant now) {
+        for (AgentApproval approval : approvalRepository
+                .findByWorkspaceIdAndTargetResourceTypeAndTargetResourceIdAndStatus(
+                        workspaceId, "AGENT_RUN", runId, AgentApproval.Status.PENDING)) {
+            try {
+                approval.cancel(now);
+                approvalRepository.saveAndFlush(approval);
+            } catch (IllegalStateException ignored) {
+                // Decided concurrently; the decision path owns the state transition.
+            }
+        }
+        for (AgentRunStep step : stepRepository
+                .findByRunIdAndWorkspaceIdAndStatus(runId, workspaceId, AgentRunStep.Status.WAITING)) {
+            Map<String, Object> detail = new java.util.LinkedHashMap<>();
+            detail.put("outcome", "TASK_CANCELLED");
+            if (step.getCallId() != null) {
+                detail.put("callId", step.getCallId());
+            }
+            step.complete(AgentRunStep.Status.DENIED, null, detail, "TASK_CANCELLED", now);
+            stepRepository.saveAndFlush(step);
+        }
     }
 
     private AgentTask lockTask(UUID taskId, UUID workspaceId) {

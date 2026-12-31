@@ -1,5 +1,6 @@
 package com.affiliateos.backend.platform.architecture;
 
+import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.Dependency;
 import com.tngtech.archunit.core.domain.JavaAnnotation;
 import com.tngtech.archunit.core.domain.JavaClass;
@@ -204,17 +205,37 @@ class ModuleBoundaryArchitectureTests {
                     "com.affiliateos.backend.automation.api.."
             }));
 
-    // R1e: ai only depends on external libraries, itself and the shared kernel (4.8).
+        // R1e: ai only depends on external libraries, itself, the shared kernel and the
+    // registered 4.8.4 cross-module contract exception (class-level allowlist, no package
+    // wildcard): ai.application -> analytics.application.AnalyticsReportService +
+    // AnalyticsReportViews (and its nested records) ONLY, for the READ tool
+    // analytics.get_overview (requested_by + workspace, analytics:read).
+    // Exception register (R4-03 / 06 §4.5; signed by 小架 + 小审):
+    //   "AI 工具网关 -> analytics.application.AnalyticsReportService（analytics.get_overview，
+    //    只读，requested_by+ws，analytics:read）"。收窄为具体类；analytics Repository 永不可达。
+    private static final java.util.Set<String> AI_4_8_ALLOWED_ANALYTICS_TYPES = java.util.Set.of(
+            "com.affiliateos.backend.analytics.application.AnalyticsReportService",
+            "com.affiliateos.backend.analytics.application.AnalyticsReportViews");
+
     @ArchTest
     static final ArchRule r1AiOnlyDependsOnAllowedPackages = classes()
             .that().resideInAPackage("..ai..")
-            .should().onlyDependOnClassesThat().resideInAnyPackage(concat(EXTERNAL, new String[]{
-                    "com.affiliateos.backend.ai..",
-                    "com.affiliateos.backend.platform..",
-                    "com.affiliateos.backend.workspace.api..",
-                    "com.affiliateos.backend.authorization.application..",
-                    "com.affiliateos.backend.audit.application.."
-            }));
+            .should().onlyDependOnClassesThat(
+                    JavaClass.Predicates.resideInAnyPackage(concat(EXTERNAL, new String[]{
+                            "com.affiliateos.backend.ai..",
+                            "com.affiliateos.backend.platform..",
+                            "com.affiliateos.backend.workspace.api..",
+                            "com.affiliateos.backend.authorization.application..",
+                            "com.affiliateos.backend.audit.application.."
+                    })).or(new DescribedPredicate<JavaClass>("registered 4.8.4 analytics application contract types") {
+                        @Override
+                        public boolean test(JavaClass javaClass) {
+                            String name = javaClass.getName();
+                            return AI_4_8_ALLOWED_ANALYTICS_TYPES.contains(name)
+                                    || name.startsWith(
+                                    "com.affiliateos.backend.analytics.application.AnalyticsReportViews$");
+                        }
+                    }));
 
     // R2: direction matrix for new modules.
     @ArchTest
