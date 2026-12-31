@@ -36,8 +36,10 @@ import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
@@ -116,7 +118,8 @@ class AiWorkerServicePostgresIntegrationTests {
     @BeforeEach
     void setUpWorker() {
         stub = new StubRuntimeClient();
-        clock = new TestClock(Instant.now().plusSeconds(5));
+        // Microsecond precision, same as PostgreSQL timestamptz (P1-2 determinism).
+        clock = new TestClock(Instant.now().truncatedTo(ChronoUnit.MICROS));
         properties = workerProperties("test-worker", 10);
         worker = buildWorker(properties, stub, clock);
     }
@@ -300,6 +303,8 @@ class AiWorkerServicePostgresIntegrationTests {
         assertEquals("RUNNING", jdbc.queryForObject(
                 "SELECT status FROM agent_tasks WHERE id = ?", String.class, taskId));
         assertEquals(1, count("SELECT COUNT(*) FROM agent_runs WHERE task_id = ?", taskId));
+        // Do not leak a CLAIMED event (owner=other-worker) into later tests' claim batches.
+        jdbc.update("UPDATE agent_task_outbox SET status = 'DEAD' WHERE id = ?", eventId);
     }
 
     @Test
@@ -412,6 +417,60 @@ class AiWorkerServicePostgresIntegrationTests {
         assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_TASK_TIMED_OUT'", setup.workspaceId()));
     }
 
+    @Test
+    void claimBoundaryIsInclusiveForPendingEvents() {
+        AgentSetup setup = seedAgent();
+        UUID taskDue = insertTask(setup, "QUEUED", "{}", null, 300);
+        insertOutboxAt(setup.workspaceId(), taskDue, null, "DISPATCH_RUN", clock.instant());
+        // 1 microsecond later is not yet claimable at this clock instant.
+        UUID taskEarly = insertTask(setup, "QUEUED", "{}", null, 300);
+        insertOutboxAt(setup.workspaceId(), taskEarly, null, "DISPATCH_RUN",
+                clock.instant().plus(1, ChronoUnit.MICROS));
+
+        worker.tick();
+
+        assertEquals(1, stub.starts.size());
+        assertEquals(taskDue, stub.starts.getFirst().taskId());
+        assertEquals("DELIVERED", jdbc.queryForObject(
+                "SELECT status FROM agent_task_outbox WHERE task_id = ?", String.class, taskDue));
+        assertEquals("PENDING", jdbc.queryForObject(
+                "SELECT status FROM agent_task_outbox WHERE task_id = ?", String.class, taskEarly));
+        assertEquals("QUEUED", jdbc.queryForObject(
+                "SELECT status FROM agent_tasks WHERE id = ?", String.class, taskEarly));
+        // Do not leak a claimable PENDING event into the next test's global claim batch.
+        jdbc.update("UPDATE agent_task_outbox SET status = 'DEAD' WHERE task_id = ?", taskEarly);
+    }
+
+    @Test
+    void expiredLeaseIsReclaimableAtBoundaryButLiveLeaseIsNot() {
+        AgentSetup setup = seedAgent();
+        // Crashed worker left a CLAIMED event whose lease expires exactly at the clock instant.
+        UUID taskExpired = insertTask(setup, "QUEUED", "{}", null, 300);
+        UUID eventExpired = insertOutboxAt(setup.workspaceId(), taskExpired, null, "DISPATCH_RUN", clock.instant());
+        claimRow(eventExpired, "crashed-worker", clock.instant(), clock.instant());
+
+        // Same, but the lease is still live for another microsecond.
+        UUID taskLive = insertTask(setup, "QUEUED", "{}", null, 300);
+        UUID eventLive = insertOutboxAt(setup.workspaceId(), taskLive, null, "DISPATCH_RUN", clock.instant());
+        claimRow(eventLive, "crashed-worker", clock.instant(), clock.instant().plus(1, ChronoUnit.MICROS));
+
+        worker.tick();
+
+        assertEquals(1, stub.starts.size());
+        assertEquals(taskExpired, stub.starts.getFirst().taskId());
+        assertEquals("DELIVERED", jdbc.queryForObject(
+                "SELECT status FROM agent_task_outbox WHERE id = ?", String.class, eventExpired));
+        assertEquals(2, count("SELECT attempts FROM agent_task_outbox WHERE id = ?", eventExpired));
+        Map<String, Object> live = jdbc.queryForMap(
+                "SELECT status, claimed_by FROM agent_task_outbox WHERE id = ?", eventLive);
+        assertEquals("CLAIMED", live.get("status"));
+        assertEquals("crashed-worker", live.get("claimed_by"));
+        assertEquals("QUEUED", jdbc.queryForObject(
+                "SELECT status FROM agent_tasks WHERE id = ?", String.class, taskLive));
+        // Do not leak a (soon-expiring) claimed event into the next test's global claim batch.
+        jdbc.update("UPDATE agent_task_outbox SET status = 'DEAD' WHERE id = ?", eventLive);
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     private record AgentSetup(UUID workspaceId, UUID userId, UUID agentId, UUID versionId) {
@@ -487,11 +546,29 @@ class AiWorkerServicePostgresIntegrationTests {
     }
 
     private UUID insertOutbox(UUID workspaceId, UUID taskId, UUID runId, String eventType) {
+        return insertOutboxAt(workspaceId, taskId, runId, eventType, clock.instant());
+    }
+
+    /** Insert PENDING outbox with an explicit available_at (microsecond-exact, test clock). */
+    private UUID insertOutboxAt(
+            UUID workspaceId, UUID taskId, UUID runId, String eventType, Instant availableAt) {
         return jdbc.queryForObject("""
-                INSERT INTO agent_task_outbox (workspace_id, task_id, run_id, event_type, dedupe_key)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO agent_task_outbox
+                    (workspace_id, task_id, run_id, event_type, dedupe_key, available_at)
+                VALUES (?, ?, ?, ?, ?, ?)
                 RETURNING id
-                """, UUID.class, workspaceId, taskId, runId, eventType, hex64());
+                """, UUID.class, workspaceId, taskId, runId, eventType, hex64(),
+                OffsetDateTime.ofInstant(availableAt, ZoneOffset.UTC));
+    }
+
+    /** Simulate another worker's claim row with a specific lease expiry. */
+    private void claimRow(UUID eventId, String workerId, Instant claimedAt, Instant leaseExpiresAt) {
+        jdbc.update("""
+                UPDATE agent_task_outbox
+                SET status = 'CLAIMED', claimed_by = ?, claimed_at = ?, lease_expires_at = ?, attempts = 1
+                WHERE id = ?
+                """, workerId, OffsetDateTime.ofInstant(claimedAt, ZoneOffset.UTC),
+                OffsetDateTime.ofInstant(leaseExpiresAt, ZoneOffset.UTC), eventId);
     }
 
     private String hex64() {

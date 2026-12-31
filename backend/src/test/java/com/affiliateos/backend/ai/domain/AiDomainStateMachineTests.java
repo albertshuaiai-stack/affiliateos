@@ -89,6 +89,22 @@ class AiDomainStateMachineTests {
     }
 
     @Test
+    void outboxClaimBoundariesAreInclusive() {
+        AgentTaskOutbox outbox = AgentTaskOutbox.create(
+                WS, UUID.randomUUID(), null, AgentTaskOutbox.EventType.DISPATCH_RUN, Map.of(), SHA, T0);
+        assertThrows(IllegalStateException.class,
+                () -> outbox.claim("worker-1", T0.minusMillis(1), Duration.ofSeconds(30)));
+        outbox.claim("worker-1", T0, Duration.ofSeconds(30)); // available_at == now is claimable
+        assertEquals("worker-1", outbox.getClaimedBy());
+        Instant leaseExpiry = outbox.getLeaseExpiresAt();
+        assertThrows(IllegalStateException.class,
+                () -> outbox.claim("worker-2", leaseExpiry.minusMillis(1), Duration.ofSeconds(30)));
+        outbox.claim("worker-2", leaseExpiry, Duration.ofSeconds(30)); // lease_expires_at == now is reclaimable
+        assertEquals("worker-2", outbox.getClaimedBy());
+        assertEquals(2, outbox.getAttempts());
+    }
+
+    @Test
     void taskAttachRunRequeueAndOutboxMarkDead() {
         AgentTask task = newTask("idem-dispatch");
         task.markRunning(T0);

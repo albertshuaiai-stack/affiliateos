@@ -31,6 +31,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +40,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 4.8.3 dispatch worker + sweepers (design §11 step 4, §6.2).
+ * 4.8.3 dispatch worker + sweepers (design 搂11 step 4, 搂6.2).
  *
  * Flow per outbox event: short tx claim (SKIP LOCKED + lease) -> short tx
  * prepare (lock Workspace/Task; QUEUED -> RUNNING; create run) -> external
@@ -120,7 +121,7 @@ public class AiWorkerService {
     // ------------------------------------------------------------ outbox
 
     public int processOutboxEvents() {
-        Instant now = clock.instant();
+        Instant now = currentTime();
         List<ClaimedEvent> claimed = transactionTemplate.execute(status -> claimEvents(now));
         if (claimed == null || claimed.isEmpty()) {
             return 0;
@@ -139,6 +140,16 @@ public class AiWorkerService {
             }
         }
         return processed;
+    }
+
+    /**
+     * DB-precision-aligned "now" (P1-2): PostgreSQL timestamptz stores microseconds,
+     * so SQL parameters and in-memory domain guards must use the same microsecond
+     * value; otherwise a nanosecond clock can make `available_at <= :now` true in
+     * SQL while the loaded entity row fails the strict in-memory comparison.
+     */
+    private Instant currentTime() {
+        return clock.instant().truncatedTo(ChronoUnit.MICROS);
     }
 
     private List<ClaimedEvent> claimEvents(Instant now) {
@@ -180,14 +191,14 @@ public class AiWorkerService {
         }
         transactionTemplate.executeWithoutResult(status -> outboxRepository.findByIdForUpdate(event.id()).ifPresent(outbox -> {
             if (isOwnedBy(outbox)) {
-                outbox.markDelivered(clock.instant());
+                outbox.markDelivered(currentTime());
                 outboxRepository.saveAndFlush(outbox);
             }
         }));
     }
 
     private DispatchPlan prepareDispatch(ClaimedEvent event) {
-        Instant now = clock.instant();
+        Instant now = currentTime();
         AgentTask task = taskRepository.findByIdAndWorkspaceIdForUpdate(event.taskId(), event.workspaceId()).orElse(null);
         AgentTaskOutbox outbox = outboxRepository.findByIdForUpdate(event.id()).orElse(null);
         if (outbox == null || !isOwnedBy(outbox)) {
@@ -236,7 +247,7 @@ public class AiWorkerService {
     }
 
     private void handleDispatchFailure(ClaimedEvent event, UUID runId, String errorCode, boolean retryable) {
-        Instant now = clock.instant();
+        Instant now = currentTime();
         AgentTask task = taskRepository.findByIdAndWorkspaceIdForUpdate(event.taskId(), event.workspaceId()).orElse(null);
         AgentRun run = runRepository.findByIdAndWorkspaceIdForUpdate(runId, event.workspaceId()).orElse(null);
         AgentTaskOutbox outbox = outboxRepository.findByIdForUpdate(event.id()).orElse(null);
@@ -347,9 +358,9 @@ public class AiWorkerService {
                     return;
                 }
                 if (retryable) {
-                    outbox.markFailed(errorCode, backoff(outbox.getAttempts()), clock.instant());
+                    outbox.markFailed(errorCode, backoff(outbox.getAttempts()), currentTime());
                 } else {
-                    outbox.markDead(errorCode, clock.instant());
+                    outbox.markDead(errorCode, currentTime());
                 }
                 outboxRepository.saveAndFlush(outbox);
             }));
@@ -361,7 +372,7 @@ public class AiWorkerService {
     private void deliver(ClaimedEvent event) {
         transactionTemplate.executeWithoutResult(status -> outboxRepository.findByIdForUpdate(event.id()).ifPresent(outbox -> {
             if (isOwnedBy(outbox)) {
-                outbox.markDelivered(clock.instant());
+                outbox.markDelivered(currentTime());
                 outboxRepository.saveAndFlush(outbox);
             }
         }));
@@ -386,7 +397,7 @@ public class AiWorkerService {
 
     public int expireApprovals() {
         Integer expired = transactionTemplate.execute(status -> {
-            Instant now = clock.instant();
+            Instant now = currentTime();
             List<AgentApproval> candidates = approvalRepository.findByStatusAndExpiresAtLessThanEqual(
                     AgentApproval.Status.PENDING, now, PageRequest.of(0, properties.getApprovalBatchSize()));
             int count = 0;
@@ -427,7 +438,7 @@ public class AiWorkerService {
     public int timeOutStaleRuns() {
         List<UUID> toCancel = new ArrayList<>();
         Integer timedOut = transactionTemplate.execute(status -> {
-            Instant now = clock.instant();
+            Instant now = currentTime();
             List<AgentTask> candidates = taskRepository.findByStatus(
                     AgentTask.Status.RUNNING, PageRequest.of(0, properties.getTimeoutBatchSize())).getContent();
             int count = 0;

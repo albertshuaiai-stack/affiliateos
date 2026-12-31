@@ -119,15 +119,20 @@ public class AgentTaskOutbox {
     }
 
     /**
-     * Claim for delivery. Only PENDING (when available) or CLAIMED with an expired
-     * lease (attempts remaining) can be claimed; each claim increments attempts.
+     * Claim for delivery. Claimable when (both inclusive, P1-2):
+     *  - PENDING and now >= availableAt, or
+     *  - CLAIMED and the lease has expired: now >= leaseExpiresAt, with attempts remaining.
+     * The SQL claim query in AgentTaskOutboxRepository uses the exact same inclusive
+     * comparisons (available_at <= :now / lease_expires_at <= :now), so the DB filter
+     * and this domain guard can never disagree at the boundary. Callers pass a
+     * microsecond-truncated `now` (PostgreSQL timestamptz precision).
      */
     public void claim(String workerId, Instant now, Duration lease) {
+        boolean available = status == Status.PENDING && !availableAt.isAfter(now);
         boolean expiredLease = status == Status.CLAIMED
-                && leaseExpiresAt != null && leaseExpiresAt.isBefore(now)
+                && leaseExpiresAt != null && !leaseExpiresAt.isAfter(now)
                 && attempts < maxAttempts;
-        boolean claimable = (status == Status.PENDING && !availableAt.isAfter(now)) || expiredLease;
-        if (!claimable) {
+        if (!available && !expiredLease) {
             throw new IllegalStateException("Outbox event cannot be claimed in status " + status);
         }
         if (workerId == null || workerId.isBlank() || workerId.length() > 80) {

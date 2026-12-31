@@ -23,14 +23,18 @@ public interface AgentTaskOutboxRepository extends JpaRepository<AgentTaskOutbox
     List<AgentTaskOutbox> findByTaskIdAndEventTypeOrderByCreatedAtAsc(UUID taskId, AgentTaskOutbox.EventType eventType);
 
     /**
-     * Claim batch: PENDING events whose available_at has passed (compared with
-     * the worker clock passed in, not the database clock), oldest first,
-     * skipping rows locked by other workers (SKIP LOCKED). Callers claim each
-     * row through the domain entity (attempts++, lease) in the same transaction.
+     * Claim batch (P1-2 boundary semantics, inclusive):
+     *  - PENDING with available_at <= :now, or
+     *  - CLAIMED with lease_expires_at <= :now and attempts < max_attempts (crashed-worker reclaim).
+     * Compared with the worker clock passed in (microsecond-truncated OffsetDateTime),
+     * oldest first, skipping rows locked by other workers (SKIP LOCKED).
+     * The domain AgentTaskOutbox.claim() guard uses the identical inclusive comparisons.
      */
     @Query(value = """
             SELECT * FROM agent_task_outbox
-            WHERE status = 'PENDING' AND available_at <= :now
+            WHERE (status = 'PENDING' AND available_at <= :now)
+               OR (status = 'CLAIMED' AND lease_expires_at IS NOT NULL
+                   AND lease_expires_at <= :now AND attempts < max_attempts)
             ORDER BY available_at ASC, created_at ASC
             LIMIT :limit
             FOR UPDATE SKIP LOCKED
