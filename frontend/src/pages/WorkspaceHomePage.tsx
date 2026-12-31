@@ -5,11 +5,15 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { useAuthMe } from '@/features/auth/useAuthMe';
 import { FirstRunChecklist } from '@/features/dashboard/FirstRunChecklist';
 import { useCan, useWorkspaceMe } from '@/features/workspace/workspace-context';
+import { useI18n } from '@/i18n/useI18n';
+import { useDocumentTitle } from '@/i18n/useDocumentTitle';
 import { queryKeys } from '@/lib/queryKeys';
 import { roleLabel, statusLabel } from '@/lib/statusLabels';
 
 /** 工作区首页：欢迎信息 + 「下一步可以做什么」入口（按权限显示）。 */
 export function WorkspaceHomePage() {
+  const { t, locale } = useI18n();
+  useDocumentTitle('nav.home');
   const { ws = '' } = useParams<{ ws: string }>();
   const me = useWorkspaceMe();
   const authMe = useAuthMe();
@@ -22,34 +26,41 @@ export function WorkspaceHomePage() {
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-xs text-muted-foreground">工作区 / 首页</p>
+        <p className="text-xs text-muted-foreground">{t('home.breadcrumb')}</p>
         <h1 className="text-xl font-semibold">{workspace?.name ?? ws}</h1>
       </div>
       <Card>
         <CardHeader>
           <CardTitle>
             <h2 className="text-base font-semibold">
-              欢迎回来{authMe.data?.email ? `，${authMe.data.email}` : ''}
+              {authMe.data?.email
+                ? t('home.welcomeWith', { email: authMe.data.email })
+                : t('home.welcome')}
             </h2>
           </CardTitle>
-          <CardDescription>AffiliateOS Web Console · 工作区概览</CardDescription>
+          <CardDescription>{t('home.sub')}</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2 text-sm leading-6 text-muted-foreground">
           <p>
-            当前成员状态：{statusLabel(me.membershipStatus)}；角色：
-            {me.roleCodes.map((code) => roleLabel(code)).join('、') || '—'}
+            {t('home.membership', {
+              status: statusLabel(me.membershipStatus, locale),
+              roles:
+                me.roleCodes
+                  .map((code) => roleLabel(code, locale))
+                  .join(t('profile.listSeparator')) || '—',
+            })}
           </p>
-          <p>左侧导航按你的权限显示；没有权限的模块不会出现。</p>
-          <p className="text-xs">界面只控制可见性，实际权限以后端校验为准。</p>
+          <p>{t('home.navHint')}</p>
+          <p className="text-xs">{t('home.visibility')}</p>
         </CardContent>
       </Card>
       <FirstRunChecklist />
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">下一步可以做什么</h2>
+            <h2 className="text-base font-semibold">{t('home.nextTitle')}</h2>
           </CardTitle>
-          <CardDescription>常用入口（按你的权限显示）</CardDescription>
+          <CardDescription>{t('home.nextDesc')}</CardDescription>
         </CardHeader>
         <CardContent className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
           {canReadAffiliate ? (
@@ -58,19 +69,19 @@ export function WorkspaceHomePage() {
                 to={`/w/${ws}/affiliate/networks`}
                 className="text-primary underline-offset-4 hover:underline"
               >
-                查看平台目录
+                {t('home.linkNetworks')}
               </Link>
               <Link
                 to={`/w/${ws}/affiliate/accounts`}
                 className="text-primary underline-offset-4 hover:underline"
               >
-                管理平台账号与凭证
+                {t('home.linkAccounts')}
               </Link>
               <Link
                 to={`/w/${ws}/affiliate/offers`}
                 className="text-primary underline-offset-4 hover:underline"
               >
-                查看 Offers 与佣金规则
+                {t('home.linkOffers')}
               </Link>
             </>
           ) : null}
@@ -79,7 +90,7 @@ export function WorkspaceHomePage() {
               to={`/w/${ws}/campaigns`}
               className="text-primary underline-offset-4 hover:underline"
             >
-              进入 Campaign 列表
+              {t('home.linkCampaigns')}
             </Link>
           ) : null}
           {canReadTracking ? (
@@ -87,14 +98,14 @@ export function WorkspaceHomePage() {
               to={`/w/${ws}/tracking`}
               className="text-primary underline-offset-4 hover:underline"
             >
-              查看转化与追踪
+              {t('home.linkTracking')}
             </Link>
           ) : null}
           <Link
             to={`/w/${ws}/settings`}
             className="text-primary underline-offset-4 hover:underline"
           >
-            设置
+            {t('home.linkSettings')}
           </Link>
         </CardContent>
       </Card>

@@ -5,6 +5,8 @@ import { isApiError } from '@/api/problem';
 import { buttonVariants } from '@/components/ui/button-variants';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { ResendVerificationForm } from '@/features/auth/ResendVerificationForm';
+import { useI18n } from '@/i18n/useI18n';
+import { useDocumentTitle } from '@/i18n/useDocumentTitle';
 import { env } from '@/lib/env';
 
 type VerifyStatus = 'idle' | 'verifying' | 'success' | 'failed';
@@ -14,6 +16,8 @@ type VerifyStatus = 'idle' | 'verifying' | 'success' | 'failed';
  * 处理完立即用 replace 去掉 URL 上的 token；成功 → 提示去登录（不自动登录）；失败 → 重发入口。
  */
 export function VerifyEmailPage() {
+  const { t } = useI18n();
+  useDocumentTitle('auth.verify.idleTitle');
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token');
   const navigate = useNavigate();
@@ -32,14 +36,14 @@ export function VerifyEmailPage() {
         },
         (error: unknown) => {
           setStatus('failed');
-          setErrorMessage(isApiError(error) ? error.message : '验证失败，请稍后重试');
+          setErrorMessage(isApiError(error) ? error.message : t('auth.verify.failed'));
         },
       )
       .finally(() => {
         // 一次性 token：处理完立即从 URL 移除（replace，不保留历史记录）
         navigate('/verify-email', { replace: true });
       });
-  }, [token, navigate]);
+  }, [token, navigate, t]);
 
   return (
     <main className="flex min-h-screen items-center justify-center p-6">
@@ -49,44 +53,40 @@ export function VerifyEmailPage() {
           {status === 'verifying' ? (
             <>
               <CardTitle>
-                <h1 className="text-xl font-semibold">正在验证邮箱</h1>
+                <h1 className="text-xl font-semibold">{t('auth.verify.verifyingTitle')}</h1>
               </CardTitle>
-              <CardDescription>请稍候，正在验证邮件中的链接…</CardDescription>
+              <CardDescription>{t('auth.verify.verifyingDesc')}</CardDescription>
             </>
           ) : null}
           {status === 'success' ? (
             <>
               <CardTitle>
-                <h1 className="text-xl font-semibold">邮箱已验证</h1>
+                <h1 className="text-xl font-semibold">{t('auth.verify.successTitle')}</h1>
               </CardTitle>
-              <CardDescription>邮箱验证成功，现在可以使用邮箱和密码登录。</CardDescription>
+              <CardDescription>{t('auth.verify.successDesc')}</CardDescription>
             </>
           ) : null}
           {status === 'failed' ? (
             <>
               <CardTitle>
-                <h1 className="text-xl font-semibold">链接无效或已过期</h1>
+                <h1 className="text-xl font-semibold">{t('auth.verify.failedTitle')}</h1>
               </CardTitle>
-              <CardDescription>
-                {errorMessage || '验证链接无效或已过期，请重新发送验证邮件。'}
-              </CardDescription>
+              <CardDescription>{errorMessage || t('auth.verify.failedDesc')}</CardDescription>
             </>
           ) : null}
           {status === 'idle' ? (
             <>
               <CardTitle>
-                <h1 className="text-xl font-semibold">邮箱验证</h1>
+                <h1 className="text-xl font-semibold">{t('auth.verify.idleTitle')}</h1>
               </CardTitle>
-              <CardDescription>
-                缺少验证令牌。请从邮件中的链接进入，或重新发送验证邮件。
-              </CardDescription>
+              <CardDescription>{t('auth.verify.idleDesc')}</CardDescription>
             </>
           ) : null}
         </CardHeader>
         <CardContent className="space-y-4 text-sm leading-6 text-muted-foreground">
           {status === 'success' ? (
             <Link to="/login" className={buttonVariants({ variant: 'outline' })}>
-              去登录
+              {t('auth.verify.goLogin')}
             </Link>
           ) : null}
           {status === 'failed' || status === 'idle' ? (
@@ -96,7 +96,7 @@ export function VerifyEmailPage() {
                 to="/login"
                 className="inline-block text-primary underline-offset-4 hover:underline"
               >
-                返回登录
+                {t('auth.register.backToLogin')}
               </Link>
             </>
           ) : null}

@@ -5,6 +5,8 @@ import { listCampaigns, listLaunchTasks, listTrafficSourceAccounts } from '@/api
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useCan } from '@/features/workspace/workspace-context';
+import { useI18n } from '@/i18n/useI18n';
+import type { MessageKey } from '@/i18n';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import {
@@ -14,11 +16,11 @@ import {
   type FirstRunStepState,
 } from './firstRun';
 
-const STATE_LABELS: Record<FirstRunStepState, string> = {
-  done: '已完成',
-  todo: '待完成',
-  pending: '稍后开放',
-  error: '暂时无法检查',
+const STATE_KEYS: Record<FirstRunStepState, MessageKey> = {
+  done: 'firstRun.state.done',
+  todo: 'firstRun.state.todo',
+  pending: 'firstRun.state.pending',
+  error: 'firstRun.state.error',
 };
 
 /**
@@ -28,6 +30,7 @@ const STATE_LABELS: Record<FirstRunStepState, string> = {
  * - 第 5 步数据接口未就绪 → 「稍后开放」待定态（不算失败）。
  */
 export function FirstRunChecklist() {
+  const { t } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const canReadAffiliate = useCan('affiliate:read');
   const canReadCampaigns = useCan('campaigns:read');
@@ -130,7 +133,7 @@ export function FirstRunChecklist() {
           to={`/w/${ws}/affiliate/accounts`}
           className="text-sm text-primary underline-offset-4 hover:underline"
         >
-          去配置
+          {t('firstRun.cta.configure')}
         </Link>
       );
     }
@@ -140,7 +143,7 @@ export function FirstRunChecklist() {
           to={`/w/${ws}/affiliate/offers`}
           className="text-sm text-primary underline-offset-4 hover:underline"
         >
-          去建 Offer
+          {t('firstRun.cta.offer')}
         </Link>
       );
     }
@@ -150,7 +153,7 @@ export function FirstRunChecklist() {
           to={`/w/${ws}/campaigns/new`}
           className="text-sm text-primary underline-offset-4 hover:underline"
         >
-          去建 Campaign
+          {t('firstRun.cta.campaign')}
         </Link>
       );
     }
@@ -162,14 +165,14 @@ export function FirstRunChecklist() {
             to={`/w/${ws}/settings/integrations#traffic-source-accounts`}
             className="text-sm text-primary underline-offset-4 hover:underline"
           >
-            配置流量源
+            {t('firstRun.cta.trafficSource')}
           </Link>
           {firstCampaign ? (
             <Link
               to={`/w/${ws}/campaigns/${firstCampaign.id}?tab=launch-tasks`}
               className="text-sm text-primary underline-offset-4 hover:underline"
             >
-              创建 Launch Task
+              {t('firstRun.cta.launch')}
             </Link>
           ) : null}
         </span>
@@ -183,16 +186,18 @@ export function FirstRunChecklist() {
       <CardHeader>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle>
-            <h2 className="text-base font-semibold">首跑清单</h2>
+            <h2 className="text-base font-semibold">{t('firstRun.title')}</h2>
           </CardTitle>
-          <span className="text-sm text-muted-foreground">{result.completed}/5 已完成</span>
+          <span className="text-sm text-muted-foreground">
+            {t('firstRun.completed', { done: result.completed })}
+          </span>
         </div>
         <div
           role="progressbar"
           aria-valuemin={0}
           aria-valuemax={5}
           aria-valuenow={result.completed}
-          aria-label="首跑进度"
+          aria-label={t('firstRun.progressAria')}
           className="h-2 w-full overflow-hidden rounded bg-muted"
         >
           <div
@@ -202,9 +207,11 @@ export function FirstRunChecklist() {
         </div>
         <p className="text-xs text-muted-foreground">
           {latestUpdated > 0
-            ? `数据截至 ${formatDateTime(new Date(latestUpdated).toISOString())}`
-            : '进入页面自动检查'}
-          ；不自动轮询，可点「重新检查」。
+            ? t('firstRun.dataAsOf', {
+                time: formatDateTime(new Date(latestUpdated).toISOString()),
+              })
+            : t('firstRun.autoCheck')}
+          {t('firstRun.pollNote')}
         </p>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -226,7 +233,7 @@ export function FirstRunChecklist() {
                     <span aria-hidden="true" className="font-mono text-xs text-muted-foreground">
                       {state === 'done' ? '✓' : `${index + 1}.`}
                     </span>
-                    <span className="font-medium">{step.title}</span>
+                    <span className="font-medium">{t(step.titleKey)}</span>
                     <span
                       className={
                         state === 'done'
@@ -236,20 +243,22 @@ export function FirstRunChecklist() {
                             : 'text-xs text-muted-foreground'
                       }
                     >
-                      {STATE_LABELS[state]}
-                      {isCurrent && state !== 'pending' && state !== 'error' ? '（当前）' : ''}
+                      {t(STATE_KEYS[state])}
+                      {isCurrent && state !== 'pending' && state !== 'error'
+                        ? t('firstRun.current')
+                        : ''}
                     </span>
                   </div>
-                  <p className="text-xs text-muted-foreground">{step.description}</p>
+                  <p className="text-xs text-muted-foreground">{t(step.descriptionKey)}</p>
                   {state === 'todo' && !canManageCampaigns && step.key !== 'data' ? (
-                    <p className="text-xs text-muted-foreground">由管理员完成</p>
+                    <p className="text-xs text-muted-foreground">{t('firstRun.byAdmin')}</p>
                   ) : null}
                   {step.key === 'launch' && result.failedLaunchCampaignId ? (
                     <Link
                       to={`/w/${ws}/campaigns/${result.failedLaunchCampaignId}?tab=launch-tasks`}
                       className="text-xs text-destructive underline-offset-4 hover:underline"
                     >
-                      投放任务失败，查看详情
+                      {t('firstRun.launchFailed')}
                     </Link>
                   ) : null}
                 </div>
@@ -263,15 +272,13 @@ export function FirstRunChecklist() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           {anyError ? (
             <Button size="sm" variant="outline" onClick={retry}>
-              重试未加载的步骤
+              {t('firstRun.retryFailed')}
             </Button>
           ) : (
-            <span className="text-xs text-muted-foreground">
-              第 5 步的报表模块稍后开放，不影响其他步骤。
-            </span>
+            <span className="text-xs text-muted-foreground">{t('firstRun.dataNote')}</span>
           )}
           <Button size="sm" variant="outline" onClick={retry}>
-            重新检查
+            {t('firstRun.recheck')}
           </Button>
         </div>
       </CardContent>

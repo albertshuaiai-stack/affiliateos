@@ -10,10 +10,14 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ResendVerificationForm } from '@/features/auth/ResendVerificationForm';
 import { registerSchema, type RegisterValues } from '@/features/auth/schemas';
+import { useI18n } from '@/i18n/useI18n';
+import { useDocumentTitle } from '@/i18n/useDocumentTitle';
 import { env } from '@/lib/env';
 
 /** 注册（设计 §5.1 B）：202 后不自动登录 → 提示查收验证邮件；失败保留输入。 */
 export function RegisterPage() {
+  const { t } = useI18n();
+  useDocumentTitle('auth.register.title');
   const [submittedEmail, setSubmittedEmail] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -39,7 +43,7 @@ export function RegisterPage() {
       });
       setSubmittedEmail(values.email);
     } catch (error) {
-      setSubmitError(isApiError(error) ? error.message : '注册失败，请稍后重试');
+      setSubmitError(isApiError(error) ? error.message : t('auth.register.failed'));
     } finally {
       setSubmitting(false);
     }
@@ -52,20 +56,20 @@ export function RegisterPage() {
           <CardHeader>
             <p className="font-mono text-xs text-muted-foreground">{env.appName} · Web Console</p>
             <CardTitle>
-              <h1 className="text-xl font-semibold">查收验证邮件</h1>
+              <h1 className="text-xl font-semibold">{t('auth.register.sentTitle')}</h1>
             </CardTitle>
             <CardDescription>
-              如果该邮箱可以注册，验证邮件已发送到 {submittedEmail}。
+              {t('auth.register.sentDesc', { email: submittedEmail })}
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-sm leading-6 text-muted-foreground">
-            <p>请点击邮件中的链接完成邮箱验证，然后返回登录（验证完成前账号无法登录）。</p>
+            <p>{t('auth.register.sentBody')}</p>
             <ResendVerificationForm defaultEmail={submittedEmail} />
             <Link
               to="/login"
               className="inline-block text-primary underline-offset-4 hover:underline"
             >
-              返回登录
+              {t('auth.register.backToLogin')}
             </Link>
           </CardContent>
         </Card>
@@ -79,9 +83,9 @@ export function RegisterPage() {
         <CardHeader>
           <p className="font-mono text-xs text-muted-foreground">{env.appName} · Web Console</p>
           <CardTitle>
-            <h1 className="text-xl font-semibold">注册</h1>
+            <h1 className="text-xl font-semibold">{t('auth.register.title')}</h1>
           </CardTitle>
-          <CardDescription>创建 AffiliateOS 账号；注册后需完成邮箱验证才能登录</CardDescription>
+          <CardDescription>{t('auth.register.desc')}</CardDescription>
         </CardHeader>
         <CardContent>
           <form
@@ -92,7 +96,7 @@ export function RegisterPage() {
             noValidate
           >
             <div className="space-y-1.5">
-              <Label htmlFor="register-email">邮箱</Label>
+              <Label htmlFor="register-email">{t('auth.register.email')}</Label>
               <Input
                 id="register-email"
                 type="email"
@@ -108,7 +112,7 @@ export function RegisterPage() {
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="register-display-name">显示名称</Label>
+              <Label htmlFor="register-display-name">{t('auth.register.displayName')}</Label>
               <Input
                 id="register-display-name"
                 autoComplete="name"
@@ -128,7 +132,7 @@ export function RegisterPage() {
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="register-password">密码</Label>
+              <Label htmlFor="register-password">{t('auth.register.password')}</Label>
               <Input
                 id="register-password"
                 type="password"
@@ -141,7 +145,7 @@ export function RegisterPage() {
                 {...register('password')}
               />
               <p id="register-password-hint" className="text-xs text-muted-foreground">
-                12–72 个字符
+                {t('auth.register.passwordHint')}
               </p>
               {errors.password ? (
                 <p id="register-password-error" role="alert" className="text-xs text-destructive">
@@ -150,7 +154,7 @@ export function RegisterPage() {
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="register-workspace-name">工作区名称（可选）</Label>
+              <Label htmlFor="register-workspace-name">{t('auth.register.workspaceName')}</Label>
               <Input
                 id="register-workspace-name"
                 maxLength={120}
@@ -173,12 +177,12 @@ export function RegisterPage() {
               </p>
             ) : null}
             <Button type="submit" className="w-full" loading={submitting}>
-              注册
+              {t('auth.register.submit')}
             </Button>
           </form>
           <p className="mt-4 text-xs">
             <Link to="/login" className="text-primary underline-offset-4 hover:underline">
-              已有账号？去登录
+              {t('auth.register.hasAccount')}
             </Link>
           </p>
         </CardContent>

@@ -7,11 +7,13 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { resendVerificationSchema, type ResendVerificationValues } from '@/features/auth/schemas';
+import { useI18n } from '@/i18n/useI18n';
 
 type SendStatus = 'idle' | 'sending' | 'sent' | 'error';
 
 /** 重发验证邮件（注册成功页 / 邮箱验证失败页共用；202 为通用响应，不泄露账号是否存在）。 */
 export function ResendVerificationForm({ defaultEmail = '' }: { defaultEmail?: string }) {
+  const { t } = useI18n();
   const {
     register,
     handleSubmit,
@@ -29,10 +31,10 @@ export function ResendVerificationForm({ defaultEmail = '' }: { defaultEmail?: s
     try {
       await authApi.resendVerification(values.email);
       setStatus('sent');
-      setMessage('如果该邮箱可以注册或尚未验证，验证邮件已重新发送，请查收。');
+      setMessage(t('auth.resend.sent'));
     } catch (error) {
       setStatus('error');
-      setMessage(isApiError(error) ? error.message : '发送失败，请稍后重试');
+      setMessage(isApiError(error) ? error.message : t('auth.resend.failed'));
     }
   });
 
@@ -45,7 +47,7 @@ export function ResendVerificationForm({ defaultEmail = '' }: { defaultEmail?: s
       noValidate
     >
       <div className="space-y-1.5">
-        <Label htmlFor="resend-email">邮箱</Label>
+        <Label htmlFor="resend-email">{t('auth.resend.email')}</Label>
         <Input
           id="resend-email"
           type="email"
@@ -61,7 +63,7 @@ export function ResendVerificationForm({ defaultEmail = '' }: { defaultEmail?: s
         ) : null}
       </div>
       <Button type="submit" loading={status === 'sending'}>
-        重新发送验证邮件
+        {t('auth.resend.submit')}
       </Button>
       {message ? (
         <p

@@ -9,27 +9,34 @@ import { PageSkeleton } from '@/components/feedback/PageSkeleton';
 import { useToast } from '@/components/feedback/Toast';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { useI18n } from '@/i18n/useI18n';
+import { useDocumentTitle } from '@/i18n/useDocumentTitle';
+import type { MessageKey } from '@/i18n';
 import { queryKeys } from '@/lib/queryKeys';
 import { buildLoginPath } from '@/lib/navigation';
 
-function inviteError(error: unknown): string {
+type TFn = (key: MessageKey, params?: Record<string, string | number>) => string;
+
+function inviteError(error: unknown, t: TFn): string {
   if (isApiError(error)) {
     if (error.status === 404 || error.code === 'WORKSPACE_MEMBER_INVITATION_NOT_AVAILABLE') {
-      return '邀请链接无效或已过期，请联系工作区管理员重新邀请。';
+      return t('invite.errInvalid');
     }
-    if (error.status === 409) return '该邀请已被使用，或你已经是该工作区的成员。';
-    if (error.status === 403) return '无法接受该邀请（无访问权限）。';
-    return error.message || '接受邀请失败，请稍后重试';
+    if (error.status === 409) return t('invite.errUsed');
+    if (error.status === 403) return t('invite.errForbidden');
+    return error.message || t('invite.errFailed');
   }
-  return '接受邀请失败，请稍后重试';
+  return t('invite.errFailed');
 }
 
 /**
  * 接受邀请（`/invite/:token?ws=<workspaceId>`，匿名可访问）：
  * 未登录 → 先登录（带 next 回跳本页）；POST /members/invitations/accept → 成功后进工作区首页（URL 中的 token 不再保留）；
- * 邀请令牌一次性：失败按错误类型给中文提示。
+ * 邀请令牌一次性：失败按错误类型给当前语言提示。
  */
 export function InviteAcceptPage() {
+  const { t } = useI18n();
+  useDocumentTitle('invite.needLoginTitle');
   const { token = '' } = useParams<{ token: string }>();
   const [searchParams] = useSearchParams();
   const ws = searchParams.get('ws') ?? '';
@@ -53,11 +60,9 @@ export function InviteAcceptPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h1 className="text-lg font-semibold">邀请链接无效</h1>
+            <h1 className="text-lg font-semibold">{t('invite.invalidTitle')}</h1>
           </CardTitle>
-          <CardDescription>
-            邀请链接缺少必要信息（工作区或令牌）；请向工作区管理员重新索取邀请链接。
-          </CardDescription>
+          <CardDescription>{t('invite.invalidDesc')}</CardDescription>
         </CardHeader>
       </Card>
     );
@@ -69,35 +74,35 @@ export function InviteAcceptPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h1 className="text-lg font-semibold">接受邀请</h1>
+            <h1 className="text-lg font-semibold">{t('invite.needLoginTitle')}</h1>
           </CardTitle>
-          <CardDescription>请先登录；登录后会自动回到本页，再点击接受邀请。</CardDescription>
+          <CardDescription>{t('invite.needLoginDesc')}</CardDescription>
         </CardHeader>
         <CardContent>
           <Link
             to={buildLoginPath(next)}
             className="text-sm text-primary underline-offset-4 hover:underline"
           >
-            去登录
+            {t('auth.verify.goLogin')}
           </Link>
         </CardContent>
       </Card>
     );
   }
 
-  if (authMe.isPending) return <PageSkeleton label="正在确认登录信息…" />;
+  if (authMe.isPending) return <PageSkeleton label={t('invite.loading')} />;
 
   const accept = async () => {
     setPending(true);
     setError(null);
     try {
       await acceptInvitation(ws, token);
-      toast.success('已加入工作区。');
+      toast.success(t('invite.joined'));
       await queryClient.invalidateQueries({ queryKey: queryKeys.workspaces() });
       await queryClient.invalidateQueries({ queryKey: queryKeys.me(ws) });
       navigate(`/w/${ws}`, { replace: true });
     } catch (caught) {
-      setError(inviteError(caught));
+      setError(inviteError(caught, t));
     } finally {
       setPending(false);
     }
@@ -109,18 +114,16 @@ export function InviteAcceptPage() {
     <Card className="mx-auto max-w-lg">
       <CardHeader>
         <CardTitle>
-          <h1 className="text-lg font-semibold">接受工作区邀请</h1>
+          <h1 className="text-lg font-semibold">{t('invite.acceptTitle')}</h1>
         </CardTitle>
         <CardDescription>
-          {currentEmail ? `当前登录账号：${currentEmail}。` : ''}
-          接受后你将加入该工作区（角色由管理员在成员页设置）。
+          {currentEmail ? t('invite.currentAccount', { email: currentEmail }) : ''}
+          {t('invite.acceptDesc')}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-3">
         {currentEmail ? (
-          <p className="text-sm text-muted-foreground">
-            请确认邀请是发给这个邮箱的；如果不是，请退出后换正确的账号登录再打开本链接。
-          </p>
+          <p className="text-sm text-muted-foreground">{t('invite.confirmEmail')}</p>
         ) : null}
         {error ? (
           <p
@@ -132,13 +135,13 @@ export function InviteAcceptPage() {
         ) : null}
         <div className="flex flex-wrap items-center gap-3">
           <Button loading={pending} onClick={() => void accept()}>
-            接受邀请
+            {t('invite.accept')}
           </Button>
           <Link
             to="/choose-workspace"
             className="text-sm text-primary underline-offset-4 hover:underline"
           >
-            返回工作区列表
+            {t('invite.backList')}
           </Link>
         </div>
       </CardContent>

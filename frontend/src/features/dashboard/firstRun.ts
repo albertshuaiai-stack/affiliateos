@@ -1,45 +1,47 @@
+import type { MessageKey } from '@/i18n';
+
 /** Dashboard「首跑清单」5 步判定（纯函数；依据小产 v0.3：不做业务写、不模拟回执、不新增 API）。 */
 export type FirstRunStepKey = 'account' | 'offer' | 'campaign' | 'launch' | 'data';
 export type FirstRunStepState = 'done' | 'todo' | 'pending' | 'error';
 
 export interface FirstRunStepDef {
   key: FirstRunStepKey;
-  title: string;
-  description: string;
+  titleKey: MessageKey;
+  descriptionKey: MessageKey;
   /** 未完成时的提示文案（空态） */
-  hint: string;
+  hintKey: MessageKey;
 }
 
 export const FIRST_RUN_STEPS: FirstRunStepDef[] = [
   {
     key: 'account',
-    title: '配置联盟平台账号',
-    description: '先建一个联盟平台账号并写入凭证（凭证只有所有者可写）。',
-    hint: '账号需要处于启用中，且凭证已配置。',
+    titleKey: 'firstRun.step.account.title',
+    descriptionKey: 'firstRun.step.account.desc',
+    hintKey: 'firstRun.step.account.hint',
   },
   {
     key: 'offer',
-    title: '建一个 Offer',
-    description: 'Offer 需要填写落地页与跟踪链接；可同时设置佣金规则。',
-    hint: '需要一个启用中的 Offer。',
+    titleKey: 'firstRun.step.offer.title',
+    descriptionKey: 'firstRun.step.offer.desc',
+    hintKey: 'firstRun.step.offer.hint',
   },
   {
     key: 'campaign',
-    title: '建一个 Campaign',
-    description: 'Campaign 需选择 Offer、国家与预算。',
-    hint: '需要一个未归档的 Campaign。',
+    titleKey: 'firstRun.step.campaign.title',
+    descriptionKey: 'firstRun.step.campaign.desc',
+    hintKey: 'firstRun.step.campaign.hint',
   },
   {
     key: 'launch',
-    title: '配置流量源并创建投放任务',
-    description: '投放任务由投放执行服务领取；创建后等待回执。',
-    hint: '需要启用中的流量源账号，并至少创建一条投放任务（Launch Task）。',
+    titleKey: 'firstRun.step.launch.title',
+    descriptionKey: 'firstRun.step.launch.desc',
+    hintKey: 'firstRun.step.launch.hint',
   },
   {
     key: 'data',
-    title: '等第一条 postback / 数据',
-    description: '数据模块稍后开放；回传到达后这一步会自动亮起。',
-    hint: '回传到达后会自动亮起。',
+    titleKey: 'firstRun.step.data.title',
+    descriptionKey: 'firstRun.step.data.desc',
+    hintKey: 'firstRun.step.data.hint',
   },
 ];
 
