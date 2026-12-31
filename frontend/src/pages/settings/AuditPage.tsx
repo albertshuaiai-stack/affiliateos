@@ -22,6 +22,7 @@ import {
   TableRow,
   TableWrapper,
 } from '@/components/ui/table';
+import { useI18n } from '@/i18n/useI18n';
 import { formatDateTime, textOrDash } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import { useUrlQuery } from '@/lib/url-state';
@@ -42,6 +43,7 @@ interface AuditDraft {
  * 详情展开：metadata 只读 JSON + 关联 ID / IP / User-Agent（技术信息）；不显示 traceId。
  */
 export function AuditPage() {
+  const { t } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const { params, setQuery } = useUrlQuery();
   const action = params.get('action') ?? '';
@@ -156,69 +158,68 @@ export function AuditPage() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        审计日志为只读；记录成员/角色/邀请与业务模块的操作（后端已脱敏）。时间范围按 ISO-8601
-        时刻过滤（如 2026-12-30T00:00:00Z）。
-      </p>
+      <p className="text-sm text-muted-foreground">{t('audit.desc')}</p>
 
       <Card>
         <CardContent className="pt-6">
           <form onSubmit={applyFilters} className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">动作</span>
+              <span className="text-xs text-muted-foreground">{t('audit.filter.action')}</span>
               <Input
-                aria-label="按动作筛选"
+                aria-label={t('audit.filter.actionAria')}
                 className="h-8 w-52"
-                placeholder="如 workspace.member.roles_updated"
+                placeholder={t('audit.filter.actionPlaceholder')}
                 value={draft.action}
                 onChange={(event) => setDraft({ ...draft, action: event.target.value })}
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">操作人 ID</span>
+              <span className="text-xs text-muted-foreground">{t('audit.filter.actor')}</span>
               <Input
-                aria-label="按操作人筛选"
+                aria-label={t('audit.filter.actorAria')}
                 className="h-8 w-40"
                 value={draft.actorUserId}
                 onChange={(event) => setDraft({ ...draft, actorUserId: event.target.value })}
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">资源类型</span>
+              <span className="text-xs text-muted-foreground">
+                {t('audit.filter.resourceType')}
+              </span>
               <Input
-                aria-label="按资源类型筛选"
+                aria-label={t('audit.filter.resourceTypeAria')}
                 className="h-8 w-32"
-                placeholder="如 membership"
+                placeholder={t('audit.filter.resourceTypePlaceholder')}
                 value={draft.resourceType}
                 onChange={(event) => setDraft({ ...draft, resourceType: event.target.value })}
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">资源 ID</span>
+              <span className="text-xs text-muted-foreground">{t('audit.filter.resourceId')}</span>
               <Input
-                aria-label="按资源 ID 筛选"
+                aria-label={t('audit.filter.resourceIdAria')}
                 className="h-8 w-36"
                 value={draft.resourceId}
                 onChange={(event) => setDraft({ ...draft, resourceId: event.target.value })}
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">结果</span>
+              <span className="text-xs text-muted-foreground">{t('audit.filter.outcome')}</span>
               <Select
-                aria-label="按结果筛选"
+                aria-label={t('audit.filter.outcomeAria')}
                 className="h-8 w-28"
                 value={draft.outcome}
                 onChange={(event) => setDraft({ ...draft, outcome: event.target.value })}
               >
-                <option value="">全部</option>
-                <option value="SUCCESS">成功</option>
-                <option value="FAILURE">失败</option>
+                <option value="">{t('audit.filter.outcomeAll')}</option>
+                <option value="SUCCESS">{t('audit.filter.outcomeSuccess')}</option>
+                <option value="FAILURE">{t('audit.filter.outcomeFailure')}</option>
               </Select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">开始时间（可选）</span>
+              <span className="text-xs text-muted-foreground">{t('audit.filter.from')}</span>
               <Input
-                aria-label="开始时间"
+                aria-label={t('audit.filter.fromAria')}
                 className="h-8 w-52"
                 placeholder="2026-12-30T00:00:00Z"
                 value={draft.from}
@@ -226,9 +227,9 @@ export function AuditPage() {
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">结束时间（可选）</span>
+              <span className="text-xs text-muted-foreground">{t('audit.filter.to')}</span>
               <Input
-                aria-label="结束时间"
+                aria-label={t('audit.filter.toAria')}
                 className="h-8 w-52"
                 placeholder="2026-12-31T00:00:00Z"
                 value={draft.to}
@@ -236,11 +237,11 @@ export function AuditPage() {
               />
             </label>
             <Button type="submit" size="sm">
-              应用筛选
+              {t('analytics.common.apply')}
             </Button>
             {hasFilter ? (
               <Button type="button" size="sm" variant="outline" onClick={clearFilters}>
-                清除筛选
+                {t('analytics.common.clear')}
               </Button>
             ) : null}
           </form>
@@ -248,10 +249,10 @@ export function AuditPage() {
       </Card>
 
       {listQuery.isPending ? (
-        <PageSkeleton label="正在加载审计日志…" />
+        <PageSkeleton label={t('audit.loading')} />
       ) : listQuery.isError ? (
         <ErrorState
-          message={isApiError(listQuery.error) ? listQuery.error.message : '加载审计日志失败'}
+          message={isApiError(listQuery.error) ? listQuery.error.message : t('audit.loadFailed')}
           code={isApiError(listQuery.error) ? listQuery.error.code : undefined}
           onRetry={() => {
             void listQuery.refetch();
@@ -265,13 +266,13 @@ export function AuditPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>时间</TableHead>
-                      <TableHead>操作人</TableHead>
-                      <TableHead>动作</TableHead>
-                      <TableHead>资源</TableHead>
-                      <TableHead>结果</TableHead>
-                      <TableHead>摘要</TableHead>
-                      <TableHead>操作</TableHead>
+                      <TableHead>{t('audit.col.time')}</TableHead>
+                      <TableHead>{t('audit.col.actor')}</TableHead>
+                      <TableHead>{t('audit.col.action')}</TableHead>
+                      <TableHead>{t('audit.col.resource')}</TableHead>
+                      <TableHead>{t('audit.col.outcome')}</TableHead>
+                      <TableHead>{t('audit.col.summary')}</TableHead>
+                      <TableHead>{t('audit.col.actions')}</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -289,18 +290,18 @@ export function AuditPage() {
                       <TableEmpty colSpan={7}>
                         {hasFilter ? (
                           <EmptyState
-                            title="没有匹配的审计记录"
-                            description="可以调整筛选条件或清除筛选后重试。"
+                            title={t('audit.emptyFilteredTitle')}
+                            description={t('audit.emptyFilteredDesc')}
                             action={
                               <Button size="sm" variant="outline" onClick={clearFilters}>
-                                清除筛选
+                                {t('analytics.common.clear')}
                               </Button>
                             }
                           />
                         ) : (
                           <EmptyState
-                            title="暂无审计记录"
-                            description="成员、角色、邀请与业务模块的写操作会记录在这里；产生操作后刷新查看。"
+                            title={t('audit.emptyTitle')}
+                            description={t('audit.emptyDesc')}
                           />
                         )}
                       </TableEmpty>
@@ -325,7 +326,7 @@ export function AuditPage() {
                       void listQuery.refetch();
                     }}
                   >
-                    刷新
+                    {t('audit.refresh')}
                   </Button>
                 </div>
               ) : null}
@@ -348,6 +349,7 @@ function FragmentRow({
   onToggle: () => void;
   summary: string;
 }) {
+  const { t } = useI18n();
   const metadata = log.metadata ?? {};
   return (
     <>
@@ -372,7 +374,7 @@ function FragmentRow({
         </TableCell>
         <TableCell>
           <Button size="sm" variant="outline" onClick={onToggle}>
-            {expanded ? '收起详情' : '查看详情'}
+            {expanded ? t('audit.collapse') : t('audit.view')}
           </Button>
         </TableCell>
       </TableRow>
@@ -380,20 +382,20 @@ function FragmentRow({
         <TableRow>
           <TableCell colSpan={7}>
             <div className="space-y-2 text-xs">
-              <div className="font-medium text-sm">操作详情</div>
+              <div className="font-medium text-sm">{t('audit.detail')}</div>
               <div className="grid gap-2 sm:grid-cols-2">
                 <div>
-                  <div className="text-muted-foreground">记录 ID</div>
+                  <div className="text-muted-foreground">{t('audit.recordId')}</div>
                   <div className="font-mono break-all">{log.id}</div>
                 </div>
                 <div>
-                  <div className="text-muted-foreground">关联 ID / 代理运行 ID</div>
+                  <div className="text-muted-foreground">{t('audit.correlation')}</div>
                   <div className="font-mono break-all">
                     {textOrDash(log.correlationId)} / {textOrDash(log.agentRunId)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-muted-foreground">IP 地址</div>
+                  <div className="text-muted-foreground">{t('audit.ip')}</div>
                   <div className="font-mono break-all">{textOrDash(log.ipAddress)}</div>
                 </div>
                 <div>
@@ -402,7 +404,7 @@ function FragmentRow({
                 </div>
               </div>
               <div>
-                <div className="text-muted-foreground">附加信息（只读）</div>
+                <div className="text-muted-foreground">{t('audit.meta')}</div>
                 <pre className="mt-1 max-h-64 overflow-auto rounded border bg-card p-2 font-mono text-[11px] whitespace-pre-wrap">
                   {Object.keys(metadata).length > 0 ? JSON.stringify(metadata, null, 2) : '—'}
                 </pre>
