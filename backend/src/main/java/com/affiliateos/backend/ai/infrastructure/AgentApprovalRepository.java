@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -23,6 +24,9 @@ public interface AgentApprovalRepository extends JpaRepository<AgentApproval, UU
     Optional<AgentApproval> findFirstByDecisionIdAndStatusOrderByCreatedAtDesc(UUID decisionId, AgentApproval.Status status);
 
     Page<AgentApproval> findByWorkspaceIdAndStatus(UUID workspaceId, AgentApproval.Status status, Pageable pageable);
+
+    List<AgentApproval> findByStatusAndExpiresAtLessThanEqual(
+            AgentApproval.Status status, Instant now, Pageable pageable);
 
     Page<AgentApproval> findByWorkspaceId(UUID workspaceId, Pageable pageable);
 
