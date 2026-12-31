@@ -122,6 +122,29 @@ public class AgentRunStep {
         return step;
     }
 
+    /**
+     * Enter the approval-wait state (STARTED -> WAITING) while the bound
+     * approval is pending (4.8.4 tool gateway). The same step is completed after
+     * the approval retry executes.
+     */
+    public void waitForApproval(Instant now) {
+        if (status != Status.STARTED) {
+            throw new IllegalStateException("Step cannot wait for approval in status " + status);
+        }
+        this.status = Status.WAITING;
+    }
+
+    /** Bind the canonical call digest (tool + args + run + callId) once, for idempotent replay. */
+    public void recordInputDigest(String digest) {
+        if (inputDigest != null) {
+            if (!inputDigest.equals(digest)) {
+                throw new IllegalStateException("Step input digest is already bound to a different value");
+            }
+            return;
+        }
+        this.inputDigest = DomainChecks.requireHex64(digest, "inputDigest");
+    }
+
     public void complete(
             Status finalStatus,
             String outputDigest,

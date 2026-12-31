@@ -212,6 +212,7 @@ class ModuleBoundaryArchitectureTests {
                     "com.affiliateos.backend.platform..",
                     "com.affiliateos.backend.workspace.api..",
                     "com.affiliateos.backend.authorization.application..",
+                    "com.affiliateos.backend.analytics.application..",
                     "com.affiliateos.backend.audit.application.."
             }));
 

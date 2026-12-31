@@ -471,6 +471,68 @@ class AiWorkerServicePostgresIntegrationTests {
         jdbc.update("UPDATE agent_task_outbox SET status = 'DEAD' WHERE id = ?", eventLive);
     }
 
+    @Test
+    void sweeperBoundariesAreInclusiveAtExactEquality() {
+        AgentSetup setup = seedAgent();
+        // expires_at == now: expired (inclusive).
+        UUID approvalId = jdbc.queryForObject("""
+                INSERT INTO agent_approvals
+                    (workspace_id, action_request_id, action_type, operation_class, actor_user_id,
+                     target_resource_type, payload, payload_digest, payload_schema_version, policy_version,
+                     risk_level, expires_at)
+                VALUES (?, 'req-eq', 'campaign.budget.update', 'FINANCIAL_ACTION', ?, 'CAMPAIGN',
+                        '{}'::jsonb, ?, 'v1', 'v1', 'HIGH', ?)
+                RETURNING id
+                """, UUID.class, setup.workspaceId(), setup.userId(), SHA,
+                OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        // started_at + timeout_seconds == now: timed out (inclusive).
+        UUID taskId = insertTask(setup, "RUNNING", "{}", clock.instant().minusSeconds(60), 60);
+        UUID runId = insertRun(setup, taskId, 1, "RUNNING");
+        jdbc.update("UPDATE agent_tasks SET final_run_id = ? WHERE id = ?", runId, taskId);
+
+        AiWorkerService.TickResult result = worker.tick();
+
+        assertTrue(result.approvalsExpired() >= 1);
+        assertEquals("EXPIRED", jdbc.queryForObject(
+                "SELECT status FROM agent_approvals WHERE id = ?", String.class, approvalId));
+        assertTrue(result.runsTimedOut() >= 1);
+        assertEquals("TIMED_OUT", jdbc.queryForObject(
+                "SELECT status FROM agent_tasks WHERE id = ?", String.class, taskId));
+        assertEquals("TIMED_OUT", jdbc.queryForObject(
+                "SELECT status FROM agent_runs WHERE id = ?", String.class, runId));
+    }
+
+    @Test
+    void exhaustedClaimIsSweptToDeadAndTaskFailed() {
+        AgentSetup setup = seedAgent();
+        UUID taskId = insertTask(setup, "RUNNING", "{}", clock.instant(), 300);
+        UUID runId = insertRun(setup, taskId, 1, "RUNNING");
+        jdbc.update("UPDATE agent_tasks SET final_run_id = ? WHERE id = ?", runId, taskId);
+        UUID eventId = insertOutboxAt(setup.workspaceId(), taskId, runId, "DISPATCH_RUN", clock.instant());
+        claimRow(eventId, "crashed-worker", clock.instant(), clock.instant());
+        jdbc.update("UPDATE agent_task_outbox SET attempts = max_attempts WHERE id = ?", eventId);
+
+        AiWorkerService.TickResult first = worker.tick();
+
+        assertTrue(first.staleClaimsRecovered() >= 1);
+        Map<String, Object> outbox = jdbc.queryForMap(
+                "SELECT status, last_error, claimed_by FROM agent_task_outbox WHERE id = ?", eventId);
+        assertEquals("DEAD", outbox.get("status"));
+        assertEquals("AGENT_RETRY_EXHAUSTED", outbox.get("last_error"));
+        assertEquals("FAILED", jdbc.queryForObject(
+                "SELECT status FROM agent_tasks WHERE id = ?", String.class, taskId));
+        assertEquals("AGENT_RETRY_EXHAUSTED", jdbc.queryForObject(
+                "SELECT failure_code FROM agent_tasks WHERE id = ?", String.class, taskId));
+        assertEquals("FAILED", jdbc.queryForObject(
+                "SELECT status FROM agent_runs WHERE id = ?", String.class, runId));
+        assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_RETRY_EXHAUSTED'", setup.workspaceId()));
+        assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_TASK_FAILED'", setup.workspaceId()));
+
+        AiWorkerService.TickResult second = worker.tick();
+        assertEquals(0, second.staleClaimsRecovered());
+        assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_RETRY_EXHAUSTED'", setup.workspaceId()));
+    }
+
     // ---------------------------------------------------------------- fixtures
 
     private record AgentSetup(UUID workspaceId, UUID userId, UUID agentId, UUID versionId) {
