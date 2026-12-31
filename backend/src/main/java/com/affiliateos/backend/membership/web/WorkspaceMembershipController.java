@@ -76,7 +76,7 @@ public class WorkspaceMembershipController {
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/{userId}")
+    @GetMapping("/{userId:[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}}")
     public ResponseEntity<WorkspaceMembershipResponse> getMember(
             @PathVariable UUID workspaceId,
             @PathVariable UUID userId,

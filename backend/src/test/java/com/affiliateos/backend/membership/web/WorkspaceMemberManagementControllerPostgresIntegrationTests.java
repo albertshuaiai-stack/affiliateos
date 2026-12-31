@@ -123,6 +123,35 @@ class WorkspaceMemberManagementControllerPostgresIntegrationTests {
     private JdbcTemplate jdbcTemplate;
 
     @Test
+    void shouldReturnClientErrorsForInvalidMemberCollectionPaths() throws Exception {
+        Workspace workspace = createWorkspace("member-paths");
+        UserAccount owner = createActiveUser("paths-owner");
+        createMembership(owner, workspace, "OWNER");
+
+        // GET on the POST-only invitations collection (used to fall into {userId} and 500)
+        mockMvc.perform(get(LIST_PATH + "/invitations", workspace.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner)))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("METHOD_NOT_ALLOWED"));
+
+        // non-UUID member path: no handler -> 404 ProblemDetail (never 500)
+        mockMvc.perform(get(LIST_PATH + "/not-a-uuid", workspace.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner)))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("NOT_FOUND"));
+
+        // D3 documented exception: GET /members/{userId} answers 403 WORKSPACE_ACCESS_DENIED for
+        // unknown/foreign member ids (anti-enumeration), never 500.
+        mockMvc.perform(get(BASE_PATH, workspace.getId(), UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(owner)))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+    }
+
+    @Test
     void shouldSuspendReactivateMemberAndAudit() throws Exception {
         Workspace workspace = createWorkspace("suspend-http");
         UserAccount owner = createActiveUser("owner");
