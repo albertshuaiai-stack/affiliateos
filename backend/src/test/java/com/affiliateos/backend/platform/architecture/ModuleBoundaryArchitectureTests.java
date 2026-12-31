@@ -121,6 +121,7 @@ class ModuleBoundaryArchitectureTests {
         expected.put("integration.application.IntegrationSyncRequestedSubscriber", Set.of("automation.api."));
         expected.put("notification.application.NotificationRecipientDirectory", Set.of("identity.domain.", "identity.infrastructure."));
         expected.put("usage.application.UsageQuotaAlertService", Set.of("notification.application.", "notification.domain."));
+        expected.put("analytics.application.AnalyticsMetricRefreshTaskHandler", Set.of("automation.api."));
         assertEquals(expected, allowlist());
     }
 

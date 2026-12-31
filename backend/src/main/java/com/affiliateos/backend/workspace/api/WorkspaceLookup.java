@@ -1,6 +1,7 @@
 package com.affiliateos.backend.workspace.api;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -19,6 +20,14 @@ public interface WorkspaceLookup {
     Optional<WorkspaceSnapshot> lockForUpdate(UUID workspaceId);
 
     boolean isActive(UUID workspaceId);
+
+    /**
+     * Ids of all ACTIVE workspaces (4.10.7: system-level schedulers such as
+     * the analytics background refresh iterate active workspaces; read-only,
+     * no lock). Background work must still be per-workspace serialised by the
+     * owning module (e.g. the metric_refresh_runs partial unique index).
+     */
+    List<UUID> listActiveWorkspaceIds();
 
     record WorkspaceSnapshot(
             UUID id,
