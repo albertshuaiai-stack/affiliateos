@@ -1,5 +1,5 @@
 -- ============================================================
--- V24: Commission permissions (4.7; X-03)
+-- V53: Commission permissions (4.7; X-03)
 -- commission:read -> OWNER/ADMIN; commission:manage -> OWNER/ADMIN; commission:settle -> OWNER only
 -- ============================================================
 

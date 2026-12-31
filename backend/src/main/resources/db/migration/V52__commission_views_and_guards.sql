@@ -1,5 +1,5 @@
 -- ============================================================
--- V23: 4.7 commission_facts read view + append-only/immutability DB guards (P0-03).
+-- V52: 4.7 commission_facts read view + append-only/immutability DB guards (P0-03).
 -- Append-only (no UPDATE/DELETE): commission_platform_observations, commission_transactions,
 -- commission_status_history, settlement_status_history, payout_status_history.
 -- Guarded partial updates: commission_adjustments (PENDING -> terminal only, core fields frozen),

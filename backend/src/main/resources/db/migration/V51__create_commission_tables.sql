@@ -1,9 +1,9 @@
 -- ============================================================
--- V22: 4.7 Commission & Revenue (Phase A): immutable ledger, observations, estimates,
+-- V51: 4.7 Commission & Revenue (Phase A): immutable ledger, observations, estimates,
 -- adjustments (4-eyes), projection, settlements/payouts, commission reconciliation.
 -- P0-03 immutable-ledger model + R3-02 dual-time columns: every as_of-relevant table has
 --   effective_at (business occurrence) and recorded_at (system record; as_of gates on recorded_at <= as_of).
--- V1-V21 are not modified.
+-- V1-V50 are not modified (renumbered from V22-V24 by the 2027-01-01 migration range shift A).
 -- ============================================================
 
 CREATE TABLE commission_platform_observations (
