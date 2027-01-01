@@ -3,6 +3,7 @@ package com.affiliateos.backend.analytics.application;
 import com.affiliateos.backend.analytics.application.FreshnessSnapshot.SourceState;
 import com.affiliateos.backend.analytics.domain.MetricRefreshRun;
 import com.affiliateos.backend.analytics.domain.RefreshRunStatus;
+import com.affiliateos.backend.analytics.infrastructure.CommissionFactsQuery;
 import com.affiliateos.backend.analytics.infrastructure.MetricRefreshRunRepository;
 import com.affiliateos.backend.analytics.infrastructure.TrackingFactsQuery;
 import com.affiliateos.backend.analytics.infrastructure.TrackingFactsQuery.SourceFreshness;
@@ -19,9 +20,11 @@ import java.util.UUID;
  * Data freshness / quality read (4.10 §5.1 GET /analytics/data-freshness).
  * analytics:read only. cost / conversion come from the 4.6 sources (last
  * visible write + max metric date, lag in seconds, stale after the configured
- * threshold); revenue is not available in Phase A (4.10.3 waits for 4.7) and
- * is reported as all-null, not stale. overallStale = cost stale or conversion
- * stale. lastRefreshRunId = latest SUCCEEDED run (else the latest run).
+ * threshold); revenue (4.10.3) comes from the 4.7 commission ledger (latest
+ * observation recorded_at + max commission metric_date; no observations ->
+ * all-null and not stale, like Phase A). overallStale = cost stale or
+ * conversion stale or revenue stale. lastRefreshRunId = latest SUCCEEDED run
+ * (else the latest run).
  */
 @Service
 public class AnalyticsFreshnessService {
@@ -29,17 +32,20 @@ public class AnalyticsFreshnessService {
     private final WorkspaceAuthorizationService authorizationService;
     private final MetricRefreshRunRepository runRepository;
     private final TrackingFactsQuery factsQuery;
+    private final CommissionFactsQuery commissionFactsQuery;
     private final AnalyticsProperties properties;
 
     public AnalyticsFreshnessService(
             WorkspaceAuthorizationService authorizationService,
             MetricRefreshRunRepository runRepository,
             TrackingFactsQuery factsQuery,
+            CommissionFactsQuery commissionFactsQuery,
             AnalyticsProperties properties
     ) {
         this.authorizationService = authorizationService;
         this.runRepository = runRepository;
         this.factsQuery = factsQuery;
+        this.commissionFactsQuery = commissionFactsQuery;
         this.properties = properties;
     }
 
@@ -53,7 +59,7 @@ public class AnalyticsFreshnessService {
         SourceState conversion = toState(
                 factsQuery.conversionFreshness(workspaceId), now,
                 properties.getFreshness().getConversionStaleSeconds());
-        SourceState revenue = new SourceState(null, null, null, false);
+        SourceState revenue = revenueState(commissionFactsQuery.freshness(workspaceId), now);
 
         UUID lastRunId = runRepository
                 .findFirstByWorkspaceIdAndStatusOrderByFinishedAtDescIdDesc(workspaceId, RefreshRunStatus.SUCCEEDED)
@@ -62,8 +68,16 @@ public class AnalyticsFreshnessService {
                         .findFirstByWorkspaceIdOrderByCreatedAtDescIdDesc(workspaceId)
                         .map(MetricRefreshRun::getId)
                         .orElse(null));
-        boolean overallStale = cost.stale() || conversion.stale();
+        boolean overallStale = cost.stale() || conversion.stale() || revenue.stale();
         return new FreshnessSnapshot(cost, conversion, revenue, lastRunId, overallStale);
+    }
+
+    private SourceState revenueState(SourceFreshness freshness, Instant now) {
+        if (freshness == null || freshness.lastSuccessAt() == null) {
+            // no 4.7 observations yet: revenue source unknown, not stale (Phase A behaviour)
+            return new SourceState(null, null, null, false);
+        }
+        return toState(freshness, now, properties.getFreshness().getRevenueStaleSeconds());
     }
 
     private static SourceState toState(SourceFreshness freshness, Instant now, long staleSeconds) {
