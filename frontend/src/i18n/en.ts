@@ -668,4 +668,88 @@ export const en: Record<MessageKey, string> = {
   'settings.trafficSources.emptyDesc': 'The traffic source directory has no data yet.',
   'session.refreshTimeout': 'Session refresh timed out. Please try again.',
   'session.invalidResponse': 'The sign-in response was malformed. Please sign in again.',
+
+  'tsa.title': 'Traffic source accounts',
+  'tsa.desc':
+    'Traffic source accounts are ad-platform accounts (used for Launch Tasks and data pushes). Listing/creating/rotating/revoking requires management permission. The token is shown only once at creation or rotation, cannot be viewed after closing, and is never written to browser storage. "Ads push enabled" is read-only for now.',
+  'tsa.create.title': 'New traffic source account',
+  'tsa.create.desc':
+    'Google Ads is the default traffic source (only active ones are selectable). A Google Ads customer ID, with dashes removed, must be 4–33 digits (other traffic sources: 4–64 letters/digits/_/-). Currency is a 3-letter ISO code; time zone is an IANA name (e.g. Asia/Shanghai). External account IDs must be unique within a traffic source.',
+  'tsa.field.source': 'Traffic source',
+  'tsa.field.external': 'External account ID',
+  'tsa.field.externalPlaceholder': 'Google Ads: 123-456-7890 or 1234567890',
+  'tsa.field.name': 'Account name',
+  'tsa.field.currency': 'Currency (ISO-4217)',
+  'tsa.field.timezone': 'Time zone (IANA)',
+  'tsa.submit': 'Create account',
+  'tsa.err.duplicate':
+    'This traffic source + external account ID already exists. Check and try again.',
+  'tsa.err.createFailed': 'Failed to create the traffic source account. Please try again later.',
+  'tsa.err.actionFailed': 'Action failed. Please try again later.',
+  'tsa.err.conflictRefresh': '{message} (list refreshed)',
+  'tsa.toast.created': 'Traffic source account created.',
+  'tsa.toast.rotated': 'Token rotated (the old token is now invalid).',
+  'tsa.toast.revoked': 'Traffic source account revoked.',
+  'tsa.reveal.createdTitle': 'Account created: the token is shown only once',
+  'tsa.reveal.rotatedTitle': 'Token rotated: the new token is shown only once',
+  'tsa.reveal.desc':
+    '{accountName}: the token is shown only once (never written to browser storage or logs).',
+  'tsa.reveal.warning':
+    'This token is used by the launch runner to fetch Launch Task data. Store it safely.',
+  'tsa.confirm.rotate.title': 'Rotate token?',
+  'tsa.confirm.rotate.desc':
+    '{name} ({externalId})\nThe old token becomes invalid immediately. The new token is shown only once (dialog + copy) and cannot be viewed after closing.',
+  'tsa.confirm.rotate.confirmLabel': 'Rotate token',
+  'tsa.confirm.revoke.title': 'Revoke traffic source account?',
+  'tsa.confirm.revoke.desc':
+    "{name} ({externalId})\nRevoking clears this account's token; it can no longer be rotated or used for Launch Tasks, and postback authentication and data pushes depending on it will fail. This cannot be undone.",
+  'tsa.confirm.revoke.confirmLabel': 'Revoke',
+  'tsa.loading': 'Loading traffic source accounts…',
+  'tsa.loadFailed': 'Failed to load traffic source accounts',
+  'tsa.col.name': 'Name',
+  'tsa.col.source': 'Traffic source',
+  'tsa.col.external': 'External account ID',
+  'tsa.col.currency': 'Currency',
+  'tsa.col.timezone': 'Time zone',
+  'tsa.col.status': 'Status',
+  'tsa.col.lastPush': 'Last push',
+  'tsa.col.actions': 'Actions',
+  'tsa.push.true': 'true (read-only)',
+  'tsa.action.rotate': 'Rotate token',
+  'tsa.action.revoke': 'Revoke',
+  'tsa.action.rotateDisabled': 'Revoked accounts cannot rotate tokens',
+  'tsa.action.revoked': 'Revoked (no further actions)',
+  'tsa.empty.title': 'No traffic source accounts yet',
+  'tsa.empty.desc':
+    'Creation returns a one-time token; Launch Tasks require an active Google Ads account.',
+  'tsa.empty.action': 'New traffic source account',
+  'webhook.title': 'Webhook tokens (callback URLs)',
+  'webhook.desc':
+    'Each affiliate network account has one callback token. The token is shown only once at creation or rotation and cannot be viewed after closing; if lost in the network back office, rotate it again.',
+  'webhook.noPerm':
+    'Webhook tokens are available only to administrators with management permission (tracking:manage).',
+  'webhook.loading': 'Loading network accounts…',
+  'webhook.noAccounts':
+    'No affiliate network accounts yet. Create one under Affiliate → Network accounts first, then come back to generate a callback token.',
+  'webhook.account': 'Network account',
+  'webhook.accountLabel': '{label} ({code})',
+  'webhook.create': 'Create / rotate token',
+  'webhook.revoke': 'Revoke token',
+  'webhook.rotate.title': 'Create / rotate webhook token?',
+  'webhook.rotate.desc':
+    '{name} ({externalId})\nA new token will be generated and immediately replace the old one (the old token becomes invalid; update the callback URL in the network back office). The new token is shown only once.',
+  'webhook.rotate.confirmLabel': 'Generate token',
+  'webhook.revoke.title': 'Revoke webhook token?',
+  'webhook.revoke.desc':
+    "{name} ({externalId})\nRevoking makes this account's callback URL invalid immediately (postbacks will be rejected). This cannot be undone.",
+  'webhook.revoke.confirmLabel': 'Revoke token',
+  'webhook.reveal.title': 'Webhook token generated (shown only once)',
+  'webhook.reveal.desc':
+    '{accountName}: the new token is shown only once; the old token is now invalid.',
+  'webhook.reveal.warning': 'Callback URL (copy to the network back office): {url}',
+  'webhook.toast.generated':
+    'Token generated (the old token is now invalid). Save the new token and callback URL now.',
+  'webhook.toast.revoked': "Token revoked (this account's callback URL is now invalid).",
+  'webhook.err.generate': 'Failed to generate the token. Please try again later.',
+  'webhook.err.revoke': 'Failed to revoke the token. Please try again later.',
 };

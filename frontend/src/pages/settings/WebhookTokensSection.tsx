@@ -10,10 +10,10 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Select } from '@/components/ui/select';
 import { useCan } from '@/features/workspace/workspace-context';
+import { useI18n } from '@/i18n/useI18n';
 import { queryKeys } from '@/lib/queryKeys';
 
 interface RevealedToken {
-  title: string;
   accountName: string;
   token: string;
   url: string;
@@ -25,6 +25,7 @@ interface RevealedToken {
  * 无查询当前令牌/状态的接口 → 页面不展示「当前令牌」，仅提供操作与提示。
  */
 export function WebhookTokensSection() {
+  const { t } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const canManage = useCan('tracking:manage');
   const toast = useToast();
@@ -52,15 +53,17 @@ export function WebhookTokensSection() {
       const view = await createOrRotateWebhookToken(ws, selected.id);
       const origin = typeof window !== 'undefined' && window.location ? window.location.origin : '';
       setRevealed({
-        title: 'Webhook 令牌已生成（仅显示一次）',
-        accountName: `${selected.label}（${selected.networkCode}）`,
+        accountName: t('webhook.accountLabel', {
+          label: selected.label,
+          code: selected.networkCode,
+        }),
         token: view.token,
         url: `${origin}${view.webhookPath}`,
       });
       setPendingAction(null);
-      toast.success('令牌已生成（旧令牌立即失效）；请立即保存新令牌与回调地址。');
+      toast.success(t('webhook.toast.generated'));
     } catch (error) {
-      setActionError(isApiError(error) ? error.message : '生成令牌失败，请稍后重试');
+      setActionError(isApiError(error) ? error.message : t('webhook.err.generate'));
     } finally {
       setPending(false);
     }
@@ -73,49 +76,41 @@ export function WebhookTokensSection() {
     try {
       await revokeWebhookToken(ws, selected.id);
       setPendingAction(null);
-      toast.success('已吊销令牌（该账号回调地址立即失效）。');
+      toast.success(t('webhook.toast.revoked'));
     } catch (error) {
-      setActionError(isApiError(error) ? error.message : '吊销令牌失败，请稍后重试');
+      setActionError(isApiError(error) ? error.message : t('webhook.err.revoke'));
     } finally {
       setPending(false);
     }
   };
 
   if (!canManage) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        Webhook 令牌仅对有管理权限的管理员开放（需要 tracking:manage 权限）。
-      </p>
-    );
+    return <p className="text-sm text-muted-foreground">{t('webhook.noPerm')}</p>;
   }
 
   return (
     <div className="space-y-3">
       <div>
-        <h2 className="text-base font-semibold">Webhook 令牌（回调地址）</h2>
-        <p className="text-sm text-muted-foreground">
-          每个联盟平台账号对应一个回调令牌。令牌只在创建或轮换时显示一次，关闭后不可再查看；如在联盟后台丢失，请重新轮换。
-        </p>
+        <h2 className="text-base font-semibold">{t('webhook.title')}</h2>
+        <p className="text-sm text-muted-foreground">{t('webhook.desc')}</p>
       </div>
       {accountsQuery.isPending ? (
-        <p className="text-sm text-muted-foreground">正在加载平台账号…</p>
+        <p className="text-sm text-muted-foreground">{t('webhook.loading')}</p>
       ) : accounts.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          还没有联盟平台账号；请先在 Affiliate → 平台账号创建账号，再回来生成回调令牌。
-        </p>
+        <p className="text-sm text-muted-foreground">{t('webhook.noAccounts')}</p>
       ) : (
         <div className="flex flex-wrap items-end gap-3">
           <label className="flex flex-col gap-1">
-            <span className="text-xs text-muted-foreground">平台账号</span>
+            <span className="text-xs text-muted-foreground">{t('webhook.account')}</span>
             <Select
-              aria-label="平台账号"
+              aria-label={t('webhook.account')}
               className="h-8 w-64"
               value={selectedId}
               onChange={(event) => setAccountId(event.target.value)}
             >
               {accounts.map((account) => (
                 <option key={account.id} value={account.id}>
-                  {account.label}（{account.networkCode}）
+                  {t('webhook.accountLabel', { label: account.label, code: account.networkCode })}
                 </option>
               ))}
             </Select>
@@ -127,7 +122,7 @@ export function WebhookTokensSection() {
               setPendingAction('rotate');
             }}
           >
-            创建 / 轮换令牌
+            {t('webhook.create')}
           </Button>
           <Button
             size="sm"
@@ -137,16 +132,19 @@ export function WebhookTokensSection() {
               setPendingAction('revoke');
             }}
           >
-            吊销令牌
+            {t('webhook.revoke')}
           </Button>
         </div>
       )}
 
       <ConfirmDialog
         open={pendingAction === 'rotate' && selected !== null}
-        title="创建 / 轮换 Webhook 令牌？"
-        description={`${selected?.label ?? ''}（${selected?.externalAccountId ?? '—'}）\n将生成新令牌并立即替换旧令牌（旧令牌立即失效，联盟后台的回调地址需要更新）；新令牌仅显示一次。`}
-        confirmLabel="生成令牌"
+        title={t('webhook.rotate.title')}
+        description={t('webhook.rotate.desc', {
+          name: selected?.label ?? '',
+          externalId: selected?.externalAccountId ?? '—',
+        })}
+        confirmLabel={t('webhook.rotate.confirmLabel')}
         acknowledge
         pending={pending}
         error={actionError}
@@ -161,9 +159,12 @@ export function WebhookTokensSection() {
       />
       <ConfirmDialog
         open={pendingAction === 'revoke' && selected !== null}
-        title="吊销 Webhook 令牌？"
-        description={`${selected?.label ?? ''}（${selected?.externalAccountId ?? '—'}）\n吊销后该账号的回调地址立即失效（回传将被拒绝）；不可恢复。`}
-        confirmLabel="吊销令牌"
+        title={t('webhook.revoke.title')}
+        description={t('webhook.revoke.desc', {
+          name: selected?.label ?? '',
+          externalId: selected?.externalAccountId ?? '—',
+        })}
+        confirmLabel={t('webhook.revoke.confirmLabel')}
         acknowledge
         pending={pending}
         error={actionError}
@@ -179,10 +180,10 @@ export function WebhookTokensSection() {
 
       {revealed ? (
         <SecretRevealDialog
-          title={revealed.title}
-          description={`${revealed.accountName}：新令牌仅显示一次；旧令牌已失效。`}
+          title={t('webhook.reveal.title')}
+          description={t('webhook.reveal.desc', { accountName: revealed.accountName })}
           secret={revealed.token}
-          warning={`回调地址（需复制到联盟后台）：${revealed.url}`}
+          warning={t('webhook.reveal.warning', { url: revealed.url })}
           onClose={() => setRevealed(null)}
         />
       ) : null}

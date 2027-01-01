@@ -134,6 +134,9 @@ export const FLAG_LABELS: Record<string, string> = {
   MISSING_METRICS: '缺少花费数据',
   NO_COST_CURRENCY: '缺少费用币种',
   UNMATCHED_EXCLUDED: '含未归因转化（已排除）',
+  // 词典 v1.15（B0 新 2）
+  MISSING_ORDER_AMOUNT: '订单金额缺失（待定价）',
+  AMOUNT_UNAVAILABLE: '金额不可得（待定价）',
   STATUS_RESTATED: '状态被冲正',
   BEFORE_CUTOFF: '未过截止时间',
   PARTIAL_DAY: '当日数据不完整',
@@ -147,6 +150,8 @@ export const FLAG_LABELS_EN: Record<string, string> = {
   MISSING_METRICS: 'Missing spend data',
   NO_COST_CURRENCY: 'Missing cost currency',
   UNMATCHED_EXCLUDED: 'Unattributed conversions excluded',
+  MISSING_ORDER_AMOUNT: 'Order amount missing (pending pricing)',
+  AMOUNT_UNAVAILABLE: 'Amount unavailable (pending pricing)',
   STATUS_RESTATED: 'Status reversed',
   BEFORE_CUTOFF: 'Before cutoff',
   PARTIAL_DAY: 'Partial day data',
@@ -200,6 +205,18 @@ export const METRIC_CODE_LABELS_EN: Record<string, string> = {
   commission_approved: 'Approved commission',
   cost_amount: 'Spend',
   conversions_approved: 'Approved conversions',
+};
+
+/** 归因级别 attribution_level（词典 v1.15 §5.3.1；与 flags、anomalyRule 分表）。 */
+export const ATTRIBUTION_LEVEL_LABELS: Record<string, string> = {
+  CLICK: '点击级',
+  CAMPAIGN: 'Campaign 级',
+  UNMATCHED: '未匹配',
+};
+export const ATTRIBUTION_LEVEL_LABELS_EN: Record<string, string> = {
+  CLICK: 'Click',
+  CAMPAIGN: 'Campaign',
+  UNMATCHED: 'Unmatched',
 };
 
 export const RESOURCE_TYPE_LABELS: Record<string, string> = { ANALYTICS_ANOMALY: '异常' };
@@ -271,4 +288,9 @@ export function metricCodeLabel(code: string, locale?: Locale): string {
 
 export function resourceTypeLabel(code: string, locale?: Locale): string {
   return pick(RESOURCE_TYPE_LABELS, RESOURCE_TYPE_LABELS_EN, code, locale);
+}
+
+/** 归因级别（不要传 flags/异常规则；分表）。 */
+export function attributionLevelLabel(level: string, locale?: Locale): string {
+  return pick(ATTRIBUTION_LEVEL_LABELS, ATTRIBUTION_LEVEL_LABELS_EN, level, locale);
 }

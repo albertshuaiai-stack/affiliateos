@@ -11,6 +11,7 @@ import {
 import {
   anomalyRuleLabel,
   anomalyStatusLabel,
+  attributionLevelLabel,
   dataStateLabel,
   flagLabel,
   metricCodeLabel,
@@ -144,6 +145,19 @@ describe('状态/标签双语（词典 v1.2 分表；rule ≠ flag）', () => {
     expect(flagLabel('FX_MISSING', 'en')).toBe('Missing FX rate');
     expect(flagLabel('MULTI_CURRENCY', 'en')).toBe('Multiple currencies');
     expect(flagLabel('UNMATCHED_EXCLUDED', 'zh-CN')).toBe('含未归因转化（已排除）');
+    // 词典 v1.15：flags 新 2 + attribution_level 独立分表
+    expect(flagLabel('MISSING_ORDER_AMOUNT', 'zh-CN')).toBe('订单金额缺失（待定价）');
+    expect(flagLabel('MISSING_ORDER_AMOUNT', 'en')).toBe('Order amount missing (pending pricing)');
+    expect(flagLabel('AMOUNT_UNAVAILABLE', 'zh-CN')).toBe('金额不可得（待定价）');
+    expect(flagLabel('AMOUNT_UNAVAILABLE', 'en')).toBe('Amount unavailable (pending pricing)');
+    expect(attributionLevelLabel('CLICK', 'zh-CN')).toBe('点击级');
+    expect(attributionLevelLabel('CLICK', 'en')).toBe('Click');
+    expect(attributionLevelLabel('CAMPAIGN', 'zh-CN')).toBe('Campaign 级');
+    expect(attributionLevelLabel('CAMPAIGN', 'en')).toBe('Campaign');
+    expect(attributionLevelLabel('UNMATCHED', 'zh-CN')).toBe('未匹配');
+    expect(attributionLevelLabel('UNMATCHED', 'en')).toBe('Unmatched');
+    expect(flagLabel('CLICK', 'en')).toBe('CLICK'); // 归因级别不是 flag（分表）
+    expect(attributionLevelLabel('FX_MISSING', 'en')).toBe('FX_MISSING'); // 也不是 flags
 
     // 异常规则（分表）：MISSING_FX ≠ flag FX_MISSING（中文同「汇率缺失」，英文不同）
     expect(anomalyRuleLabel('MISSING_FX', 'zh-CN')).toBe('汇率缺失');

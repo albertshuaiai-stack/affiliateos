@@ -42,6 +42,8 @@ import {
   trafficSourceAccountSchema,
   type TrafficSourceAccountValues,
 } from '@/features/campaigns/schemas';
+import { useI18n } from '@/i18n/useI18n';
+import type { MessageKey } from '@/i18n';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 
@@ -53,11 +55,12 @@ type PendingAction = { kind: 'rotate' | 'revoke'; account: TrafficSourceAccount 
  * 不写 localStorage / 不写日志 / 列表不返回 token/hash。adsPushEnabled 只读展示（G10：无修改 API）。
  */
 export function TrafficSourceAccountsPage() {
+  const { t } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [revealed, setRevealed] = useState<{
-    title: string;
+    titleKey: MessageKey;
     accountName: string;
     token: string;
   } | null>(null);
@@ -103,17 +106,17 @@ export function TrafficSourceAccountsPage() {
       reset(trafficSourceAccountDefaults);
       if (created.token) {
         setRevealed({
-          title: '账号已创建：token 仅显示一次',
+          titleKey: 'tsa.reveal.createdTitle',
           accountName: created.name,
           token: created.token,
         });
       }
-      toast.success('已创建流量源账号。');
+      toast.success(t('tsa.toast.created'));
     } catch (error) {
       if (isApiError(error) && error.code === 'DATA_CONFLICT') {
-        setCreateError('该流量源 + 外部账号 ID 已存在，请核对后重试');
+        setCreateError(t('tsa.err.duplicate'));
       } else {
-        setCreateError(isApiError(error) ? error.message : '创建流量源账号失败，请稍后重试');
+        setCreateError(isApiError(error) ? error.message : t('tsa.err.createFailed'));
       }
     } finally {
       setCreating(false);
@@ -130,24 +133,24 @@ export function TrafficSourceAccountsPage() {
         const rotated = await rotateTrafficSourceAccountToken(ws, action.account.id);
         if (rotated.token) {
           setRevealed({
-            title: 'token 已轮换：新 token 仅显示一次',
+            titleKey: 'tsa.reveal.rotatedTitle',
             accountName: rotated.name,
             token: rotated.token,
           });
         }
-        toast.success('已轮换 token（旧 token 立即失效）。');
+        toast.success(t('tsa.toast.rotated'));
       } else {
         await revokeTrafficSourceAccount(ws, action.account.id);
-        toast.success('已吊销流量源账号。');
+        toast.success(t('tsa.toast.revoked'));
       }
       await queryClient.invalidateQueries({ queryKey: queryKeys.trafficSourceAccounts(ws) });
       setPendingAction(null);
     } catch (error) {
       if (isApiError(error) && error.status === 409) {
         await queryClient.invalidateQueries({ queryKey: queryKeys.trafficSourceAccounts(ws) });
-        setActionError(`${error.message}（已刷新列表）`);
+        setActionError(t('tsa.err.conflictRefresh', { message: error.message }));
       } else {
-        setActionError(isApiError(error) ? error.message : '操作失败，请稍后重试');
+        setActionError(isApiError(error) ? error.message : t('tsa.err.actionFailed'));
       }
     } finally {
       setPending(false);
@@ -157,15 +160,21 @@ export function TrafficSourceAccountsPage() {
   const dialogMeta =
     pendingAction?.kind === 'rotate'
       ? {
-          title: '轮换 token？',
-          description: `${pendingAction.account.name}（${pendingAction.account.externalAccountId}）\n旧 token 立即失效；新 token 仅显示一次（弹窗 + 复制），关闭后不可再查看。`,
-          confirmLabel: '轮换 token',
+          title: t('tsa.confirm.rotate.title'),
+          description: t('tsa.confirm.rotate.desc', {
+            name: pendingAction.account.name,
+            externalId: pendingAction.account.externalAccountId,
+          }),
+          confirmLabel: t('tsa.confirm.rotate.confirmLabel'),
         }
       : pendingAction?.kind === 'revoke'
         ? {
-            title: '吊销流量源账号？',
-            description: `${pendingAction.account.name}（${pendingAction.account.externalAccountId}）\n吊销后该账号的 token 会被清空，不可再轮换，也不能用于 Launch Task；依赖它的回传认证与数据推送将失败；不可恢复。`,
-            confirmLabel: '吊销',
+            title: t('tsa.confirm.revoke.title'),
+            description: t('tsa.confirm.revoke.desc', {
+              name: pendingAction.account.name,
+              externalId: pendingAction.account.externalAccountId,
+            }),
+            confirmLabel: t('tsa.confirm.revoke.confirmLabel'),
           }
         : null;
 
@@ -175,27 +184,19 @@ export function TrafficSourceAccountsPage() {
         to={`/w/${ws}/settings`}
         className="inline-block text-sm text-primary underline-offset-4 hover:underline"
       >
-        ← 返回设置
+        {t('settings.integrations.back')}
       </Link>
       <div>
-        <h1 className="text-xl font-semibold">流量源账号</h1>
-        <p className="text-sm text-muted-foreground">
-          流量源账号是广告平台账号（用于 Launch Task 与数据推送）。列表 / 创建 / 轮换 /
-          吊销需要管理权限；
-          token（访问令牌）仅在创建或轮换时显示一次，关闭后不可再查看，也不会写入浏览器存储；「广告推送开关」目前只读。
-        </p>
+        <h1 className="text-xl font-semibold">{t('tsa.title')}</h1>
+        <p className="text-sm text-muted-foreground">{t('tsa.desc')}</p>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">新建流量源账号</h2>
+            <h2 className="text-base font-semibold">{t('tsa.create.title')}</h2>
           </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            默认流量源为 Google Ads（仅启用中的可选）；Google Ads 客户 ID 去掉横杠后需为 4–33
-            位数字（其他流量源为 4–64 位字母 / 数字 / _ / -）； 币种为 3 位 ISO 代码；时区为 IANA
-            名称（如 Asia/Shanghai）；同一流量源下外部账号 ID 不能重复。
-          </p>
+          <p className="text-sm text-muted-foreground">{t('tsa.create.desc')}</p>
         </CardHeader>
         <CardContent>
           <form
@@ -206,7 +207,7 @@ export function TrafficSourceAccountsPage() {
             noValidate
           >
             <div className="space-y-1">
-              <Label htmlFor="tsa-source">流量源</Label>
+              <Label htmlFor="tsa-source">{t('tsa.field.source')}</Label>
               <Select id="tsa-source" {...register('trafficSourceCode')}>
                 {sourceOptions.map((code) => (
                   <option key={code} value={code}>
@@ -216,10 +217,10 @@ export function TrafficSourceAccountsPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="tsa-external">外部账号 ID</Label>
+              <Label htmlFor="tsa-external">{t('tsa.field.external')}</Label>
               <Input
                 id="tsa-external"
-                placeholder="Google Ads：123-456-7890 或 1234567890"
+                placeholder={t('tsa.field.externalPlaceholder')}
                 aria-invalid={errors.externalAccountId ? true : undefined}
                 aria-describedby={errors.externalAccountId ? 'tsa-external-error' : undefined}
                 {...register('externalAccountId')}
@@ -227,7 +228,7 @@ export function TrafficSourceAccountsPage() {
               <FieldError id="tsa-external-error" message={errors.externalAccountId?.message} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="tsa-name">账号名称</Label>
+              <Label htmlFor="tsa-name">{t('tsa.field.name')}</Label>
               <Input
                 id="tsa-name"
                 maxLength={120}
@@ -238,7 +239,7 @@ export function TrafficSourceAccountsPage() {
               <FieldError id="tsa-name-error" message={errors.name?.message} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="tsa-currency">币种（ISO-4217）</Label>
+              <Label htmlFor="tsa-currency">{t('tsa.field.currency')}</Label>
               <Input
                 id="tsa-currency"
                 maxLength={3}
@@ -250,7 +251,7 @@ export function TrafficSourceAccountsPage() {
               <FieldError id="tsa-currency-error" message={errors.currency?.message} />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="tsa-timezone">时区（IANA）</Label>
+              <Label htmlFor="tsa-timezone">{t('tsa.field.timezone')}</Label>
               <Input
                 id="tsa-timezone"
                 placeholder="UTC / Asia/Shanghai / America/New_York"
@@ -262,7 +263,7 @@ export function TrafficSourceAccountsPage() {
             </div>
             <div className="flex items-end">
               <Button type="submit" loading={creating}>
-                创建账号
+                {t('tsa.submit')}
               </Button>
             </div>
             <div className="sm:col-span-3">
@@ -279,10 +280,10 @@ export function TrafficSourceAccountsPage() {
       ) : null}
 
       {listQuery.isPending ? (
-        <PageSkeleton label="正在加载流量源账号…" />
+        <PageSkeleton label={t('tsa.loading')} />
       ) : listQuery.isError ? (
         <ErrorState
-          message={isApiError(listQuery.error) ? listQuery.error.message : '加载流量源账号失败'}
+          message={isApiError(listQuery.error) ? listQuery.error.message : t('tsa.loadFailed')}
           onRetry={() => {
             void listQuery.refetch();
           }}
@@ -292,16 +293,16 @@ export function TrafficSourceAccountsPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>名称</TableHead>
-                <TableHead>流量源</TableHead>
-                <TableHead>外部账号 ID</TableHead>
-                <TableHead>币种</TableHead>
-                <TableHead>时区</TableHead>
-                <TableHead>状态</TableHead>
+                <TableHead>{t('tsa.col.name')}</TableHead>
+                <TableHead>{t('tsa.col.source')}</TableHead>
+                <TableHead>{t('tsa.col.external')}</TableHead>
+                <TableHead>{t('tsa.col.currency')}</TableHead>
+                <TableHead>{t('tsa.col.timezone')}</TableHead>
+                <TableHead>{t('tsa.col.status')}</TableHead>
                 <TableHead>adsPushEnabled</TableHead>
                 <TableHead>tokenVersion</TableHead>
-                <TableHead>最近推送</TableHead>
-                <TableHead>操作</TableHead>
+                <TableHead>{t('tsa.col.lastPush')}</TableHead>
+                <TableHead>{t('tsa.col.actions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -320,7 +321,7 @@ export function TrafficSourceAccountsPage() {
                       <TableCell>
                         <CampaignStatusBadge status={account.status} />
                       </TableCell>
-                      <TableCell>{account.adsPushEnabled ? 'true（只读）' : 'false'}</TableCell>
+                      <TableCell>{account.adsPushEnabled ? t('tsa.push.true') : 'false'}</TableCell>
                       <TableCell>{account.tokenVersion}</TableCell>
                       <TableCell className="whitespace-nowrap">
                         {formatDateTime(account.lastPushAt)}
@@ -331,13 +332,13 @@ export function TrafficSourceAccountsPage() {
                             size="sm"
                             variant="outline"
                             disabled={revoked}
-                            title={revoked ? '已吊销账号不能轮换 token' : undefined}
+                            title={revoked ? t('tsa.action.rotateDisabled') : undefined}
                             onClick={() => {
                               setActionError(null);
                               setPendingAction({ kind: 'rotate', account });
                             }}
                           >
-                            轮换 token
+                            {t('tsa.action.rotate')}
                           </Button>
                           <Button
                             size="sm"
@@ -348,11 +349,11 @@ export function TrafficSourceAccountsPage() {
                               setPendingAction({ kind: 'revoke', account });
                             }}
                           >
-                            吊销
+                            {t('tsa.action.revoke')}
                           </Button>
                           {revoked ? (
                             <span className="text-xs text-muted-foreground">
-                              已吊销（不可再次操作）
+                              {t('tsa.action.revoked')}
                             </span>
                           ) : null}
                         </div>
@@ -363,14 +364,14 @@ export function TrafficSourceAccountsPage() {
               ) : (
                 <TableEmpty colSpan={10}>
                   <EmptyState
-                    title="还没有流量源账号"
-                    description="创建后会返回一次性 token；Launch Task 需要启用中的 Google Ads 账号。"
+                    title={t('tsa.empty.title')}
+                    description={t('tsa.empty.desc')}
                     action={
                       <Button
                         size="sm"
                         onClick={() => document.getElementById('tsa-external')?.focus()}
                       >
-                        新建流量源账号
+                        {t('tsa.empty.action')}
                       </Button>
                     }
                   />
@@ -402,10 +403,10 @@ export function TrafficSourceAccountsPage() {
 
       {revealed ? (
         <SecretRevealDialog
-          title={revealed.title}
-          description={`${revealed.accountName}：token 仅显示一次（不会写入浏览器存储或日志）。`}
+          title={t(revealed.titleKey)}
+          description={t('tsa.reveal.desc', { accountName: revealed.accountName })}
           secret={revealed.token}
-          warning="该 token 用于投放执行服务拉取 Launch Task 数据，请妥善保存。"
+          warning={t('tsa.reveal.warning')}
           onClose={() => setRevealed(null)}
         />
       ) : null}
