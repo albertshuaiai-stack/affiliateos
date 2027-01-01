@@ -5,7 +5,7 @@ affiliateos:
       key-version: test-v1
   schema-compatibility:
     minimum-version: "9"
-    maximum-version: "53"
+    maximum-version: "54"
   identity:
     email-outbox-encryption:
       key: AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=
@@ -19,6 +19,9 @@ affiliateos:
       key-version: test-v1
   automation:
     worker:
+      enabled: false
+  analytics:
+    refresh:
       enabled: false
 
 spring:

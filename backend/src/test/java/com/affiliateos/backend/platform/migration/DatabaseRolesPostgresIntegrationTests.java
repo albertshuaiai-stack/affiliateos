@@ -613,6 +613,10 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "metric_anomalies", "INSERT", true);
             assertPrivilege(statement, "metric_anomalies", "UPDATE", true);
             assertPrivilege(statement, "metric_anomalies", "DELETE", false);
+            assertPrivilege(statement, "revenue_metrics", "SELECT", true);
+            assertPrivilege(statement, "revenue_metrics", "INSERT", true);
+            assertPrivilege(statement, "revenue_metrics", "UPDATE", true);
+            assertPrivilege(statement, "revenue_metrics", "DELETE", true);
             assertPrivilege(
                     statement,
                     "flyway_schema_history",

@@ -10,7 +10,7 @@ or guessing provider behavior.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Protocol
 
 from ..core.config import Settings
@@ -33,36 +33,77 @@ class ModelUsageSummary:
 
 
 @dataclass(frozen=True)
+class ModelToolCall:
+    """A tool call requested by the model (untrusted; the Java gateway decides)."""
+
+    tool_code: str
+    arguments: dict[str, Any]
+
+
+@dataclass(frozen=True)
 class ModelOutcome:
     output: dict[str, Any]
     usage: list[ModelUsageSummary]
+    tool_calls: list[ModelToolCall] = field(default_factory=list)
+    proposals: list[dict[str, Any]] = field(default_factory=list)
 
 
 class ModelGateway(Protocol):
-    async def complete(self, request: RunStartRequest) -> ModelOutcome:
-        """Return a structured output and usage. Must not execute tools."""
+    async def complete(
+        self,
+        request: RunStartRequest,
+        *,
+        observations: list[dict[str, Any]] | None = None,
+    ) -> ModelOutcome:
+        """Return a structured output, usage, tool calls and proposals.
+
+        `observations` carries prior tool results (already redacted to result /
+        error summaries). Must not execute tools; tool execution is Java-only.
+        """
 
 
 class MockModelGateway:
-    """Offline gateway used by tests and local development."""
+    """Offline gateway used by tests and local development.
 
-    def __init__(self, output: dict[str, Any] | None = None) -> None:
-        self._output = output if output is not None else {"mock": True}
+    `output` keeps the single-turn behavior (one final output, no tool calls).
+    `turns` scripts a multi-turn conversation: each turn may contain `output`,
+    `toolCalls` (list of {"toolCode", "arguments"}), `proposals` (Proposal dicts)
+    and `usage` (list[ModelUsageSummary]). The last turn repeats if a run asks
+    for more turns than scripted.
+    """
 
-    async def complete(self, request: RunStartRequest) -> ModelOutcome:
-        return ModelOutcome(
-            output=dict(self._output),
-            usage=[
-                ModelUsageSummary(
-                    provider="mock",
-                    model=request.model,
-                    prompt_tokens=0,
-                    completion_tokens=0,
-                    total_tokens=0,
-                    latency_ms=0,
-                )
-            ],
-        )
+    def __init__(self, output: dict[str, Any] | None = None, *, turns: list[dict[str, Any]] | None = None) -> None:
+        if turns is not None:
+            self._turns = [dict(turn) for turn in turns] or [{"output": {"mock": True}}]
+        else:
+            self._turns = [{"output": dict(output) if output is not None else {"mock": True}}]
+        self._index = 0
+
+    async def complete(
+        self,
+        request: RunStartRequest,
+        *,
+        observations: list[dict[str, Any]] | None = None,
+    ) -> ModelOutcome:
+        turn = self._turns[min(self._index, len(self._turns) - 1)]
+        self._index += 1
+        output = dict(turn.get("output") or {})
+        tool_calls = [
+            ModelToolCall(tool_code=str(item["toolCode"]), arguments=dict(item.get("arguments") or {}))
+            for item in (turn.get("toolCalls") or [])
+        ]
+        proposals = [dict(item) for item in (turn.get("proposals") or [])]
+        usage = list(turn.get("usage") or [
+            ModelUsageSummary(
+                provider="mock",
+                model=request.model,
+                prompt_tokens=0,
+                completion_tokens=0,
+                total_tokens=0,
+                latency_ms=0,
+            )
+        ])
+        return ModelOutcome(output=output, usage=usage, tool_calls=tool_calls, proposals=proposals)
 
 
 class OpenAIResponsesGateway:
@@ -76,7 +117,12 @@ class OpenAIResponsesGateway:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
 
-    async def complete(self, request: RunStartRequest) -> ModelOutcome:
+    async def complete(
+        self,
+        request: RunStartRequest,
+        *,
+        observations: list[dict[str, Any]] | None = None,
+    ) -> ModelOutcome:
         raise ModelProviderError(
             "MODEL_PROVIDER_NOT_WIRED",
             "OpenAI Responses adapter is not wired until the Phase B gate",

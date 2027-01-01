@@ -1,5 +1,6 @@
 package com.affiliateos.backend.ai.web;
 
+import com.affiliateos.backend.ai.application.AgentCallbackService;
 import com.affiliateos.backend.ai.application.AiInternalProperties;
 import com.affiliateos.backend.ai.application.ToolGatewayService;
 import com.affiliateos.backend.ai.application.ToolHandler;
@@ -11,6 +12,7 @@ import com.affiliateos.backend.ai.infrastructure.AgentTaskRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentToolRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentVersionRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentVersionToolRepository;
+import com.affiliateos.backend.ai.infrastructure.ModelUsageRecordRepository;
 import com.affiliateos.backend.ai.infrastructure.PromptVersionRepository;
 import com.affiliateos.backend.audit.application.AuditLogService;
 import com.affiliateos.backend.authorization.application.WorkspaceAuthorizationService;
@@ -37,6 +39,23 @@ public class AiInternalConfiguration {
     @Bean
     public ToolHandlerRegistry toolHandlerRegistry(List<ToolHandler> handlers) {
         return new ToolHandlerRegistry(handlers);
+    }
+
+    @Bean
+    public AgentCallbackService agentCallbackService(
+            WorkspaceLookup workspaceLookup,
+            AuditLogService auditLogService,
+            AgentTaskRepository taskRepository,
+            AgentRunRepository runRepository,
+            AgentRunStepRepository stepRepository,
+            AgentVersionRepository versionRepository,
+            ModelUsageRecordRepository usageRepository,
+            Clock clock,
+            PlatformTransactionManager transactionManager
+    ) {
+        return new AgentCallbackService(
+                workspaceLookup, auditLogService, taskRepository, runRepository, stepRepository,
+                versionRepository, usageRepository, clock, transactionManager);
     }
 
     @Bean

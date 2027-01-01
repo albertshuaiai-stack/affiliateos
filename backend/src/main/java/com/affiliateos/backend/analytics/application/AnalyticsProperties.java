@@ -4,9 +4,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /**
  * Analytics knobs (optional; safe defaults). Freshness thresholds mirror the
- * 4.6 freshness idea: a source without fresh visible writes is stale. Phase A
- * has no scheduler (4.10.7); cost facts are pushed daily and conversions are
- * pushed by the affiliate network, so conversion staleness defaults lower.
+ * 4.6 freshness idea: a source without fresh visible writes is stale. cost
+ * facts are pushed daily, conversions are pushed by the affiliate network
+ * (lower threshold), revenue comes from the 4.7 commission ledger (observation
+ * recorded_at). FINAL cutoff is deployment-level only (no per-workspace
+ * setting; Phase A/B0 global - B0 ops must raise it to >= the longest
+ * settlement cycle, e.g. 150).
  */
 @ConfigurationProperties(prefix = "affiliateos.analytics")
 public class AnalyticsProperties {
@@ -39,6 +42,7 @@ public class AnalyticsProperties {
 
         private long costStaleSeconds = 86_400;
         private long conversionStaleSeconds = 3_600;
+        private long revenueStaleSeconds = 86_400;
 
         public long getCostStaleSeconds() {
             return costStaleSeconds;
@@ -54,6 +58,14 @@ public class AnalyticsProperties {
 
         public void setConversionStaleSeconds(long conversionStaleSeconds) {
             this.conversionStaleSeconds = conversionStaleSeconds;
+        }
+
+        public long getRevenueStaleSeconds() {
+            return revenueStaleSeconds;
+        }
+
+        public void setRevenueStaleSeconds(long revenueStaleSeconds) {
+            this.revenueStaleSeconds = revenueStaleSeconds;
         }
     }
 }

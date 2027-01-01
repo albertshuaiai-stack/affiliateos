@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,6 +47,16 @@ public class WorkspaceLookupImpl implements WorkspaceLookup {
         return workspaceRepository.findById(Objects.requireNonNull(workspaceId, "workspaceId cannot be null"))
                 .map(workspace -> workspace.getStatus() == com.affiliateos.backend.workspace.domain.WorkspaceStatus.ACTIVE)
                 .orElse(false);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<UUID> listActiveWorkspaceIds() {
+        return workspaceRepository.findAll().stream()
+                .filter(workspace ->
+                        workspace.getStatus() == com.affiliateos.backend.workspace.domain.WorkspaceStatus.ACTIVE)
+                .map(Workspace::getId)
+                .toList();
     }
 
     private static WorkspaceSnapshot snapshot(Workspace workspace) {
