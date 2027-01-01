@@ -19,6 +19,7 @@ while polling approvals).
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import time
 import uuid
@@ -52,6 +53,10 @@ from .callback import CallbackSink
 logger = logging.getLogger(__name__)
 
 ALLOWED_RUN_ERROR_MAX = 60
+# Prompt-injection hardening: tool results are untrusted data handed back to the
+# model as bounded observations only; a tool call outside the run's whitelist is
+# denied locally before any gateway call (the Java gateway enforces it again).
+OBSERVATION_RESULT_LIMIT_BYTES = 64 * 1024
 
 
 @dataclass
@@ -242,30 +247,36 @@ class RunManager:
             name=call.tool_code,
         )
         record.steps.append(tool_step)
-        try:
-            result = await self._tools.call(
-                request.run_id,
-                call_id=call_id,
-                tool_code=call.tool_code,
-                arguments=call.arguments,
-            )
-            if result.get("status") == "APPROVAL_PENDING":
-                # Approval requested by the gateway: poll until the decision and
-                # the (single) execution complete, or the tool timeout expires.
-                result = await self._tools.poll(
+        allowed_tools = {tool.code for tool in request.tools}
+        if call.tool_code not in allowed_tools:
+            # Prompt injection cannot widen the run's tool whitelist: deny locally,
+            # never contact the gateway, and feed the refusal back as data.
+            result = {"status": "DENIED", "errorCode": "AGENT_TOOL_NOT_ALLOWED"}
+        else:
+            try:
+                result = await self._tools.call(
                     request.run_id,
                     call_id=call_id,
-                    timeout_seconds=float(self._settings.tool_timeout_seconds),
-                    should_cancel=lambda: record.cancel_requested,
+                    tool_code=call.tool_code,
+                    arguments=call.arguments,
                 )
-        except RunCancelled:
-            raise
-        except Exception:
-            logger.warning(
-                "tool call failed",
-                extra={"run_id": request.run_id, "tool_code": call.tool_code},
-            )
-            result = {"status": "FAILED", "errorCode": "TOOL_CALL_FAILED"}
+                if result.get("status") == "APPROVAL_PENDING":
+                    # Approval requested by the gateway: poll until the decision and
+                    # the (single) execution complete, or the tool timeout expires.
+                    result = await self._tools.poll(
+                        request.run_id,
+                        call_id=call_id,
+                        timeout_seconds=float(self._settings.tool_timeout_seconds),
+                        should_cancel=lambda: record.cancel_requested,
+                    )
+            except RunCancelled:
+                raise
+            except Exception:
+                logger.warning(
+                    "tool call failed",
+                    extra={"run_id": request.run_id, "tool_code": call.tool_code},
+                )
+                result = {"status": "FAILED", "errorCode": "TOOL_CALL_FAILED"}
         status, error_code = _tool_step_status(result)
         record.steps[-1] = tool_step.model_copy(
             update={
@@ -280,7 +291,7 @@ class RunManager:
             "status": result.get("status"),
         }
         if result.get("result") is not None:
-            observation["result"] = result.get("result")
+            observation["result"] = _bounded_result(result.get("result"))
         error = result.get("errorCode") or result.get("code")
         if error:
             observation["errorCode"] = str(error)[:ALLOWED_RUN_ERROR_MAX]
@@ -347,6 +358,17 @@ class RunManager:
             await self._callback_sink.send(record.request.run_id, payload)
         except Exception:
             logger.warning("callback sink failed", extra={"run_id": record.request.run_id})
+
+
+def _bounded_result(value: Any) -> Any:
+    """Cap tool result size before handing it back to the model as untrusted data."""
+    try:
+        encoded = json.dumps(value, ensure_ascii=False)
+    except (TypeError, ValueError):
+        return {"truncated": True}
+    if len(encoded.encode("utf-8")) > OBSERVATION_RESULT_LIMIT_BYTES:
+        return {"truncated": True}
+    return value
 
 
 def _tool_step_status(result: dict[str, Any]) -> tuple[StepStatus, str | None]:

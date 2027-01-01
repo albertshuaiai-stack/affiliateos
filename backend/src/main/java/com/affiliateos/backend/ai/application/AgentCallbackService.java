@@ -60,6 +60,10 @@ public class AgentCallbackService {
     private static final int MAX_STEPS = 200;
     private static final int MAX_PROPOSALS = 50;
     private static final int MAX_RESULT_BYTES = 256 * 1024;
+    private static final int MAX_TOKEN_VALUE = 10_000_000;
+    private static final int MAX_LATENCY_MS = 3_600_000;
+    private static final int MAX_DURATION_MS = 86_400_000;
+    private static final int MAX_STEP_INDEX = 100_000;
     private static final int MAX_ERROR_CODE = 60;
     private static final BigDecimal ZERO_COST = BigDecimal.ZERO;
     private static final String COST_CURRENCY = "USD";
@@ -218,8 +222,12 @@ public class AgentCallbackService {
 
         // Duplicate / conflict guard: the run is already terminal.
         if (run.getStatus() != AgentRun.Status.RUNNING) {
-            if (run.getStatus().name().equals(validated.status().name())) {
-                return body(run, task, true, null);
+            if (isDuplicate(run, validated.status())) {
+                // A SUCCEEDED callback rejected by output-schema validation is the only case
+                // where the replay status differs from the stored terminal run status; the
+                // duplicate response mirrors the stored outcome (schemaValid=false).
+                Boolean duplicateSchemaValid = isSchemaInvalidReplay(run, validated.status()) ? Boolean.FALSE : null;
+                return body(run, task, true, duplicateSchemaValid);
             }
             throw new AgentRunStateConflictException();
         }
@@ -387,6 +395,23 @@ public class AgentCallbackService {
                         "trigger", "SYSTEM"));
     }
 
+    /**
+     * Idempotency rule (4.8.5 P2-1): a replay of the same terminal callback is a
+     * duplicate when the run's terminal status matches the callback status, or when
+     * the run ended FAILED/SCHEMA_INVALID because a SUCCEEDED callback failed output
+     * schema validation (the caller replays the same SUCCEEDED payload). Any other
+     * different terminal status is a conflict (409).
+     */
+    private static boolean isDuplicate(AgentRun run, CallbackStatus status) {
+        return run.getStatus().name().equals(status.name()) || isSchemaInvalidReplay(run, status);
+    }
+
+    private static boolean isSchemaInvalidReplay(AgentRun run, CallbackStatus status) {
+        return status == CallbackStatus.SUCCEEDED
+                && run.getStatus() == AgentRun.Status.FAILED
+                && "SCHEMA_INVALID".equals(run.getErrorCode());
+    }
+
     private static boolean isTaskActive(AgentTask task) {
         return task.getStatus() != AgentTask.Status.SUCCEEDED
                 && task.getStatus() != AgentTask.Status.FAILED
@@ -469,15 +494,21 @@ public class AgentCallbackService {
         }
         String provider = requireText(item.provider(), 40, "usage.provider");
         String model = requireText(item.model(), 80, "usage.model");
-        int prompt = requireNonNegative(item.promptTokens(), "usage.promptTokens");
-        int completion = requireNonNegative(item.completionTokens(), "usage.completionTokens");
-        int total = requireNonNegative(item.totalTokens(), "usage.totalTokens");
+        int prompt = requireToken(item.promptTokens(), "usage.promptTokens");
+        int completion = requireToken(item.completionTokens(), "usage.completionTokens");
+        int total = requireToken(item.totalTokens(), "usage.totalTokens");
         if (total == 0 && (prompt > 0 || completion > 0)) {
             total = prompt + completion;
+            if (total > MAX_TOKEN_VALUE) {
+                throw new AgentValidationException("usage.totalTokens is out of range.");
+            }
         }
-        Integer cached = optionalNonNegative(item.cachedInputTokens(), "usage.cachedInputTokens");
-        Integer reasoning = optionalNonNegative(item.reasoningTokens(), "usage.reasoningTokens");
+        Integer cached = optionalToken(item.cachedInputTokens(), "usage.cachedInputTokens");
+        Integer reasoning = optionalToken(item.reasoningTokens(), "usage.reasoningTokens");
         Integer latency = optionalNonNegative(item.latencyMs(), "usage.latencyMs");
+        if (latency != null && latency > MAX_LATENCY_MS) {
+            throw new AgentValidationException("usage.latencyMs is out of range.");
+        }
         ModelUsageRecord.Status status = "FAILED".equalsIgnoreCase(trimToNull(item.status()))
                 ? ModelUsageRecord.Status.FAILED : ModelUsageRecord.Status.SUCCESS;
         String errorCode = trimToNull(item.errorCode());
@@ -493,13 +524,25 @@ public class AgentCallbackService {
         }
         AgentRunStep.StepType type = parseStepType(item.stepType());
         AgentRunStep.Status status = parseStepStatus(item.status());
+        if (item.stepIndex() != null && (item.stepIndex() < 1 || item.stepIndex() > MAX_STEP_INDEX)) {
+            throw new AgentValidationException("step.stepIndex is out of range.");
+        }
         String toolCode = optionalText(item.toolCode(), 100, "step.toolCode");
+        if (toolCode != null && !toolCode.matches("^[a-z][a-z0-9_.]*$")) {
+            throw new AgentValidationException("step.toolCode is invalid.");
+        }
         String callId = optionalText(item.callId(), 80, "step.callId");
+        if (callId != null && !callId.matches("^[A-Za-z0-9_-]{1,80}$")) {
+            throw new AgentValidationException("step.callId is invalid.");
+        }
         String name = optionalText(item.name(), 120, "step.name");
         String errorCode = optionalText(item.errorCode(), MAX_ERROR_CODE, "step.errorCode");
         int duration = item.durationMs() == null ? 0 : item.durationMs();
         if (duration < 0) {
             throw new AgentValidationException("step.durationMs must not be negative.");
+        }
+        if (duration > MAX_DURATION_MS) {
+            throw new AgentValidationException("step.durationMs is out of range.");
         }
         return new ValidatedStep(type, status, toolCode, callId, name, duration, errorCode);
     }
@@ -560,12 +603,22 @@ public class AgentCallbackService {
         return trimmed;
     }
 
-    private static int requireNonNegative(Integer value, String field) {
+    private static int requireToken(Integer value, String field) {
         int number = value == null ? 0 : value;
-        if (number < 0) {
-            throw new AgentValidationException(field + " must not be negative.");
+        if (number < 0 || number > MAX_TOKEN_VALUE) {
+            throw new AgentValidationException(field + " is out of range.");
         }
         return number;
+    }
+
+    private static Integer optionalToken(Integer value, String field) {
+        if (value == null) {
+            return null;
+        }
+        if (value < 0 || value > MAX_TOKEN_VALUE) {
+            throw new AgentValidationException(field + " is out of range.");
+        }
+        return value;
     }
 
     private static Integer optionalNonNegative(Integer value, String field) {
