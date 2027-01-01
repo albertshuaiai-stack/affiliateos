@@ -34,7 +34,7 @@ import java.util.UUID;
 @Service
 public class CommissionReconciliationService {
 
-    private static final String PERM_MANAGE = CommissionAdjustmentService.PERM_MANAGE;
+    private static final String PERM_SETTLE = CommissionAdjustmentService.PERM_SETTLE;
 
     private final CommissionReconciliationRecordRepository recordRepository;
     private final CommissionTransactionRepository transactionRepository;
@@ -67,7 +67,7 @@ public class CommissionReconciliationService {
     @Transactional
     public ReconciliationRecordView create(UUID workspaceId, UUID actorUserId, CreateCommand command) {
         lock(workspaceId);
-        authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, PERM_MANAGE);
+        authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, PERM_SETTLE);
         if (command == null || command.networkAccountId() == null || command.currency() == null
                 || command.periodStart() == null || command.periodEnd() == null
                 || command.periodStart().isAfter(command.periodEnd())
@@ -182,7 +182,7 @@ public class CommissionReconciliationService {
     public ReconciliationRecordView resolve(UUID workspaceId, UUID actorUserId, UUID recordId, String resolution,
                                             String note) {
         lock(workspaceId);
-        authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, PERM_MANAGE);
+        authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, PERM_SETTLE);
         CommissionReconciliationRecord record = recordRepository.findByIdAndWorkspaceIdForUpdate(recordId, workspaceId)
                 .orElseThrow(CommissionReconciliationNotFoundException::new);
         if (record.getStatus() != CommissionReconRecordStatus.MISMATCH) {
