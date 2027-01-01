@@ -105,14 +105,38 @@ public class CommissionRecalculationService {
                 }
                 examined++;
                 try {
-                    if (c.isTest() || !("PENDING".equals(c.status()) || "APPROVED".equals(c.status()))) {
+                    boolean reversed = "REVERSED".equals(c.status());
+                    if (c.isTest() || !("PENDING".equals(c.status()) || "APPROVED".equals(c.status()) || reversed)) {
                         skippedNotEligible++;
                         continue;
                     }
                     LocalDate metricDate = c.campaignLocalDate() != null ? c.campaignLocalDate()
                             : c.conversionTime().atZone(ZoneOffset.UTC).toLocalDate();
-                    // 1) ledger backfill from platform facts on the conversion (idempotent via observation fingerprint)
-                    if (c.commissionAmount() != null && c.commissionCurrency() != null) {
+                    if (reversed) {
+                        // Platform reversal: only when an earlier platform entry exists -> PLATFORM REVERSAL entry.
+                        // No prior entry -> nothing to reverse, no amount produced (skippedNotEligible).
+                        List<CommissionTransaction> existing = transactionRepository
+                                .findAllByWorkspaceIdAndConversionIdOrderByEntrySeqAsc(workspaceId, c.conversionId());
+                        boolean hasPrior = existing.stream().anyMatch(e -> e.getEntryType() != null
+                                && e.getEntryType().name().equals("PLATFORM_COMMISSION"));
+                        if (!hasPrior) {
+                            skippedNotEligible++;
+                            continue;
+                        }
+                        CommissionLedgerService.IngestResult ingested = ledgerService.ingestObservation(workspaceId,
+                                new CommissionLedgerService.ObservationCommand(c.conversionId(), c.offerId(),
+                                        c.campaignId(), c.networkAccountId(), ObservationStatus.REVERSED,
+                                        c.amount(), c.amountCurrency(), c.commissionAmount(), c.commissionCurrency(),
+                                        c.conversionTime(), c.campaignLocalDate(), metricDate,
+                                        ObservationSourceKind.SWEEP, null, null));
+                        if (!ingested.duplicate()) {
+                            observations++;
+                            List<CommissionTransaction> after = transactionRepository
+                                    .findAllByWorkspaceIdAndConversionIdOrderByEntrySeqAsc(workspaceId, c.conversionId());
+                            ledgerEntries += Math.max(0, after.size() - existing.size());
+                        }
+                    } else if (c.commissionAmount() != null && c.commissionCurrency() != null) {
+                        // 1) ledger backfill from platform facts on the conversion (idempotent via observation fingerprint)
                         List<CommissionTransaction> before = transactionRepository
                                 .findAllByWorkspaceIdAndConversionIdOrderByEntrySeqAsc(workspaceId, c.conversionId());
                         CommissionLedgerService.IngestResult ingested = ledgerService.ingestObservation(workspaceId,
@@ -208,7 +232,7 @@ public class CommissionRecalculationService {
         canonical.put("version", rule.version());
         canonical.put("source", rule.source());
         String hash = CommissionHashes.sha256Hex(jsonMapper.writeValueAsString(canonical));
-        boolean platformKnown = c.commissionAmount() != null || "APPROVED".equals(c.status());
+        boolean platformKnown = c.commissionAmount() != null || "APPROVED".equals(c.status()) || "REVERSED".equals(c.status());
         CommissionEstimateStatus status = platformKnown
                 ? CommissionEstimateStatus.SUPERSEDED : CommissionEstimateStatus.ACTIVE;
         String ruleVersion = String.valueOf(rule.version());

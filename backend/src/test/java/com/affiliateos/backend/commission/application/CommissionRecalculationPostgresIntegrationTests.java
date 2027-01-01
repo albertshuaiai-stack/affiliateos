@@ -13,6 +13,8 @@ import com.affiliateos.backend.affiliate.infrastructure.ProgramRepository;
 import com.affiliateos.backend.authorization.domain.Role;
 import com.affiliateos.backend.authorization.infrastructure.RoleRepository;
 import com.affiliateos.backend.commission.application.CommissionViews.RecalculationResult;
+import com.affiliateos.backend.commission.domain.ObservationSourceKind;
+import com.affiliateos.backend.commission.domain.ObservationStatus;
 import com.affiliateos.backend.identity.domain.UserAccount;
 import com.affiliateos.backend.identity.infrastructure.UserAccountRepository;
 import com.affiliateos.backend.membership.domain.WorkspaceMembership;
@@ -72,6 +74,7 @@ class CommissionRecalculationPostgresIntegrationTests {
     }
 
     @Autowired private CommissionRecalculationService recalculationService;
+    @Autowired private CommissionLedgerService ledgerService;
     @Autowired private WorkspaceRepository workspaceRepository;
     @Autowired private AffiliateNetworkRepository networkRepository;
     @Autowired private NetworkAccountRepository networkAccountRepository;
@@ -162,6 +165,47 @@ class CommissionRecalculationPostgresIntegrationTests {
         assertEquals(1, count("SELECT COUNT(*) FROM commission_platform_observations WHERE workspace_id=? AND conversion_id=?", ws.getId(), convAPlatform));
     }
 
+    @Test
+    void shouldBackfillReversalForReversedConversionAndStayIdempotent() {
+        Workspace ws = workspaceRepository.saveAndFlush(new Workspace("RecalcRev", "rr-" + UUID.randomUUID()));
+        UserAccount owner = createActiveUser("recalc-rev-owner");
+        createMembership(owner, ws, "OWNER");
+        UUID networkId = networkRepository.findByCode("bonusarrive").orElseThrow().getId();
+        NetworkAccount account = networkAccountRepository.saveAndFlush(NetworkAccount.create(
+                ws.getId(), networkId, "Account " + UUID.randomUUID(),
+                "pub-" + UUID.randomUUID().toString().substring(0, 8), "bonusarrive", "v1", null));
+        UUID offer = offer(ws, account, "R");
+        rule(ws, offer, CommissionRuleType.PERCENTAGE, new BigDecimal("10.00"), LocalDate.of(2027, 1, 1), null);
+        Instant now = Instant.now();
+        // REVERSED conversion WITH a prior APPROVED platform entry -> recalc appends platform REVERSAL, fact becomes REVERSED
+        UUID rev = seededConversion(ws, account, offer, ConversionStatus.REVERSED, new BigDecimal("100.00"), new BigDecimal("9.60"));
+        ledgerService.ingestObservation(ws.getId(), new CommissionLedgerService.ObservationCommand(rev, offer, null, account.getId(),
+                ObservationStatus.APPROVED, new BigDecimal("100.00"), "USD", new BigDecimal("9.60"), "USD",
+                now.minusSeconds(3600), DAY, DAY, ObservationSourceKind.EVENT, "seed-approved", null));
+        // REVERSED conversion WITHOUT prior entry -> still skippedNotEligible, no amount/entry
+        UUID revNoPrior = seededConversion(ws, account, offer, ConversionStatus.REVERSED, new BigDecimal("50.00"), new BigDecimal("4.80"));
+
+        RecalculationResult first = recalculationService.recalc(ws.getId(), owner.getId(), null, LocalDate.of(2027, 1, 10), LocalDate.of(2027, 1, 20));
+        assertEquals(2, first.examined());
+        assertEquals(1, first.skippedNotEligible());
+        assertEquals(1, first.observations());
+        assertEquals(1, first.ledgerEntries());
+        assertEquals(0, first.errors());
+        assertEquals(1, count("SELECT COUNT(*) FROM commission_transactions WHERE workspace_id=? AND conversion_id=? AND entry_type='REVERSAL' AND status='POSTED' AND origin='PLATFORM' AND amount=-9.60", ws.getId(), rev));
+        assertEquals(1, count("SELECT COUNT(*) FROM commission_transactions WHERE workspace_id=? AND conversion_id=? AND entry_type='PLATFORM_COMMISSION' AND status='APPROVED'", ws.getId(), rev));
+        assertEquals(2, count("SELECT COUNT(*) FROM commission_transactions WHERE workspace_id=? AND conversion_id=?", ws.getId(), rev));
+        assertEquals("REVERSED", jdbc.queryForObject("SELECT status FROM commission_current_state WHERE conversion_id=?", String.class, rev));
+        assertEquals(0, count("SELECT COUNT(*) FROM commission_transactions WHERE workspace_id=? AND conversion_id=?", ws.getId(), revNoPrior));
+
+        // idempotent second run: no new observation, no duplicate REVERSAL
+        RecalculationResult second = recalculationService.recalc(ws.getId(), owner.getId(), null, LocalDate.of(2027, 1, 10), LocalDate.of(2027, 1, 20));
+        assertEquals(0, second.observations());
+        assertEquals(0, second.ledgerEntries());
+        assertEquals(1, second.skippedNotEligible());
+        assertEquals(2, count("SELECT COUNT(*) FROM commission_transactions WHERE workspace_id=? AND conversion_id=?", ws.getId(), rev));
+        assertEquals("REVERSED", jdbc.queryForObject("SELECT status FROM commission_current_state WHERE conversion_id=?", String.class, rev));
+    }
+
     private UUID offer(Workspace ws, NetworkAccount account, String suffix) {
         Program program = programRepository.saveAndFlush(Program.create(
                 ws.getId(), account.getId(), null, "Program " + suffix + " " + UUID.randomUUID(), null, null, null, null, null));
@@ -174,6 +218,16 @@ class CommissionRecalculationPostgresIntegrationTests {
     private void rule(Workspace ws, UUID offerId, CommissionRuleType type, BigDecimal rate, LocalDate from, LocalDate to) {
         ruleRepository.saveAndFlush(CommissionRule.create(ws.getId(), offerId, type, rate, "USD", from, to,
                 null, null, null, null));
+    }
+
+    private UUID seededConversion(Workspace ws, NetworkAccount account, UUID offerId, ConversionStatus status,
+                                  BigDecimal amount, BigDecimal commission) {
+        Instant now = Instant.now();
+        Conversion conversion = Conversion.create(ws.getId(), account.getId(), "CV-" + UUID.randomUUID(), null,
+                status, amount, "USD", commission, commission == null ? null : "USD", now, null, null, false, null, now);
+        conversion.applyAttribution(null, null, null, null, null, null, null, null, offerId,
+                MatchStatus.MATCHED, AttributionLevel.NONE, 1, "v1", DAY, now);
+        return conversionRepository.saveAndFlush(conversion).getId();
     }
 
     private UUID conversion(Workspace ws, NetworkAccount account, UUID offerId, BigDecimal amount,
