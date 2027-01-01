@@ -68,8 +68,20 @@ public class CommissionAdjustmentService {
         this.clock = clock;
     }
 
-    public record RequestCommand(UUID targetEntryId, CommissionAdjustmentKind kind, BigDecimal amount,
+    /** kind is the raw request value (ADJUSTMENT|REVERSAL) so web controllers never touch domain types (R7). */
+    public record RequestCommand(UUID targetEntryId, String kind, BigDecimal amount,
                                  String currency, String reason, String idempotencyKey) {
+    }
+
+    private static CommissionAdjustmentKind parseKind(String raw) {
+        if (raw == null || raw.isBlank()) {
+            throw new CommissionValidationException("kind is required (ADJUSTMENT or REVERSAL).");
+        }
+        try {
+            return CommissionAdjustmentKind.valueOf(raw.trim().toUpperCase(java.util.Locale.ROOT));
+        } catch (IllegalArgumentException exception) {
+            throw new CommissionValidationException("kind must be ADJUSTMENT or REVERSAL.");
+        }
     }
 
     public record AdjustmentResult(UUID adjustmentId, CommissionAdjustmentStatus status, UUID entryId, LocalDate metricDate) {
@@ -83,6 +95,7 @@ public class CommissionAdjustmentService {
                 || command.amount() == null || command.amount().signum() == 0) {
             throw new CommissionValidationException("targetEntryId, kind and a non-zero amount are required.");
         }
+        CommissionAdjustmentKind kind = parseKind(command.kind());
         String reason = command.reason() == null ? "" : command.reason().trim();
         if (reason.length() < 10 || reason.length() > 500) {
             throw new CommissionValidationException("reason must be 10-500 characters.");
@@ -107,7 +120,7 @@ public class CommissionAdjustmentService {
         if (!currency.matches("^[A-Z]{3}$") || !currency.equals(target.getCurrency())) {
             throw new CommissionCurrencyMismatchException();
         }
-        if (command.kind() == CommissionAdjustmentKind.ADJUSTMENT) {
+        if (kind == CommissionAdjustmentKind.ADJUSTMENT) {
             if (target.getEntryType() != CommissionEntryType.PLATFORM_COMMISSION
                     || (target.getStatus() != CommissionEntryStatus.APPROVED && target.getStatus() != CommissionEntryStatus.PENDING)) {
                 throw new InvalidAdjustmentTargetException();
@@ -124,7 +137,7 @@ public class CommissionAdjustmentService {
         adjustment.setWorkspaceId(workspaceId);
         adjustment.setConversionId(target.getConversionId());
         adjustment.setTargetEntryId(target.getId());
-        adjustment.setKind(command.kind());
+        adjustment.setKind(kind);
         adjustment.setAmount(command.amount());
         adjustment.setCurrency(currency);
         adjustment.setReason(reason);
@@ -140,7 +153,7 @@ public class CommissionAdjustmentService {
         Map<String, Object> metadata = new LinkedHashMap<>();
         metadata.put("conversionId", target.getConversionId().toString());
         metadata.put("targetEntryId", target.getId().toString());
-        metadata.put("kind", command.kind().name());
+        metadata.put("kind", kind.name());
         metadata.put("amount", command.amount().stripTrailingZeros().toPlainString());
         metadata.put("currency", currency);
         metadata.put("status", CommissionAdjustmentStatus.PENDING.name());
