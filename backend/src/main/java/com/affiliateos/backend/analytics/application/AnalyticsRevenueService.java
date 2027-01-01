@@ -1,7 +1,9 @@
 package com.affiliateos.backend.analytics.application;
 
+import com.affiliateos.backend.analytics.domain.DailyMetric;
 import com.affiliateos.backend.analytics.domain.ReportingSettings;
 import com.affiliateos.backend.analytics.domain.RevenueMetric;
+import com.affiliateos.backend.analytics.infrastructure.DailyMetricRepository;
 import com.affiliateos.backend.analytics.infrastructure.RevenueMetricRepository;
 import com.affiliateos.backend.analytics.infrastructure.ReportingSettingsRepository;
 import com.affiliateos.backend.authorization.application.WorkspaceAuthorizationService;
@@ -25,6 +27,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.UUID;
 
 /**
@@ -61,15 +64,21 @@ public class AnalyticsRevenueService {
     private final WorkspaceAuthorizationService authorizationService;
     private final RevenueMetricRepository revenueRepository;
     private final ReportingSettingsRepository settingsRepository;
+    private final DailyMetricRepository dailyMetricRepository;
+    private final AnalyticsDataStateEvaluator dataStateEvaluator;
 
     public AnalyticsRevenueService(
             WorkspaceAuthorizationService authorizationService,
             RevenueMetricRepository revenueRepository,
-            ReportingSettingsRepository settingsRepository
+            ReportingSettingsRepository settingsRepository,
+            DailyMetricRepository dailyMetricRepository,
+            AnalyticsDataStateEvaluator dataStateEvaluator
     ) {
         this.authorizationService = authorizationService;
         this.revenueRepository = revenueRepository;
         this.settingsRepository = settingsRepository;
+        this.dailyMetricRepository = dailyMetricRepository;
+        this.dataStateEvaluator = dataStateEvaluator;
     }
 
     @Transactional(readOnly = true)
@@ -131,9 +140,34 @@ public class AnalyticsRevenueService {
                 ? buildForecast(workspaceId, currency, now)
                 : null;
 
+        // R3-05: the revenue meta carries the SAME disclosure text as overview/performance, built from the
+        // shared AnalyticsDisclosure + AnalyticsDataStateEvaluator over the daily_metrics of the same window
+        // and currency (dataState/flags are the analytics data-state of that window; revenue figures themselves
+        // come from the 4.7 commission_facts materialization and stay in the original commission currency).
+        List<DailyMetric> dailyRows = dailyMetricRepository
+                .findAllByWorkspaceIdAndMetricDateBetweenOrderByMetricDateAscCurrencyAsc(
+                        workspaceId, range.from(), range.to());
+        Set<String> flags = new TreeSet<>();
+        Set<LocalDate> dataDays = new TreeSet<>();
+        long pendingConversions = 0;
+        boolean anyDailyRow = false;
+        for (DailyMetric daily : dailyRows) {
+            if (currency != null && !currency.equals(daily.getCurrency())) {
+                continue;
+            }
+            anyDailyRow = true;
+            dataDays.add(daily.getMetricDate());
+            pendingConversions += daily.getConversionsPending();
+            flags.addAll(daily.getFlags());
+        }
+        String dataState = dataStateEvaluator.evaluate(
+                workspaceId, flags, anyDailyRow, dataDays, pendingConversions);
+        String disclosure = AnalyticsDisclosure.build(
+                range.from(), range.to(), currency, dataState, flags);
+
         AnalyticsRevenueViews.Meta meta = new AnalyticsRevenueViews.Meta(
                 range.from(), range.to(), groupBy, currency, status,
-                FORMULA_VERSION, TIMEZONE_NOTE, NOTE, now);
+                FORMULA_VERSION, TIMEZONE_NOTE, NOTE, disclosure, now);
         return new AnalyticsRevenueViews.Report(
                 meta, viewRows, new AnalyticsRevenueViews.Totals(byCurrency), forecastView);
     }
