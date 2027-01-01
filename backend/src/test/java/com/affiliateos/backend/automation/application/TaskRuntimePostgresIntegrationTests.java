@@ -88,11 +88,6 @@ class TaskRuntimePostgresIntegrationTests {
         }
 
         @Bean
-        TaskHandler metricRefreshHandler() {
-            return new SuccessHandler("analytics.metric_refresh", 3, 900, "refreshed", 5);
-        }
-
-        @Bean
         TaskHandler successHandler() {
             return new SuccessHandler("test.success", 3, 30, "count", 1);
         }

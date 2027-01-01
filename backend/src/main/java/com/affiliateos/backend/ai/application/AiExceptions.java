@@ -278,4 +278,140 @@ public final class AiExceptions {
             return "Idempotency key conflict";
         }
     }
+
+    /** Tool not in the version whitelist, not run-safe, or caller lacks the required permission. */
+    public static class AgentToolNotAllowedException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentToolNotAllowedException() {
+            super("The tool call is not allowed.");
+        }
+
+        public AgentToolNotAllowedException(String message) {
+            super(message);
+        }
+
+        @Override
+        public String code() {
+            return "AGENT_TOOL_NOT_ALLOWED";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.FORBIDDEN;
+        }
+
+        @Override
+        public String title() {
+            return "Tool not allowed";
+        }
+    }
+
+    /** Internal machine-interface error: unknown tool code / unregistered handler. */
+    public static class AgentToolNotFoundException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentToolNotFoundException() {
+            super("The tool was not found.");
+        }
+
+        @Override
+        public String code() {
+            return "AGENT_TOOL_NOT_FOUND";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.NOT_FOUND;
+        }
+
+        @Override
+        public String title() {
+            return "Tool not found";
+        }
+    }
+
+    /** Tool arguments failed JSON-Schema / business validation (400 VALIDATION_FAILED). */
+    public static class AgentToolValidationException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentToolValidationException(String message) {
+            super(message);
+        }
+
+        @Override
+        public String code() {
+            return "VALIDATION_FAILED";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.BAD_REQUEST;
+        }
+
+        @Override
+        public String title() {
+            return "Validation failed";
+        }
+    }
+
+    /** Callback status differs from the run's already-terminal status (4.8.5; 409). */
+    public static class AgentRunStateConflictException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentRunStateConflictException() {
+            super("The run already reached a different terminal status.");
+        }
+
+        @Override
+        public String code() {
+            return "AGENT_RUN_STATE_CONFLICT";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.CONFLICT;
+        }
+
+        @Override
+        public String title() {
+            return "Run state conflict";
+        }
+    }
+
+    /** Tool handler exists but is an explicit stub (4.8.4 content stubs; real wiring in 4.8.6). */
+    public static class AgentToolNotImplementedException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentToolNotImplementedException() {
+            super("The tool is registered but not implemented yet.");
+        }
+
+        @Override
+        public String code() {
+            return "AGENT_TOOL_NOT_IMPLEMENTED";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.NOT_IMPLEMENTED;
+        }
+
+        @Override
+        public String title() {
+            return "Tool not implemented";
+        }
+    }
+
+    /** Unexpected handler failure; rendered as a generic 500 (no internals leaked). */
+    public static class AgentToolExecutionException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentToolExecutionException() {
+            super("The tool call failed.");
+        }
+
+        @Override
+        public String code() {
+            return "INTERNAL_SERVER_ERROR";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.INTERNAL_SERVER_ERROR;
+        }
+
+        @Override
+        public String title() {
+            return "Internal server error";
+        }
+    }
 }

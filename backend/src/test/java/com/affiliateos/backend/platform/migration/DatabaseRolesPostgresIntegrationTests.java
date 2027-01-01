@@ -274,7 +274,7 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "membership_roles", "SELECT", true);
             assertPrivilege(statement, "membership_roles", "INSERT", true);
             assertPrivilege(statement, "membership_roles", "UPDATE", false);
-            assertPrivilege(statement, "membership_roles", "DELETE", false);
+            assertPrivilege(statement, "membership_roles", "DELETE", true);
 
             assertPrivilege(statement, "roles", "SELECT", true);
             assertPrivilege(statement, "roles", "INSERT", false);
@@ -441,6 +441,63 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "data_quality_events", "UPDATE", true);
             assertPrivilege(statement, "data_quality_events", "DELETE", false);
 
+            assertPrivilege(statement, "commission_platform_observations", "SELECT", true);
+            assertPrivilege(statement, "commission_platform_observations", "INSERT", true);
+            assertPrivilege(statement, "commission_platform_observations", "UPDATE", false);
+            assertPrivilege(statement, "commission_platform_observations", "DELETE", false);
+            assertPrivilege(statement, "commission_estimates", "SELECT", true);
+            assertPrivilege(statement, "commission_estimates", "INSERT", true);
+            assertPrivilege(statement, "commission_estimates", "UPDATE", true);
+            assertPrivilege(statement, "commission_estimates", "DELETE", false);
+            assertPrivilege(statement, "commission_transactions", "SELECT", true);
+            assertPrivilege(statement, "commission_transactions", "INSERT", true);
+            assertPrivilege(statement, "commission_transactions", "UPDATE", false);
+            assertPrivilege(statement, "commission_transactions", "DELETE", false);
+            assertPrivilege(statement, "commission_adjustments", "SELECT", true);
+            assertPrivilege(statement, "commission_adjustments", "INSERT", true);
+            assertPrivilege(statement, "commission_adjustments", "UPDATE", true);
+            assertPrivilege(statement, "commission_adjustments", "DELETE", false);
+            assertPrivilege(statement, "commission_current_state", "SELECT", true);
+            assertPrivilege(statement, "commission_current_state", "INSERT", true);
+            assertPrivilege(statement, "commission_current_state", "UPDATE", true);
+            assertPrivilege(statement, "commission_current_state", "DELETE", false);
+            assertPrivilege(statement, "commission_facts", "SELECT", true);
+            assertPrivilege(statement, "commission_facts", "INSERT", false);
+            assertPrivilege(statement, "commission_facts", "UPDATE", false);
+            assertPrivilege(statement, "commission_facts", "DELETE", false);
+            assertPrivilege(statement, "commission_status_history", "SELECT", true);
+            assertPrivilege(statement, "commission_status_history", "INSERT", true);
+            assertPrivilege(statement, "commission_status_history", "UPDATE", false);
+            assertPrivilege(statement, "commission_status_history", "DELETE", false);
+            assertPrivilege(statement, "settlements", "SELECT", true);
+            assertPrivilege(statement, "settlements", "INSERT", true);
+            assertPrivilege(statement, "settlements", "UPDATE", true);
+            assertPrivilege(statement, "settlements", "DELETE", false);
+            assertPrivilege(statement, "settlement_items", "SELECT", true);
+            assertPrivilege(statement, "settlement_items", "INSERT", true);
+            assertPrivilege(statement, "settlement_items", "UPDATE", true);
+            assertPrivilege(statement, "settlement_items", "DELETE", false);
+            assertPrivilege(statement, "settlement_status_history", "SELECT", true);
+            assertPrivilege(statement, "settlement_status_history", "INSERT", true);
+            assertPrivilege(statement, "settlement_status_history", "UPDATE", false);
+            assertPrivilege(statement, "settlement_status_history", "DELETE", false);
+            assertPrivilege(statement, "payout_records", "SELECT", true);
+            assertPrivilege(statement, "payout_records", "INSERT", true);
+            assertPrivilege(statement, "payout_records", "UPDATE", true);
+            assertPrivilege(statement, "payout_records", "DELETE", false);
+            assertPrivilege(statement, "payout_status_history", "SELECT", true);
+            assertPrivilege(statement, "payout_status_history", "INSERT", true);
+            assertPrivilege(statement, "payout_status_history", "UPDATE", false);
+            assertPrivilege(statement, "payout_status_history", "DELETE", false);
+            assertPrivilege(statement, "commission_reconciliation_runs", "SELECT", true);
+            assertPrivilege(statement, "commission_reconciliation_runs", "INSERT", true);
+            assertPrivilege(statement, "commission_reconciliation_runs", "UPDATE", true);
+            assertPrivilege(statement, "commission_reconciliation_runs", "DELETE", false);
+            assertPrivilege(statement, "commission_reconciliation_records", "SELECT", true);
+            assertPrivilege(statement, "commission_reconciliation_records", "INSERT", true);
+            assertPrivilege(statement, "commission_reconciliation_records", "UPDATE", true);
+            assertPrivilege(statement, "commission_reconciliation_records", "DELETE", false);
+
             assertPrivilege(statement, "outbox_events", "SELECT", true);
             assertPrivilege(statement, "outbox_events", "INSERT", true);
             assertPrivilege(statement, "outbox_events", "UPDATE", true);
@@ -556,6 +613,10 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "metric_anomalies", "INSERT", true);
             assertPrivilege(statement, "metric_anomalies", "UPDATE", true);
             assertPrivilege(statement, "metric_anomalies", "DELETE", false);
+            assertPrivilege(statement, "revenue_metrics", "SELECT", true);
+            assertPrivilege(statement, "revenue_metrics", "INSERT", true);
+            assertPrivilege(statement, "revenue_metrics", "UPDATE", true);
+            assertPrivilege(statement, "revenue_metrics", "DELETE", true);
             assertPrivilege(
                     statement,
                     "flyway_schema_history",

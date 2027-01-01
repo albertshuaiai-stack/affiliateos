@@ -2,10 +2,16 @@ package com.affiliateos.backend.ai.application;
 
 import com.affiliateos.backend.ai.application.AiExceptions.AgentApprovalNotAvailableException;
 import com.affiliateos.backend.ai.application.AiExceptions.AgentApprovalNotFoundException;
+import com.affiliateos.backend.ai.application.AiExceptions.AgentRunNotFoundException;
+import com.affiliateos.backend.ai.application.AiExceptions.AgentTaskNotFoundException;
 import com.affiliateos.backend.ai.application.AiExceptions.AgentValidationException;
 import com.affiliateos.backend.ai.domain.AgentApproval;
+import com.affiliateos.backend.ai.domain.AgentRun;
+import com.affiliateos.backend.ai.domain.AgentTask;
 import com.affiliateos.backend.ai.domain.AiDecision;
 import com.affiliateos.backend.ai.infrastructure.AgentApprovalRepository;
+import com.affiliateos.backend.ai.infrastructure.AgentRunRepository;
+import com.affiliateos.backend.ai.infrastructure.AgentTaskRepository;
 import com.affiliateos.backend.ai.infrastructure.AiDecisionRepository;
 import com.affiliateos.backend.audit.application.AuditLogService;
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
@@ -45,19 +51,25 @@ public class AgentApprovalService {
     private final AuditLogService auditLogService;
     private final AgentApprovalRepository approvalRepository;
     private final AiDecisionRepository decisionRepository;
+    private final AgentTaskRepository taskRepository;
+    private final AgentRunRepository runRepository;
 
     public AgentApprovalService(
             WorkspaceLookup workspaceLookup,
             WorkspaceAuthorizationService authorizationService,
             AuditLogService auditLogService,
             AgentApprovalRepository approvalRepository,
-            AiDecisionRepository decisionRepository
+            AiDecisionRepository decisionRepository,
+            AgentTaskRepository taskRepository,
+            AgentRunRepository runRepository
     ) {
         this.workspaceLookup = workspaceLookup;
         this.authorizationService = authorizationService;
         this.auditLogService = auditLogService;
         this.approvalRepository = approvalRepository;
         this.decisionRepository = decisionRepository;
+        this.taskRepository = taskRepository;
+        this.runRepository = runRepository;
     }
 
     @Transactional(readOnly = true)
@@ -101,6 +113,20 @@ public class AgentApprovalService {
             UUID workspaceId, UUID actorUserId, UUID approvalId, String comment, boolean approve) {
         workspaceLookup.lockForUpdate(workspaceId).orElseThrow(WorkspaceAccessDeniedException::new);
         authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, AiPermissions.APPROVE);
+        AgentApproval probe = approvalRepository.findByIdAndWorkspaceId(approvalId, workspaceId)
+                .orElseThrow(AgentApprovalNotFoundException::new);
+        // Run tool-call approvals (4.8.4) follow the lock order Workspace -> Task -> Run -> Approval.
+        AgentTask boundTask = null;
+        AgentRun boundRun = null;
+        if (isRunBound(probe)) {
+            boundRun = runRepository.findByIdAndWorkspaceId(probe.getTargetResourceId(), workspaceId)
+                    .orElseThrow(() -> AgentApprovalNotAvailableException.notAvailable(
+                            "The run bound to this approval was not found."));
+            boundTask = taskRepository.findByIdAndWorkspaceIdForUpdate(boundRun.getTaskId(), workspaceId)
+                    .orElseThrow(AgentTaskNotFoundException::new);
+            boundRun = runRepository.findByIdAndWorkspaceIdForUpdate(boundRun.getId(), workspaceId)
+                    .orElseThrow(AgentRunNotFoundException::new);
+        }
         AgentApproval approval = approvalRepository.findByIdAndWorkspaceIdForUpdate(approvalId, workspaceId)
                 .orElseThrow(AgentApprovalNotFoundException::new);
         Instant now = Instant.now();
@@ -110,6 +136,10 @@ public class AgentApprovalService {
         }
         if (approval.isExpired(now)) {
             throw AgentApprovalNotAvailableException.expired();
+        }
+        if (boundTask != null && boundTask.getStatus() != AgentTask.Status.WAITING_APPROVAL) {
+            throw AgentApprovalNotAvailableException.notAvailable(
+                    "The task is no longer waiting for this approval.");
         }
         try {
             if (approve) {
@@ -142,6 +172,13 @@ public class AgentApprovalService {
             decisionRepository.save(decision);
         }
 
+        if (boundTask != null) {
+            // Approve or reject: the task goes back to RUNNING so the runtime can retry the
+            // tool call (approved) or finish the run (rejected); the final state comes from the callback.
+            boundTask.resumeFromApproval(now);
+            taskRepository.saveAndFlush(boundTask);
+        }
+
         approvalRepository.saveAndFlush(approval);
         auditLogService.recordSuccess(actorUserId, workspaceId,
                 approve ? "AGENT_APPROVAL_APPROVED" : "AGENT_APPROVAL_REJECTED",
@@ -150,8 +187,17 @@ public class AgentApprovalService {
                         "actionType", approval.getActionType(),
                         "toolCode", approval.getToolCode(),
                         "decidedBy", actorUserId.toString(),
-                        "expiresAt", approval.getExpiresAt().toString()));
+                        "expiresAt", approval.getExpiresAt().toString(),
+                        "taskId", boundTask == null ? null : boundTask.getId().toString(),
+                        "runId", boundRun == null ? null : boundRun.getId().toString()));
         return AiViews.ApprovalView.from(approval);
+    }
+
+    /** True for approvals requested by a run tool call (bound to a step / run, no Decision). */
+    private static boolean isRunBound(AgentApproval approval) {
+        return approval.getDecisionId() == null && approval.getStepId() != null
+                && "AGENT_RUN".equals(approval.getTargetResourceType())
+                && approval.getTargetResourceId() != null;
     }
 
     private static AgentApproval.Status parseStatus(String value) {

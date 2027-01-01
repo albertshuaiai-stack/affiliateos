@@ -104,9 +104,9 @@ BEGIN
         END IF;
     END LOOP;
 
-    -- SELECT, INSERT only
+    -- SELECT, INSERT, DELETE: role changes delete and re-insert membership_roles rows.
     IF to_regclass('public.membership_roles') IS NOT NULL THEN
-        GRANT SELECT, INSERT ON TABLE public.membership_roles
+        GRANT SELECT, INSERT, DELETE ON TABLE public.membership_roles
             TO affiliateos_app;
     END IF;
 
@@ -399,6 +399,54 @@ BEGIN
     -- evaluation upserts findings and transitions states; no DELETE - history kept).
     IF to_regclass('public.metric_anomalies') IS NOT NULL THEN
         GRANT SELECT, INSERT, UPDATE ON TABLE public.metric_anomalies
+            TO affiliateos_app;
+    END IF;
+
+    -- Commission / Revenue (4.7 Phase A): append-only ledger tables are INSERT + SELECT only;
+    -- mutable projection/settlement/payout/reconciliation tables additionally get UPDATE.
+    FOREACH table_name IN ARRAY ARRAY[
+        'commission_platform_observations',
+        'commission_transactions',
+        'commission_status_history',
+        'settlement_status_history',
+        'payout_status_history'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    FOREACH table_name IN ARRAY ARRAY[
+        'commission_estimates',
+        'commission_adjustments',
+        'commission_current_state',
+        'settlements',
+        'settlement_items',
+        'payout_records',
+        'commission_reconciliation_records',
+        'commission_reconciliation_runs'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    IF to_regclass('public.commission_facts') IS NOT NULL THEN
+        GRANT SELECT ON TABLE public.commission_facts TO affiliateos_app;
+    END IF;
+
+    -- Analytics revenue metrics (4.10.3): revenue_metrics is fully managed by the
+    -- refresh (window recompute deletes+inserts per day) -> SELECT/INSERT/UPDATE/DELETE.
+    IF to_regclass('public.revenue_metrics') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.revenue_metrics
             TO affiliateos_app;
     END IF;
 

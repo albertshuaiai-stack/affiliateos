@@ -45,4 +45,18 @@ public interface AgentTaskOutboxRepository extends JpaRepository<AgentTaskOutbox
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select o from AgentTaskOutbox o where o.id = :id")
     Optional<AgentTaskOutbox> findByIdForUpdate(@Param("id") UUID id);
+
+    /**
+     * CLAIMED events whose lease expired with no attempts left: they can never be
+     * reclaimed, so the sweeper marks them DEAD and fails the task (P2-①, 4.8.4).
+     */
+    @Query(value = """
+            SELECT * FROM agent_task_outbox
+            WHERE status = 'CLAIMED' AND lease_expires_at IS NOT NULL AND lease_expires_at <= :now
+              AND attempts >= max_attempts
+            ORDER BY lease_expires_at ASC
+            LIMIT :limit
+            FOR UPDATE SKIP LOCKED
+            """, nativeQuery = true)
+    List<AgentTaskOutbox> findExhaustedClaimsForUpdate(@Param("now") OffsetDateTime now, @Param("limit") int limit);
 }
