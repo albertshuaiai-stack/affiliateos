@@ -56,7 +56,8 @@ public final class CommissionViews {
                                     UUID targetEntryId, UUID adjustmentId, String ruleType, String ruleVersion,
                                     String ruleSnapshotHash, String engineVersion, String reasonCode, String reason,
                                     UUID createdBy, String idempotencyKey, Instant effectiveAt, Instant recordedAt,
-                                    Instant createdAt) {
+                                    Instant createdAt, Map<String, Object> ruleSnapshot,
+                                    Map<String, Object> calculationSnapshot) {
         public static TransactionDetail from(CommissionTransaction t) {
             return new TransactionDetail(t.getId(), t.getWorkspaceId(), t.getConversionId(), t.getOfferId(),
                     t.getCampaignId(), t.getNetworkAccountId(), t.getEntryType().name(), t.getEntrySeq(),
@@ -65,7 +66,7 @@ public final class CommissionViews {
                     t.getPlatformObservationId(), t.getTargetEntryId(), t.getAdjustmentId(), t.getRuleType(),
                     t.getRuleVersion(), t.getRuleSnapshotHash(), t.getEngineVersion(), t.getReasonCode(),
                     t.getReason(), t.getCreatedBy(), t.getIdempotencyKey(), t.getEffectiveAt(), t.getRecordedAt(),
-                    t.getCreatedAt());
+                    t.getCreatedAt(), t.getRuleSnapshot(), t.getCalculationSnapshot());
         }
     }
 
@@ -99,12 +100,14 @@ public final class CommissionViews {
     public record EstimateView(UUID id, UUID conversionId, UUID offerId, UUID networkAccountId, LocalDate metricDate,
                                UUID ruleId, String ruleType, String ruleVersion, String engineVersion,
                                String baseAmount, String baseCurrency, String rateApplied, String estimatedAmount,
-                               String currency, String status, Instant updatedAt) {
+                               String currency, String status, Instant updatedAt,
+                               Map<String, Object> ruleSnapshot, Map<String, Object> calculationSnapshot) {
         public static EstimateView from(CommissionEstimate e) {
             return new EstimateView(e.getId(), e.getConversionId(), e.getOfferId(), e.getNetworkAccountId(),
                     e.getMetricDate(), e.getRuleId(), e.getRuleType(), e.getRuleVersion(), e.getEngineVersion(),
                     money(e.getBaseAmount()), e.getBaseCurrency(), money(e.getRateApplied()),
-                    money(e.getEstimatedAmount()), e.getCurrency(), e.getStatus().name(), e.getUpdatedAt());
+                    money(e.getEstimatedAmount()), e.getCurrency(), e.getStatus().name(), e.getUpdatedAt(),
+                    e.getRuleSnapshot(), e.getCalculationSnapshot());
         }
     }
 
