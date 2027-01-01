@@ -443,6 +443,13 @@ BEGIN
         GRANT SELECT ON TABLE public.commission_facts TO affiliateos_app;
     END IF;
 
+    -- Analytics revenue metrics (4.10.3): revenue_metrics is fully managed by the
+    -- refresh (window recompute deletes+inserts per day) -> SELECT/INSERT/UPDATE/DELETE.
+    IF to_regclass('public.revenue_metrics') IS NOT NULL THEN
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.revenue_metrics
+            TO affiliateos_app;
+    END IF;
+
     -- Flyway schema history: SELECT only.
     IF to_regclass('public.flyway_schema_history') IS NOT NULL THEN
         EXECUTE
