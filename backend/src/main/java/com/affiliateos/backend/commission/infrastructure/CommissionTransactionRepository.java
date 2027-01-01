@@ -16,4 +16,7 @@ public interface CommissionTransactionRepository extends JpaRepository<Commissio
     Optional<CommissionTransaction> findByWorkspaceIdAndIdempotencyKey(UUID workspaceId, String idempotencyKey);
 
     Optional<CommissionTransaction> findByIdAndWorkspaceId(UUID id, UUID workspaceId);
+
+    List<CommissionTransaction> findAllByWorkspaceIdAndNetworkAccountIdAndCurrencyAndStatusInOrderByMetricDateAscEntrySeqAsc(
+            UUID workspaceId, UUID networkAccountId, String currency, List<CommissionEntryStatus> statuses);
 }

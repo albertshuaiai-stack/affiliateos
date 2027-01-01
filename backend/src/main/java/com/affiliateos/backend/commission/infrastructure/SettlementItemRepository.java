@@ -11,6 +11,8 @@ import java.util.UUID;
 
 public interface SettlementItemRepository extends JpaRepository<SettlementItem, UUID> {
 
+    List<SettlementItem> findAllByWorkspaceIdAndStatus(UUID workspaceId, SettlementItemStatus status);
+
     List<SettlementItem> findAllBySettlementIdAndStatus(UUID settlementId, SettlementItemStatus status);
 
     List<SettlementItem> findAllBySettlementId(UUID settlementId);
