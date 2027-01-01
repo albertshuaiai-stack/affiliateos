@@ -223,6 +223,54 @@ class AiCallbackPostgresIntegrationTests {
         assertEquals(1, count("SELECT COUNT(*) FROM model_usage_records WHERE run_id = ?", seed.runId()));
         assertEquals(1, count("SELECT COUNT(*) FROM agent_run_steps WHERE run_id = ?", seed.runId()));
         assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_TASK_FAILED'", seed.workspaceId()));
+
+        // P2-1: replaying the same SUCCEEDED callback after the run became FAILED/SCHEMA_INVALID
+        // is an idempotent duplicate (200), not a conflict; nothing is appended twice.
+        MvcResult replay = call(seed.runId(), body).andExpect(status().isOk()).andReturn();
+        Map<String, Object> replayBody = parse(replay);
+        assertEquals(Boolean.TRUE, replayBody.get("duplicate"));
+        assertEquals(Boolean.FALSE, replayBody.get("schemaValid"));
+        assertEquals("SCHEMA_INVALID", replayBody.get("errorCode"));
+        assertEquals(1, count("SELECT COUNT(*) FROM model_usage_records WHERE run_id = ?", seed.runId()));
+        assertEquals(1, count("SELECT COUNT(*) FROM agent_run_steps WHERE run_id = ?", seed.runId()));
+        assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_TASK_FAILED'", seed.workspaceId()));
+    }
+
+    @Test
+    void overLimitAndInvalidShapesAreRejectedWithoutSideEffects() throws Exception {
+        Seed seed = seed();
+        String usageItem = "{\"provider\":\"mock\",\"model\":\"gpt-test\",\"promptTokens\":1,"
+                + "\"completionTokens\":1,\"totalTokens\":2}";
+        String stepItem = "{\"stepIndex\":1,\"stepType\":\"MODEL_CALL\",\"status\":\"SUCCEEDED\"}";
+        String proposalItem = "{\"actionType\":\"campaign.budget.update\",\"target\":{},\"params\":{},\"objective\":\"x\"}";
+        // Count limits -> 400 VALIDATION_FAILED.
+        call(seed.runId(), callbackBody("SUCCEEDED", "{\"summary\":\"ok\"}", null,
+                "[" + String.join(",", java.util.Collections.nCopies(201, usageItem)) + "]", "[]", "[]"))
+                .andExpect(status().isBadRequest());
+        call(seed.runId(), callbackBody("SUCCEEDED", "{\"summary\":\"ok\"}", null, "[]",
+                "[" + String.join(",", java.util.Collections.nCopies(201, stepItem)) + "]", "[]"))
+                .andExpect(status().isBadRequest());
+        call(seed.runId(), callbackBody("SUCCEEDED", "{\"summary\":\"ok\"}", null, "[]", "[]",
+                "[" + String.join(",", java.util.Collections.nCopies(51, proposalItem)) + "]"))
+                .andExpect(status().isBadRequest());
+        // Oversized result (> 256KB canonical) -> 400.
+        call(seed.runId(), callbackBody("SUCCEEDED", "{\"summary\":\"" + "a".repeat(270_000) + "\"}", null,
+                "[]", "[]", "[]")).andExpect(status().isBadRequest());
+        // Out-of-range / malformed fields -> 400.
+        call(seed.runId(), callbackBody("SUCCEEDED", "{\"summary\":\"ok\"}", null,
+                "[{\"provider\":\"mock\",\"model\":\"gpt-test\",\"promptTokens\":20000000,\"completionTokens\":0,"
+                        + "\"totalTokens\":0}]", "[]", "[]")).andExpect(status().isBadRequest());
+        call(seed.runId(), callbackBody("SUCCEEDED", "{\"summary\":\"ok\"}", null, "[]",
+                "[{\"stepIndex\":0,\"stepType\":\"MODEL_CALL\",\"status\":\"SUCCEEDED\"}]", "[]"))
+                .andExpect(status().isBadRequest());
+        call(seed.runId(), callbackBody("SUCCEEDED", "{\"summary\":\"ok\"}", null, "[]",
+                "[{\"stepIndex\":1,\"stepType\":\"TOOL_CALL\",\"status\":\"SUCCEEDED\","
+                        + "\"toolCode\":\"analytics.get_overview\",\"callId\":\"bad call!\"}]", "[]"))
+                .andExpect(status().isBadRequest());
+        // Nothing was applied by any rejected callback.
+        assertEquals("RUNNING", jdbc.queryForObject("SELECT status FROM agent_runs WHERE id = ?", String.class, seed.runId()));
+        assertEquals(0, count("SELECT COUNT(*) FROM model_usage_records WHERE run_id = ?", seed.runId()));
+        assertEquals(0, count("SELECT COUNT(*) FROM agent_run_steps WHERE run_id = ?", seed.runId()));
     }
 
     @Test
