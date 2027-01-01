@@ -118,6 +118,23 @@ public class CommissionPayoutService {
         payout.setCreatedAt(now);
         payout.setUpdatedAt(now);
         payoutRepository.saveAndFlush(payout);
+        // 4.7.6 (D-2 / history 补齐): a RECORDED baseline history row at record time, so the as-of replay can
+        // reconstruct the payout lifecycle from history alone (baseline RECORDED -> VOIDED on void). Only new
+        // payouts get this row; existing rows are not migrated or backfilled (the replay baseline constant
+        // RECORDED covers legacy payouts that only have a VOIDED history row).
+        PayoutStatusHistory baseline = new PayoutStatusHistory();
+        baseline.setId(UUID.randomUUID());
+        baseline.setWorkspaceId(workspaceId);
+        baseline.setPayoutId(payout.getId());
+        baseline.setFromStatus(PayoutStatus.RECORDED.name());
+        baseline.setToStatus(PayoutStatus.RECORDED.name());
+        baseline.setReason(null);
+        baseline.setActorUserId(actorUserId);
+        baseline.setOccurredAt(now);
+        baseline.setEffectiveAt(now);
+        baseline.setRecordedAt(now);
+        baseline.setCreatedAt(now);
+        payoutHistoryRepository.saveAndFlush(baseline);
         SettlementStatus from = settlement.getStatus();
         BigDecimal paid = settlement.getPaidAmount().add(command.amount());
         settlement.setPaidAmount(paid);
