@@ -16,6 +16,8 @@ import java.util.UUID;
 
 public interface CommissionAdjustmentRepository extends JpaRepository<CommissionAdjustment, UUID> {
 
+    List<CommissionAdjustment> findAllByWorkspaceIdOrderByRequestedAtDesc(UUID workspaceId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from CommissionAdjustment a where a.id = :id and a.workspaceId = :workspaceId")
     Optional<CommissionAdjustment> findByIdAndWorkspaceIdForUpdate(@Param("id") UUID id, @Param("workspaceId") UUID workspaceId);

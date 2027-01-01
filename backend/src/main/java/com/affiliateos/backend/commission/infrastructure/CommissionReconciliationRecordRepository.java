@@ -11,6 +11,8 @@ import java.util.UUID;
 
 public interface CommissionReconciliationRecordRepository extends JpaRepository<CommissionReconciliationRecord, UUID> {
 
+    List<CommissionReconciliationRecord> findAllByWorkspaceIdOrderByPeriodStartDescAsOfDesc(UUID workspaceId);
+
     List<CommissionReconciliationRecord> findAllByWorkspaceIdAndPeriodStartBetweenOrderByPeriodStartDesc(UUID workspaceId, LocalDate from, LocalDate to);
 
     Optional<CommissionReconciliationRecord> findByIdAndWorkspaceId(UUID id, UUID workspaceId);

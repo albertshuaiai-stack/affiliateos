@@ -16,6 +16,8 @@ import java.util.UUID;
 
 public interface PayoutRecordRepository extends JpaRepository<PayoutRecord, UUID> {
 
+    List<PayoutRecord> findAllByWorkspaceIdAndSettlementIdOrderByPaidAtDesc(UUID workspaceId, UUID settlementId);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from PayoutRecord p where p.id = :id and p.workspaceId = :workspaceId")
     Optional<PayoutRecord> findByIdAndWorkspaceIdForUpdate(@Param("id") UUID id, @Param("workspaceId") UUID workspaceId);
