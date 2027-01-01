@@ -41,7 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class ModuleBoundaryArchitectureTests {
 
     private static final String ROOT = "com.affiliateos.backend.";
-    private static final Set<String> NEW_MODULES = Set.of("affiliate", "automation", "campaign", "tracking", "ai");
+    private static final Set<String> NEW_MODULES = Set.of("affiliate", "automation", "campaign", "tracking", "ai", "commission");
     private static final Set<String> KNOWN_MODULES = Set.of(
             "platform", "identity", "workspace", "membership", "authorization", "audit",
             "affiliate", "automation", "campaign", "content", "tracking", "commission",
@@ -237,6 +237,25 @@ class ModuleBoundaryArchitectureTests {
                         }
                     }));
 
+    // R1f: commission only depends on external libraries, itself, kernel facades and public api packages
+    // (4.7 API layer contract: commission -> commission.., platform.., workspace.api..,
+    //  authorization.application.., audit.application.., automation.api.., affiliate.api..,
+    //  campaign.api.., tracking.application..; no analytics).
+    @ArchTest
+    static final ArchRule r1CommissionOnlyDependsOnAllowedPackages = classes()
+            .that().resideInAPackage("..commission..")
+            .should().onlyDependOnClassesThat().resideInAnyPackage(concat(EXTERNAL, new String[]{
+                    "com.affiliateos.backend.commission..",
+                    "com.affiliateos.backend.platform..",
+                    "com.affiliateos.backend.workspace.api..",
+                    "com.affiliateos.backend.authorization.application..",
+                    "com.affiliateos.backend.audit.application..",
+                    "com.affiliateos.backend.automation.api..",
+                    "com.affiliateos.backend.affiliate.api..",
+                    "com.affiliateos.backend.campaign.api..",
+                    "com.affiliateos.backend.tracking.application.."
+            }));
+
     // R2: direction matrix for new modules.
     @ArchTest
     static final ArchRule r2AutomationDoesNotDependOnBusinessModules = noClasses()
@@ -270,6 +289,17 @@ class ModuleBoundaryArchitectureTests {
                     "..identity..", "..membership..", "..content..", "..commission..",
                     "..analytics..", "..integration..", "..ai..", "..notification..", "..billing..",
                     "..automation.application..", "..automation.domain..", "..automation.infrastructure..", "..automation.web..");
+
+    @ArchTest
+    static final ArchRule r2CommissionDoesNotDependOnOtherBusinessModules = noClasses()
+            .that().resideInAPackage("..commission..")
+            .should().dependOnClassesThat().resideInAnyPackage(
+                    "..affiliate.application..", "..affiliate.domain..", "..affiliate.infrastructure..", "..affiliate.web..",
+                    "..campaign.application..", "..campaign.domain..", "..campaign.infrastructure..", "..campaign.web..",
+                    "..identity..", "..membership..", "..content..",
+                    "..analytics..", "..integration..", "..ai..", "..notification..", "..billing..",
+                    "..automation.application..", "..automation.domain..", "..automation.infrastructure..", "..automation.web..",
+                    "..tracking.domain..", "..tracking.infrastructure..", "..tracking.web..");
 
     // R3: legacy modules are frozen by the allowlist (shared kernel remains allowed).
     @ArchTest
@@ -326,12 +356,14 @@ class ModuleBoundaryArchitectureTests {
     // R7: controllers only talk to the application layer (never own domain/infrastructure).
     @ArchTest
     static final ArchRule r7ControllersDoNotUseOwnDomainOrInfrastructure = noClasses()
-            .that().resideInAnyPackage("..affiliate.web..", "..automation.web..", "..campaign.web..", "..tracking.web..")
+            .that().resideInAnyPackage("..affiliate.web..", "..automation.web..", "..campaign.web..", "..tracking.web..",
+                    "..commission.web..")
             .should().dependOnClassesThat().resideInAnyPackage(
                     "..affiliate.domain..", "..affiliate.infrastructure..",
                     "..automation.domain..", "..automation.infrastructure..",
                     "..campaign.domain..", "..campaign.infrastructure..",
-                    "..tracking.domain..", "..tracking.infrastructure..");
+                    "..tracking.domain..", "..tracking.infrastructure..",
+                    "..commission.domain..", "..commission.infrastructure..");
 
     // R8: new-module dependency graph must be acyclic (checked directly on JavaClasses).
     @ArchTest

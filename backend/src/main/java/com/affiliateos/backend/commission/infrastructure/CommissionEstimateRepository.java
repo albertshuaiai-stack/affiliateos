@@ -11,5 +11,7 @@ import java.util.UUID;
 
 public interface CommissionEstimateRepository extends JpaRepository<CommissionEstimate, UUID> {
 
+    List<CommissionEstimate> findAllByWorkspaceIdOrderByMetricDateDescCreatedAtDesc(UUID workspaceId);
+
     Optional<CommissionEstimate> findByWorkspaceIdAndConversionId(UUID workspaceId, UUID conversionId);
 }
