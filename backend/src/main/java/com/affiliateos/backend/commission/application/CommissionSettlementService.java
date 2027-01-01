@@ -176,8 +176,8 @@ public class CommissionSettlementService {
             throw new SettlementEmptyException();
         }
         Instant now = clock.instant();
-        transition(workspaceId, actorUserId, settlement, SettlementStatus.OPEN, now, null);
         settlement.setOpenedAt(now);
+        transition(workspaceId, actorUserId, settlement, SettlementStatus.OPEN, now, null);
         settlementRepository.saveAndFlush(settlement);
         audit(actorUserId, workspaceId, "COMMISSION_SETTLEMENT_OPENED", settlement,
                 SettlementStatus.DRAFT.name(), SettlementStatus.OPEN.name());
@@ -209,9 +209,9 @@ public class CommissionSettlementService {
             item.setVoidedAt(now);
             itemRepository.saveAndFlush(item);
         }
-        transition(workspaceId, actorUserId, settlement, SettlementStatus.VOIDED, now, reason);
         settlement.setVoidedAt(now);
         settlement.setVoidReason(reason);
+        transition(workspaceId, actorUserId, settlement, SettlementStatus.VOIDED, now, reason);
         settlementRepository.saveAndFlush(settlement);
         audit(actorUserId, workspaceId, "COMMISSION_SETTLEMENT_VOIDED", settlement, from.name(),
                 SettlementStatus.VOIDED.name());
@@ -231,8 +231,8 @@ public class CommissionSettlementService {
             throw new InvalidSettlementStateException();
         }
         Instant now = clock.instant();
-        transition(workspaceId, actorUserId, settlement, SettlementStatus.CLOSED, now, null);
         settlement.setClosedAt(now);
+        transition(workspaceId, actorUserId, settlement, SettlementStatus.CLOSED, now, null);
         settlementRepository.saveAndFlush(settlement);
         audit(actorUserId, workspaceId, "COMMISSION_SETTLEMENT_CLOSED", settlement,
                 SettlementStatus.PAID.name(), SettlementStatus.CLOSED.name());
