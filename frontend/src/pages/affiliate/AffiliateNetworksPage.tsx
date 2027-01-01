@@ -21,9 +21,11 @@ import { StatusBadge } from '@/features/affiliate/StatusBadge';
 import { queryKeys } from '@/lib/queryKeys';
 import { statusLabel } from '@/lib/statusLabels';
 import { useUrlQuery } from '@/lib/url-state';
+import { useI18n } from '@/i18n/useI18n';
 
 /** 平台目录（4.3 只读）：GET /affiliate-networks（数组，status 过滤；无凭证/密钥内容）。 */
 export function AffiliateNetworksPage() {
+  const { t, locale } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const { params, setQuery } = useUrlQuery();
   const status = params.get('status') ?? '';
@@ -36,33 +38,33 @@ export function AffiliateNetworksPage() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">平台目录</h1>
-          <p className="text-sm text-muted-foreground">
-            联盟平台目录（只读；不包含任何凭证/密钥内容）。
-          </p>
+          <h1 className="text-xl font-semibold">{t('affiliate.networks.title')}</h1>
+          <p className="text-sm text-muted-foreground">{t('affiliate.networks.desc')}</p>
         </div>
         <label className="flex items-center gap-2 text-sm">
-          <span>按状态筛选</span>
+          <span>{t('affiliate.networks.filterStatus')}</span>
           <Select
-            aria-label="按状态筛选"
+            aria-label={t('affiliate.networks.filterStatus')}
             className="h-8 w-32"
             value={status}
             onChange={(event) => setQuery({ status: event.target.value || null })}
           >
-            <option value="">全部</option>
+            <option value="">{t('affiliate.networks.filterAll')}</option>
             {NETWORK_STATUSES.map((option) => (
               <option key={option} value={option}>
-                {statusLabel(option)}
+                {statusLabel(option, locale)}
               </option>
             ))}
           </Select>
         </label>
       </div>
 
-      {query.isPending ? <PageSkeleton label="正在加载平台目录…" /> : null}
+      {query.isPending ? <PageSkeleton label={t('affiliate.networks.loading')} /> : null}
       {query.isError ? (
         <ErrorState
-          message={isApiError(query.error) ? query.error.message : '加载平台目录失败'}
+          message={
+            isApiError(query.error) ? query.error.message : t('affiliate.networks.loadFailed')
+          }
           onRetry={() => {
             void query.refetch();
           }}
@@ -74,21 +76,25 @@ export function AffiliateNetworksPage() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>代码</TableHead>
-                <TableHead>名称</TableHead>
-                <TableHead>官网</TableHead>
-                <TableHead>默认币种</TableHead>
-                <TableHead>状态</TableHead>
+                <TableHead>{t('affiliate.networks.col.code')}</TableHead>
+                <TableHead>{t('affiliate.networks.col.name')}</TableHead>
+                <TableHead>{t('affiliate.networks.col.website')}</TableHead>
+                <TableHead>{t('affiliate.networks.col.defaultCurrency')}</TableHead>
+                <TableHead>{t('affiliate.networks.col.status')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {query.data.length === 0 ? (
                 <TableEmpty colSpan={5}>
                   <div className="space-y-2">
-                    <p>{status ? '没有符合条件的结果。' : '暂无平台目录。'}</p>
+                    <p>
+                      {status
+                        ? t('affiliate.networks.emptyFiltered')
+                        : t('affiliate.networks.empty')}
+                    </p>
                     {status ? (
                       <Button variant="link" size="sm" onClick={() => setQuery({ status: null })}>
-                        清除筛选
+                        {t('affiliate.networks.clearFilter')}
                       </Button>
                     ) : null}
                   </div>

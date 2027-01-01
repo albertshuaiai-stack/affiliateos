@@ -17,9 +17,11 @@ import { StatusBadge } from '@/features/affiliate/StatusBadge';
 import { useCan } from '@/features/workspace/workspace-context';
 import { formatDateTime, textOrDash } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
+import { useI18n } from '@/i18n/useI18n';
 
 /** 佣金规则详情（4.3）：只读信息 + 编辑（PUT）/归档（POST archive）；作者：affiliate:manage。 */
 export function CommissionRuleDetailPage() {
+  const { t } = useI18n();
   const { ws = '', ruleId = '' } = useParams<{ ws: string; ruleId: string }>();
   const canManage = useCan('affiliate:manage');
   const queryClient = useQueryClient();
@@ -32,22 +34,22 @@ export function CommissionRuleDetailPage() {
   const [archiving, setArchiving] = useState(false);
   const [archiveError, setArchiveError] = useState<string | null>(null);
 
-  if (query.isPending) return <PageSkeleton label="正在加载佣金规则…" />;
+  if (query.isPending) return <PageSkeleton label={t('affiliate.rule.loading')} />;
   if (query.isError) {
     const error = query.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {
       return (
         <MissingResource
-          title="佣金规则不存在或已无权访问"
-          description="该规则可能不存在，或你没有访问权限。"
+          title={t('affiliate.rule.notFoundTitle')}
+          description={t('affiliate.rule.notFoundDesc')}
           backTo={`/w/${ws}/affiliate/offers`}
-          backLabel="返回 Offers"
+          backLabel={t('affiliate.offer.backOffers')}
         />
       );
     }
     return (
       <ErrorState
-        message={isApiError(error) ? error.message : '加载佣金规则失败'}
+        message={isApiError(error) ? error.message : t('affiliate.rule.loadFailed')}
         onRetry={() => {
           void query.refetch();
         }}
@@ -65,9 +67,9 @@ export function CommissionRuleDetailPage() {
       await archiveCommissionRule(ws, ruleId);
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(ws) });
       setConfirmOpen(false);
-      toast.success('已归档（不可恢复）。');
+      toast.success(t('affiliate.rule.archivedToast'));
     } catch (error) {
-      setArchiveError(isApiError(error) ? error.message : '归档失败，请稍后重试');
+      setArchiveError(isApiError(error) ? error.message : t('affiliate.rule.archiveFailed'));
     } finally {
       setArchiving(false);
     }
@@ -79,10 +81,10 @@ export function CommissionRuleDetailPage() {
         to={`/w/${ws}/affiliate/offers/${rule.offerId}/commission-rules`}
         className="inline-block text-sm text-primary underline-offset-4 hover:underline"
       >
-        ← 返回该 Offer 的佣金规则
+        {t('affiliate.rule.back')}
       </Link>
       <div className="flex flex-wrap items-center gap-3">
-        <h1 className="text-xl font-semibold">佣金规则</h1>
+        <h1 className="text-xl font-semibold">{t('affiliate.rule.title')}</h1>
         <StatusBadge status={rule.status} />
         <span className="text-sm">{ruleTypeLabel(rule.ruleType)}</span>
         <span className="font-mono text-xs text-muted-foreground">{rule.ruleType}</span>
@@ -91,7 +93,7 @@ export function CommissionRuleDetailPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">基本信息</h2>
+            <h2 className="text-base font-semibold">{t('affiliate.rule.basic.title')}</h2>
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -101,49 +103,63 @@ export function CommissionRuleDetailPage() {
               <dd className="font-mono text-xs">{rule.offerId}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">费率</dt>
+              <dt className="text-xs text-muted-foreground">{t('affiliate.rule.field.rate')}</dt>
               <dd>{formatRuleRate(rule)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">币种</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.rule.field.currency')}
+              </dt>
               <dd>{rule.currency}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">生效日期</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.rule.field.effectiveFrom')}
+              </dt>
               <dd>{rule.effectiveFrom}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">结束日期</dt>
-              <dd>{rule.effectiveTo ?? '长期'}</dd>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.rule.field.effectiveTo')}
+              </dt>
+              <dd>{rule.effectiveTo ?? t('affiliate.rule.longTerm')}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">版本</dt>
+              <dt className="text-xs text-muted-foreground">{t('affiliate.rule.field.version')}</dt>
               <dd>v{rule.version}</dd>
             </div>
             {rule.ruleType === 'TIERED_PERCENTAGE' ? (
               <div className="sm:col-span-2 lg:col-span-3">
-                <dt className="text-xs text-muted-foreground">阶梯（{rule.tiers.length} 档）</dt>
+                <dt className="text-xs text-muted-foreground">
+                  {t('affiliate.rule.field.tiers', { n: rule.tiers.length })}
+                </dt>
                 <dd className="text-xs">{formatTiers(rule.tiers)}</dd>
               </div>
             ) : null}
             <div>
-              <dt className="text-xs text-muted-foreground">来源</dt>
+              <dt className="text-xs text-muted-foreground">{t('affiliate.rule.field.source')}</dt>
               <dd>{textOrDash(rule.source)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">外部规则 ID</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.rule.field.externalRuleId')}
+              </dt>
               <dd className="font-mono text-xs">{textOrDash(rule.externalRuleId)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">规则 ID</dt>
+              <dt className="text-xs text-muted-foreground">{t('affiliate.rule.field.ruleId')}</dt>
               <dd className="font-mono text-xs">{rule.id}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">创建时间</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.rule.field.createdAt')}
+              </dt>
               <dd className="text-xs">{formatDateTime(rule.createdAt)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">更新时间</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.rule.field.updatedAt')}
+              </dt>
               <dd className="text-xs">{formatDateTime(rule.updatedAt)}</dd>
             </div>
           </CardGrid>
@@ -154,7 +170,7 @@ export function CommissionRuleDetailPage() {
         <Card>
           <CardHeader>
             <CardTitle>
-              <h2 className="text-base font-semibold">编辑规则</h2>
+              <h2 className="text-base font-semibold">{t('affiliate.rule.edit.title')}</h2>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -163,7 +179,7 @@ export function CommissionRuleDetailPage() {
               offerId={rule.offerId}
               ruleId={rule.id}
               defaultValues={toRuleFormValues(rule)}
-              submitLabel="保存"
+              submitLabel={t('affiliate.offer.save')}
             />
             <div className="mt-4 border-t pt-4">
               <Button
@@ -174,22 +190,22 @@ export function CommissionRuleDetailPage() {
                   setConfirmOpen(true);
                 }}
               >
-                归档规则
+                {t('affiliate.rule.archive')}
               </Button>
             </div>
           </CardContent>
         </Card>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {active ? '只读：你没有修改权限，不能编辑该规则。' : '已归档（不可编辑、不可恢复）。'}
+          {active ? t('affiliate.rule.readOnly') : t('affiliate.rule.archivedNote')}
         </p>
       )}
 
       <ConfirmDialog
         open={confirmOpen}
-        title="归档佣金规则？"
-        description="归档后该规则不可恢复，不再参与后续计算；历史数据仍保留。"
-        confirmLabel="归档"
+        title={t('affiliate.rule.archiveConfirm.title')}
+        description={t('affiliate.rule.archiveConfirm.desc')}
+        confirmLabel={t('affiliate.rule.archiveConfirm.confirmLabel')}
         pending={archiving}
         error={archiveError}
         onConfirm={() => {
