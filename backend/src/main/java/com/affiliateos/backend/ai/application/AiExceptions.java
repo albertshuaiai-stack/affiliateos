@@ -349,6 +349,28 @@ public final class AiExceptions {
         }
     }
 
+    /** Callback status differs from the run's already-terminal status (4.8.5; 409). */
+    public static class AgentRunStateConflictException extends RuntimeException implements ErrorCodeCarrier {
+        public AgentRunStateConflictException() {
+            super("The run already reached a different terminal status.");
+        }
+
+        @Override
+        public String code() {
+            return "AGENT_RUN_STATE_CONFLICT";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.CONFLICT;
+        }
+
+        @Override
+        public String title() {
+            return "Run state conflict";
+        }
+    }
+
     /** Tool handler exists but is an explicit stub (4.8.4 content stubs; real wiring in 4.8.6). */
     public static class AgentToolNotImplementedException extends RuntimeException implements ErrorCodeCarrier {
         public AgentToolNotImplementedException() {

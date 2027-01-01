@@ -209,6 +209,27 @@ public class AgentRun {
         this.updatedAt = now;
     }
 
+    /**
+     * 4.8.5 callback usage aggregate: tokens and cost only. The tool/approval/decision
+     * counters are owned by the tool gateway and must never be reset by a callback.
+     * Unpriced model calls are recorded with cost 0 ("UNPRICED" on the usage rows), so
+     * the aggregate cost stays 0 until model_pricing is seeded.
+     */
+    public void applyUsage(int tokensIn, int tokensOut, BigDecimal cost, String currency, Instant now) {
+        requireRunning("record usage");
+        if (tokensIn < 0 || tokensOut < 0 || cost == null || cost.signum() < 0) {
+            throw new IllegalArgumentException("usage aggregates cannot be negative");
+        }
+        if (currency == null || !currency.equals(this.costCurrency)) {
+            throw new IllegalArgumentException("usage currency must match the run currency");
+        }
+        this.tokensInput = tokensIn;
+        this.tokensOutput = tokensOut;
+        this.tokensTotal = tokensIn + tokensOut;
+        this.costAmount = cost;
+        this.updatedAt = now;
+    }
+
     public void heartbeat(Instant now) {
         requireRunning("heartbeat");
         this.heartbeatAt = now;

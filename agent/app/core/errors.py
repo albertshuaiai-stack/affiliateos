@@ -32,6 +32,14 @@ class RunCancelled(Exception):
     """Internal signal: the run was cancelled cooperatively at a safe point."""
 
 
+class RunLimitExceeded(Exception):
+    """Internal signal: a run exceeded a hard limit (steps/tool calls/tokens)."""
+
+    def __init__(self, message: str = "Run limit exceeded") -> None:
+        super().__init__(message)
+        self.code = "AGENT_LIMIT_EXCEEDED"
+
+
 class ValidationRejected(Exception):
     """Model output failed strict schema validation (pre-check, fail fast)."""
 

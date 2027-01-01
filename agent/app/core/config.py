@@ -56,6 +56,7 @@ class Settings:
     callback_enabled: bool = False
     max_concurrent_runs: int = 2
     max_steps_per_run: int = 40
+    max_tool_calls_per_run: int = 8
     hmac_timestamp_tolerance_seconds: int = 300
     run_start_timeout_seconds: int = 120
     tool_timeout_seconds: int = 60
@@ -138,6 +139,9 @@ class Settings:
             ),
             max_steps_per_run=_parse_int(
                 env.get("AGENT_MAX_STEPS_PER_RUN"), 40, minimum=1, name="AGENT_MAX_STEPS_PER_RUN"
+            ),
+            max_tool_calls_per_run=_parse_int(
+                env.get("AGENT_MAX_TOOL_CALLS_PER_RUN"), 8, minimum=0, name="AGENT_MAX_TOOL_CALLS_PER_RUN"
             ),
             hmac_timestamp_tolerance_seconds=_parse_int(
                 env.get("AGENT_HMAC_TOLERANCE_SECONDS"), 300, minimum=1, name="AGENT_HMAC_TOLERANCE_SECONDS"
