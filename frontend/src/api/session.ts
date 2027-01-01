@@ -1,5 +1,6 @@
 import { apiUrl } from './url';
 import { ApiError, NETWORK_ERROR_CODE, problemMessage, toProblemDetail } from './problem';
+import { getCurrentLocale, tFor } from '@/i18n';
 
 /**
  * 会话与 refresh 协调（F1：按前端设计 v1.1 §3.4 定稿）。
@@ -271,7 +272,7 @@ async function withRefreshLock<T>(task: () => Promise<T>): Promise<T> {
       throw new ApiError({
         status: 0,
         code: 'REFRESH_LOCK_TIMEOUT',
-        message: '登录状态刷新超时，请重试',
+        message: tFor(getCurrentLocale(), 'session.refreshTimeout'),
       });
     }
     await delay(LEASE_POLL_MS);
@@ -383,7 +384,7 @@ async function requestRefresh(refreshToken: string): Promise<TokenResponsePayloa
     throw new ApiError({
       status: 0,
       code: NETWORK_ERROR_CODE,
-      message: '网络异常，请检查网络后重试',
+      message: problemMessage(NETWORK_ERROR_CODE, 0),
     });
   }
   if (!response.ok) {
@@ -414,7 +415,7 @@ async function requestRefresh(refreshToken: string): Promise<TokenResponsePayloa
     throw new ApiError({
       status: 502,
       code: 'INVALID_REFRESH_RESPONSE',
-      message: '登录响应格式异常，请重新登录',
+      message: tFor(getCurrentLocale(), 'session.invalidResponse'),
     });
   }
   return payload as TokenResponsePayload;

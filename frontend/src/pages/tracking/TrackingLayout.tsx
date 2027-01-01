@@ -1,24 +1,27 @@
 import { NavLink, Outlet } from 'react-router';
+import { useI18n } from '@/i18n/useI18n';
+import { useDocumentTitle } from '@/i18n/useDocumentTitle';
+import type { MessageKey } from '@/i18n';
 import { cn } from '@/lib/utils';
 
-const TABS = [
-  { to: 'conversions', label: '转化' },
-  { to: 'reconciliation', label: '对账' },
-  { to: 'sync', label: '同步与数据质量' },
+const TABS: { to: string; labelKey: MessageKey }[] = [
+  { to: 'conversions', labelKey: 'tracking.tab.conversions' },
+  { to: 'reconciliation', labelKey: 'tracking.tab.reconciliation' },
+  { to: 'sync', labelKey: 'tracking.tab.sync' },
 ];
 
 /** Tracking 模块布局（4.6）：子导航 + Outlet；路由守卫 tracking:read（OWNER/ADMIN）。 */
 export function TrackingLayout() {
+  const { t } = useI18n();
+  useDocumentTitle('nav.tracking');
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-xs text-muted-foreground">工作区 / Tracking</p>
+        <p className="text-xs text-muted-foreground">{t('tracking.breadcrumb')}</p>
         <h1 className="text-xl font-semibold">Tracking</h1>
-        <p className="text-sm text-muted-foreground">
-          转化回传、归因与对账：查看入库转化与归因结果，核对每日花费与佣金数据。
-        </p>
+        <p className="text-sm text-muted-foreground">{t('tracking.desc')}</p>
       </div>
-      <nav aria-label="Tracking 子导航" className="flex flex-wrap gap-1 border-b">
+      <nav aria-label={t('tracking.navAria')} className="flex flex-wrap gap-1 border-b">
         {TABS.map((tab) => (
           <NavLink
             key={tab.to}
@@ -32,7 +35,7 @@ export function TrackingLayout() {
               )
             }
           >
-            {tab.label}
+            {t(tab.labelKey)}
           </NavLink>
         ))}
       </nav>

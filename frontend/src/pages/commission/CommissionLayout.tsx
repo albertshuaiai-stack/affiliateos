@@ -1,13 +1,16 @@
 import { NavLink, Outlet } from 'react-router';
+import { useI18n } from '@/i18n/useI18n';
+import { useDocumentTitle } from '@/i18n/useDocumentTitle';
+import type { MessageKey } from '@/i18n';
 import { cn } from '@/lib/utils';
 
-const TABS = [
-  { to: 'transactions', label: '分录' },
-  { to: 'facts', label: '事实' },
-  { to: 'settlements', label: '结算单' },
-  { to: 'adjustments', label: '调整' },
-  { to: 'as-of', label: '截至报表' },
-  { to: 'reconciliations', label: '对账' },
+const TABS: { to: string; labelKey: MessageKey }[] = [
+  { to: 'transactions', labelKey: 'commission.tab.transactions' },
+  { to: 'facts', labelKey: 'commission.tab.facts' },
+  { to: 'settlements', labelKey: 'commission.tab.settlements' },
+  { to: 'adjustments', labelKey: 'commission.tab.adjustments' },
+  { to: 'as-of', labelKey: 'commission.tab.asOf' },
+  { to: 'reconciliations', labelKey: 'commission.tab.reconciliations' },
 ];
 
 /**
@@ -15,16 +18,16 @@ const TABS = [
  * 页面在 4.7 接口就绪后替换占位；as-of 页面在报表口径确认（R3-02）前保持禁用态。
  */
 export function CommissionLayout() {
+  const { t } = useI18n();
+  useDocumentTitle('nav.commission');
   return (
     <div className="space-y-4">
       <div>
-        <p className="text-xs text-muted-foreground">工作区 / Commission</p>
+        <p className="text-xs text-muted-foreground">{t('commission.breadcrumb')}</p>
         <h1 className="text-xl font-semibold">Commission</h1>
-        <p className="text-sm text-muted-foreground">
-          佣金分录、结算、调整与截至报表；各页面在数据接口就绪后开放（当前为只读占位）。
-        </p>
+        <p className="text-sm text-muted-foreground">{t('commission.desc')}</p>
       </div>
-      <nav aria-label="Commission 子导航" className="flex flex-wrap gap-1 border-b">
+      <nav aria-label={t('commission.navAria')} className="flex flex-wrap gap-1 border-b">
         {TABS.map((tab) => (
           <NavLink
             key={tab.to}
@@ -38,7 +41,7 @@ export function CommissionLayout() {
               )
             }
           >
-            {tab.label}
+            {t(tab.labelKey)}
           </NavLink>
         ))}
       </nav>

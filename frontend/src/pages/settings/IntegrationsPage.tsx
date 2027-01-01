@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { useCan } from '@/features/workspace/workspace-context';
+import { useI18n } from '@/i18n/useI18n';
 import { TrafficSourceAccountsPage } from './TrafficSourceAccountsPage';
 import { TrafficSourcesPage } from './TrafficSourcesPage';
 import { WebhookTokensSection } from './WebhookTokensSection';
@@ -12,6 +13,7 @@ import { WebhookTokensSection } from './WebhookTokensSection';
  * - 旧路径 `/settings/traffic-sources`、`/settings/traffic-source-accounts` 由路由重定向到此（带锚点）。
  */
 export function IntegrationsPage() {
+  const { t } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const location = useLocation();
   const canManageCampaigns = useCan('campaigns:manage');
@@ -30,13 +32,11 @@ export function IntegrationsPage() {
         to={`/w/${ws}/settings`}
         className="inline-block text-sm text-primary underline-offset-4 hover:underline"
       >
-        ← 返回设置
+        {t('settings.integrations.back')}
       </Link>
       <div>
-        <h1 className="text-xl font-semibold">集成与流量源</h1>
-        <p className="text-sm text-muted-foreground">
-          流量源目录（只读）与流量源账号管理（创建 / 轮换密钥 / 吊销）；流量源账号需要管理权限。
-        </p>
+        <h1 className="text-xl font-semibold">{t('settings.integrations.title')}</h1>
+        <p className="text-sm text-muted-foreground">{t('settings.integrations.desc')}</p>
       </div>
       <section id="traffic-sources" className="scroll-mt-4 space-y-2">
         <TrafficSourcesPage />
@@ -46,7 +46,7 @@ export function IntegrationsPage() {
           <TrafficSourceAccountsPage />
         ) : (
           <p className="text-sm text-muted-foreground">
-            流量源账号需要管理权限（只读成员不可见）。
+            {t('settings.integrations.accountsNoPerm')}
           </p>
         )}
       </section>

@@ -634,4 +634,38 @@ export const en: Record<MessageKey, string> = {
   'audit.correlation': 'Correlation ID / agent run ID',
   'audit.ip': 'IP address',
   'audit.meta': 'Additional information (read-only)',
+
+  'commission.breadcrumb': 'Workspace / Commission',
+  'commission.desc':
+    'Commission entries, settlements, adjustments and as-of reports; each page opens once its data API is ready (currently read-only placeholders).',
+  'commission.navAria': 'Commission sections',
+  'commission.tab.transactions': 'Entries',
+  'commission.tab.facts': 'Facts',
+  'commission.tab.settlements': 'Settlements',
+  'commission.tab.adjustments': 'Adjustments',
+  'commission.tab.asOf': 'As-of report',
+  'commission.tab.reconciliations': 'Reconciliation',
+  'tracking.breadcrumb': 'Workspace / Tracking',
+  'tracking.desc':
+    'Postback conversions, attribution and reconciliation: view ingested conversions and attribution results, and reconcile daily spend with commission data.',
+  'tracking.navAria': 'Tracking sections',
+  'tracking.tab.conversions': 'Conversions',
+  'tracking.tab.reconciliation': 'Reconciliation',
+  'tracking.tab.sync': 'Sync & data quality',
+  'settings.integrations.back': '← Back to settings',
+  'settings.integrations.title': 'Integrations & traffic sources',
+  'settings.integrations.desc':
+    'Traffic source directory (read-only) and traffic source account management (create / rotate token / revoke). Managing accounts requires permission.',
+  'settings.integrations.accountsNoPerm':
+    'Traffic source accounts require management permission (hidden from read-only members).',
+  'settings.trafficSources.title': 'Traffic sources',
+  'settings.trafficSources.desc':
+    'Traffic source directory (read-only, sorted by code). Only active traffic sources can be used for Campaigns, Placements and traffic source accounts.',
+  'settings.trafficSources.catalog': 'Directory',
+  'settings.trafficSources.loading': 'Loading traffic sources…',
+  'settings.trafficSources.loadFailed': 'Failed to load traffic sources',
+  'settings.trafficSources.emptyTitle': 'No traffic sources yet',
+  'settings.trafficSources.emptyDesc': 'The traffic source directory has no data yet.',
+  'session.refreshTimeout': 'Session refresh timed out. Please try again.',
+  'session.invalidResponse': 'The sign-in response was malformed. Please sign in again.',
 };

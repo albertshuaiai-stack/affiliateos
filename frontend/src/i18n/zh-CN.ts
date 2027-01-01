@@ -583,6 +583,38 @@ export const zhCN = {
   'audit.correlation': '关联 ID / 代理运行 ID',
   'audit.ip': 'IP 地址',
   'audit.meta': '附加信息（只读）',
+
+  'commission.breadcrumb': '工作区 / Commission',
+  'commission.desc':
+    '佣金分录、结算、调整与截至报表；各页面在数据接口就绪后开放（当前为只读占位）。',
+  'commission.navAria': 'Commission 子导航',
+  'commission.tab.transactions': '分录',
+  'commission.tab.facts': '事实',
+  'commission.tab.settlements': '结算单',
+  'commission.tab.adjustments': '调整',
+  'commission.tab.asOf': '截至报表',
+  'commission.tab.reconciliations': '对账',
+  'tracking.breadcrumb': '工作区 / Tracking',
+  'tracking.desc': '转化回传、归因与对账：查看入库转化与归因结果，核对每日花费与佣金数据。',
+  'tracking.navAria': 'Tracking 子导航',
+  'tracking.tab.conversions': '转化',
+  'tracking.tab.reconciliation': '对账',
+  'tracking.tab.sync': '同步与数据质量',
+  'settings.integrations.back': '← 返回设置',
+  'settings.integrations.title': '集成与流量源',
+  'settings.integrations.desc':
+    '流量源目录（只读）与流量源账号管理（创建 / 轮换密钥 / 吊销）；流量源账号需要管理权限。',
+  'settings.integrations.accountsNoPerm': '流量源账号需要管理权限（只读成员不可见）。',
+  'settings.trafficSources.title': '流量源',
+  'settings.trafficSources.desc':
+    '流量源目录（只读，按编码升序）；只有启用中的流量源可用于 Campaign、Placement 与流量源账号。',
+  'settings.trafficSources.catalog': '目录',
+  'settings.trafficSources.loading': '正在加载流量源…',
+  'settings.trafficSources.loadFailed': '加载流量源失败',
+  'settings.trafficSources.emptyTitle': '尚无流量源',
+  'settings.trafficSources.emptyDesc': '流量源目录暂未加载到数据。',
+  'session.refreshTimeout': '登录状态刷新超时，请重试',
+  'session.invalidResponse': '登录响应格式异常，请重新登录',
 } as const;
 
 export type MessageKey = keyof typeof zhCN;
