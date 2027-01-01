@@ -11,6 +11,8 @@ import java.util.UUID;
 
 public interface CommissionTransactionRepository extends JpaRepository<CommissionTransaction, UUID> {
 
+    List<CommissionTransaction> findAllByWorkspaceIdOrderByMetricDateDescOccurredAtDescEntrySeqDesc(UUID workspaceId);
+
     List<CommissionTransaction> findAllByWorkspaceIdAndConversionIdOrderByEntrySeqAsc(UUID workspaceId, UUID conversionId);
 
     Optional<CommissionTransaction> findByWorkspaceIdAndIdempotencyKey(UUID workspaceId, String idempotencyKey);

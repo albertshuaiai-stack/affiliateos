@@ -7,6 +7,7 @@ import com.affiliateos.backend.commission.domain.CommissionEntryStatus;
 import com.affiliateos.backend.commission.domain.CommissionTransaction;
 import com.affiliateos.backend.commission.domain.PayoutRecord;
 import com.affiliateos.backend.commission.domain.PayoutStatus;
+import com.affiliateos.backend.commission.application.CommissionViews.SettlementDetail;
 import com.affiliateos.backend.commission.domain.Settlement;
 import com.affiliateos.backend.commission.domain.SettlementItem;
 import com.affiliateos.backend.commission.domain.SettlementItemStatus;
@@ -73,7 +74,7 @@ public class CommissionSettlementService {
     }
 
     @Transactional
-    public Settlement create(UUID workspaceId, UUID actorUserId, UUID networkAccountId, String rawCurrency,
+    public SettlementDetail create(UUID workspaceId, UUID actorUserId, UUID networkAccountId, String rawCurrency,
                              LocalDate periodStart, LocalDate periodEnd) {
         lock(workspaceId);
         authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, PERM_SETTLE);
@@ -116,11 +117,11 @@ public class CommissionSettlementService {
             itemRepository.saveAndFlush(newItem(workspaceId, settlement.getId(), entry, now));
         }
         audit(actorUserId, workspaceId, "COMMISSION_SETTLEMENT_CREATED", settlement, null, "DRAFT");
-        return settlement;
+        return detail(workspaceId, settlement);
     }
 
     @Transactional
-    public Settlement refresh(UUID workspaceId, UUID actorUserId, UUID settlementId) {
+    public SettlementDetail refresh(UUID workspaceId, UUID actorUserId, UUID settlementId) {
         lock(workspaceId);
         authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, PERM_SETTLE);
         Settlement settlement = settlementRepository.findByIdAndWorkspaceIdForUpdate(settlementId, workspaceId)
@@ -159,11 +160,11 @@ public class CommissionSettlementService {
         settlementRepository.saveAndFlush(settlement);
         audit(actorUserId, workspaceId, "COMMISSION_SETTLEMENT_REFRESHED", settlement,
                 SettlementStatus.DRAFT.name(), SettlementStatus.DRAFT.name());
-        return settlement;
+        return detail(workspaceId, settlement);
     }
 
     @Transactional
-    public Settlement open(UUID workspaceId, UUID actorUserId, UUID settlementId) {
+    public SettlementDetail open(UUID workspaceId, UUID actorUserId, UUID settlementId) {
         lock(workspaceId);
         authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, PERM_SETTLE);
         Settlement settlement = settlementRepository.findByIdAndWorkspaceIdForUpdate(settlementId, workspaceId)
@@ -180,11 +181,11 @@ public class CommissionSettlementService {
         settlementRepository.saveAndFlush(settlement);
         audit(actorUserId, workspaceId, "COMMISSION_SETTLEMENT_OPENED", settlement,
                 SettlementStatus.DRAFT.name(), SettlementStatus.OPEN.name());
-        return settlement;
+        return detail(workspaceId, settlement);
     }
 
     @Transactional
-    public Settlement voidSettlement(UUID workspaceId, UUID actorUserId, UUID settlementId, String rawReason) {
+    public SettlementDetail voidSettlement(UUID workspaceId, UUID actorUserId, UUID settlementId, String rawReason) {
         lock(workspaceId);
         authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, PERM_SETTLE);
         String reason = rawReason == null ? "" : rawReason.trim();
@@ -214,11 +215,11 @@ public class CommissionSettlementService {
         settlementRepository.saveAndFlush(settlement);
         audit(actorUserId, workspaceId, "COMMISSION_SETTLEMENT_VOIDED", settlement, from.name(),
                 SettlementStatus.VOIDED.name());
-        return settlement;
+        return detail(workspaceId, settlement);
     }
 
     @Transactional
-    public Settlement close(UUID workspaceId, UUID actorUserId, UUID settlementId) {
+    public SettlementDetail close(UUID workspaceId, UUID actorUserId, UUID settlementId) {
         lock(workspaceId);
         authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, PERM_SETTLE);
         Settlement settlement = settlementRepository.findByIdAndWorkspaceIdForUpdate(settlementId, workspaceId)
@@ -235,7 +236,7 @@ public class CommissionSettlementService {
         settlementRepository.saveAndFlush(settlement);
         audit(actorUserId, workspaceId, "COMMISSION_SETTLEMENT_CLOSED", settlement,
                 SettlementStatus.PAID.name(), SettlementStatus.CLOSED.name());
-        return settlement;
+        return detail(workspaceId, settlement);
     }
 
     private List<CommissionTransaction> eligibleEntries(UUID workspaceId, UUID networkAccountId, String currency,
@@ -324,5 +325,11 @@ public class CommissionSettlementService {
 
     private void lock(UUID workspaceId) {
         workspaceLookup.lockForUpdate(workspaceId).orElseThrow(WorkspaceAccessDeniedException::new);
+    }
+
+    private SettlementDetail detail(UUID workspaceId, Settlement settlement) {
+        return SettlementDetail.from(settlement,
+                itemRepository.findAllBySettlementId(settlement.getId()),
+                payoutRepository.findAllByWorkspaceIdAndSettlementIdOrderByPaidAtDesc(workspaceId, settlement.getId()));
     }
 }

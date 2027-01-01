@@ -3,6 +3,7 @@ package com.affiliateos.backend.commission.application;
 import com.affiliateos.backend.audit.application.AuditLogService;
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
 import com.affiliateos.backend.authorization.application.WorkspaceAuthorizationService;
+import com.affiliateos.backend.commission.application.CommissionViews.PayoutView;
 import com.affiliateos.backend.commission.domain.PayoutRecord;
 import com.affiliateos.backend.commission.domain.PayoutStatus;
 import com.affiliateos.backend.commission.domain.PayoutStatusHistory;
@@ -69,7 +70,7 @@ public class CommissionPayoutService {
     }
 
     @Transactional
-    public PayoutResult record(UUID workspaceId, UUID actorUserId, UUID settlementId, PayoutCommand command) {
+    public PayoutView record(UUID workspaceId, UUID actorUserId, UUID settlementId, PayoutCommand command) {
         lock(workspaceId);
         authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, PERM_SETTLE);
         if (settlementId == null || command == null || command.amount() == null
@@ -136,11 +137,11 @@ public class CommissionPayoutService {
         metadata.put("status", PayoutStatus.RECORDED.name());
         auditLogService.recordSuccess(actorUserId, workspaceId, "COMMISSION_PAYOUT_RECORDED",
                 "PAYOUT_RECORD", payout.getId().toString(), metadata);
-        return new PayoutResult(payout.getId(), settlementId, PayoutStatus.RECORDED, to, paid);
+        return PayoutView.from(payout);
     }
 
     @Transactional
-    public PayoutResult voidPayout(UUID workspaceId, UUID actorUserId, UUID payoutId, String rawReason) {
+    public PayoutView voidPayout(UUID workspaceId, UUID actorUserId, UUID payoutId, String rawReason) {
         lock(workspaceId);
         authorizationService.requirePermissionForUpdate(actorUserId, workspaceId, PERM_SETTLE);
         String reason = rawReason == null ? "" : rawReason.trim();
@@ -201,7 +202,7 @@ public class CommissionPayoutService {
         metadata.put("status", PayoutStatus.VOIDED.name());
         auditLogService.recordSuccess(actorUserId, workspaceId, "COMMISSION_PAYOUT_VOIDED",
                 "PAYOUT_RECORD", payoutId.toString(), metadata);
-        return new PayoutResult(payoutId, payout.getSettlementId(), PayoutStatus.VOIDED, settlementStatus, paid);
+        return PayoutView.from(payout);
     }
 
     private void settlementHistory(UUID workspaceId, UUID settlementId, UUID actorUserId, SettlementStatus from,
