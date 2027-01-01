@@ -519,6 +519,206 @@ class CommissionApiPostgresIntegrationTests {
                 .andExpect(status().isForbidden());
     }
 
+    @Test
+    void shouldReplaySettlementAndPayoutStatusAsOfAroundOpenPayoutVoidAndClose() throws Exception {
+        // 4.7.6 (D-1/D-2): as-of replay starts from the initial lifecycle states (settlement DRAFT, payout
+        // RECORDED) and replays only the state changes recorded at/before asOf. A snapshot taken after creation
+        // but before open must show settled=0; a snapshot taken after a payout was recorded but before it was
+        // voided must show it in actualReceived. Window = the conversion's metric_date (2 days ago) so the
+        // asOf guard (asOf >= dateTo+1day UTC, asOf <= now+300s) is satisfiable today.
+        Instant conversionTime = NOW.minusSeconds(2 * 86_400L);
+        World w = seedWorld(conversionTime);
+        LocalDate day = conversionTime.atZone(ZoneId.of("UTC")).toLocalDate();
+        String period = "\"periodStart\":\"" + day + "\",\"periodEnd\":\"" + day + "\"";
+
+        Instant tBeforeCreate = Instant.now();
+        asOfReport(w, tBeforeCreate, day, "USD", "9.60", "0.00", "0.00");
+
+        String created = mockMvc.perform(post(BASE + "/settlements", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"networkAccountId\":\"" + w.networkAccountId + "\",\"currency\":\"USD\"," + period + "}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.expectedAmount").value("9.60"))
+                .andReturn().getResponse().getContentAsString();
+        String settlementId = created.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        Instant tBeforeOpen = Instant.now();
+        asOfReport(w, tBeforeOpen, day, "USD", "9.60", "0.00", "0.00");
+
+        mockMvc.perform(post(BASE + "/settlements/" + settlementId + "/open", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("OPEN"));
+        Instant tAfterOpen = Instant.now();
+        asOfReport(w, tAfterOpen, day, "USD", "9.60", "9.60", "0.00");
+
+        String payout1 = mockMvc.perform(post(BASE + "/settlements/" + settlementId + "/payouts", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":4.00,\"currency\":\"USD\",\"paidAt\":\"" + day + "T10:00:00Z\",\"externalPayoutId\":\"R3-B11-USD-1\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("RECORDED"))
+                .andReturn().getResponse().getContentAsString();
+        String payout1Id = payout1.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        Instant tAfterRecord1 = Instant.now();
+        asOfReport(w, tAfterRecord1, day, "USD", "9.60", "9.60", "4.00");
+
+        mockMvc.perform(post(BASE + "/payout-records/" + payout1Id + "/void", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"bank returned\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("VOIDED"));
+        Instant tAfterVoid1 = Instant.now();
+        asOfReport(w, tAfterVoid1, day, "USD", "9.60", "9.60", "0.00");
+
+        mockMvc.perform(post(BASE + "/settlements/" + settlementId + "/payouts", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":9.60,\"currency\":\"USD\",\"paidAt\":\"" + day + "T11:00:00Z\",\"externalPayoutId\":\"R3-B11-USD-2\"}"))
+                .andExpect(status().isCreated());
+        Instant tAfterRecord2 = Instant.now();
+        asOfReport(w, tAfterRecord2, day, "USD", "9.60", "9.60", "9.60");
+
+        mockMvc.perform(post(BASE + "/settlements/" + settlementId + "/close", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"done\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"));
+        Instant tAfterClose = Instant.now();
+        asOfReport(w, tAfterClose, day, "USD", "9.60", "9.60", "9.60");
+
+        // old snapshots reproduce unchanged after later state changes (R3-02)
+        asOfReport(w, tBeforeCreate, day, "USD", "9.60", "0.00", "0.00");
+        asOfReport(w, tBeforeOpen, day, "USD", "9.60", "0.00", "0.00");
+        asOfReport(w, tAfterRecord1, day, "USD", "9.60", "9.60", "4.00");
+        asOfReport(w, tAfterVoid1, day, "USD", "9.60", "9.60", "0.00");
+
+        // paid_at window unchanged: a window that excludes both the settlement period and the payout paid_at
+        // shows neither settled nor actualReceived (same semantics as the B11 T3/T5 observations)
+        mockMvc.perform(get(BASE + "/commission/reports/as-of", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .param("asOf", tAfterClose.toString())
+                        .param("dateFrom", day.plusDays(1).toString())
+                        .param("dateTo", day.plusDays(1).toString())
+                        .param("currency", "USD"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.byCurrency[0].settled").value("0.00"))
+                .andExpect(jsonPath("$.byCurrency[0].actualReceived").value("0.00"));
+    }
+
+    @Test
+    void shouldReplayAsOfAroundVoidedSettlementItemsAndEurPayoutWindow() throws Exception {
+        // 4.7.6 (D-3): voiding a settlement flips its items to VOIDED. A snapshot taken before the void must
+        // still count those items (as-of item snapshot: recorded_at <= asOf and voided_at > asOf); a snapshot
+        // taken after the void counts nothing. The EUR world covers the T8-T11 style flow with paid_at inside
+        // the window: open -> payout -> void -> re-record -> close, with old snapshots reproducible.
+        Instant conversionTime = NOW.minusSeconds(2 * 86_400L);
+        LocalDate day = conversionTime.atZone(ZoneId.of("UTC")).toLocalDate();
+        String period = "\"periodStart\":\"" + day + "\",\"periodEnd\":\"" + day + "\"";
+
+        // --- USD world: create -> open -> void settlement (items become VOIDED) ---
+        World usd = seedWorld(conversionTime);
+        Instant usdBeforeCreate = Instant.now();
+        String usdCreated = mockMvc.perform(post(BASE + "/settlements", usd.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(usd.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"networkAccountId\":\"" + usd.networkAccountId + "\",\"currency\":\"USD\"," + period + "}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String usdSettlement = usdCreated.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        mockMvc.perform(post(BASE + "/settlements/" + usdSettlement + "/open", usd.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(usd.owner)))
+                .andExpect(status().isOk());
+        Instant usdBeforeVoid = Instant.now();
+        mockMvc.perform(post(BASE + "/settlements/" + usdSettlement + "/void", usd.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(usd.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"R3 B11 void settlement test\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("VOIDED"));
+        Instant usdAfterVoid = Instant.now();
+        asOfReport(usd, usdBeforeCreate, day, "USD", "9.60", "0.00", "0.00");
+        // D-3: the settlement's items are now VOIDED in the current state, but at usdBeforeVoid the settlement
+        // was OPEN and its items were not yet voided -> they still count
+        asOfReport(usd, usdBeforeVoid, day, "USD", "9.60", "9.60", "0.00");
+        asOfReport(usd, usdAfterVoid, day, "USD", "9.60", "0.00", "0.00");
+
+        // --- EUR world: open -> payout -> void -> re-record -> close ---
+        World eur = seedWorld(conversionTime, "EUR", new BigDecimal("90.00"), new BigDecimal("8.00"));
+        String eurCreated = mockMvc.perform(post(BASE + "/settlements", eur.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(eur.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"networkAccountId\":\"" + eur.networkAccountId + "\",\"currency\":\"EUR\"," + period + "}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("DRAFT"))
+                .andExpect(jsonPath("$.currency").value("EUR"))
+                .andExpect(jsonPath("$.expectedAmount").value("8.00"))
+                .andReturn().getResponse().getContentAsString();
+        String eurSettlement = eurCreated.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        Instant eurBeforeOpen = Instant.now();
+        asOfReport(eur, eurBeforeOpen, day, "EUR", "8.00", "0.00", "0.00");
+        mockMvc.perform(post(BASE + "/settlements/" + eurSettlement + "/open", eur.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(eur.owner)))
+                .andExpect(status().isOk());
+        Instant eurAfterOpen = Instant.now();
+        asOfReport(eur, eurAfterOpen, day, "EUR", "8.00", "8.00", "0.00");
+        String eurPayout1 = mockMvc.perform(post(BASE + "/settlements/" + eurSettlement + "/payouts", eur.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(eur.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":8.00,\"currency\":\"EUR\",\"paidAt\":\"" + day + "T10:00:00Z\",\"externalPayoutId\":\"R3-B11-EUR-1\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String eurPayout1Id = eurPayout1.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        Instant eurAfterRecord1 = Instant.now();
+        asOfReport(eur, eurAfterRecord1, day, "EUR", "8.00", "8.00", "8.00");
+        mockMvc.perform(post(BASE + "/payout-records/" + eurPayout1Id + "/void", eur.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(eur.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"bank returned\"}"))
+                .andExpect(status().isOk());
+        Instant eurAfterVoid1 = Instant.now();
+        asOfReport(eur, eurAfterVoid1, day, "EUR", "8.00", "8.00", "0.00");
+        mockMvc.perform(post(BASE + "/settlements/" + eurSettlement + "/payouts", eur.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(eur.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"amount\":8.00,\"currency\":\"EUR\",\"paidAt\":\"" + day + "T11:00:00Z\",\"externalPayoutId\":\"R3-B11-EUR-2\"}"))
+                .andExpect(status().isCreated());
+        Instant eurAfterRecord2 = Instant.now();
+        asOfReport(eur, eurAfterRecord2, day, "EUR", "8.00", "8.00", "8.00");
+        mockMvc.perform(post(BASE + "/settlements/" + eurSettlement + "/close", eur.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(eur.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"note\":\"done\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CLOSED"));
+        Instant eurAfterClose = Instant.now();
+        asOfReport(eur, eurAfterClose, day, "EUR", "8.00", "8.00", "8.00");
+        // EUR old snapshots reproduce: before open=0, after record=8.00, after void=0, after re-record=8.00
+        asOfReport(eur, eurBeforeOpen, day, "EUR", "8.00", "0.00", "0.00");
+        asOfReport(eur, eurAfterRecord1, day, "EUR", "8.00", "8.00", "8.00");
+        asOfReport(eur, eurAfterVoid1, day, "EUR", "8.00", "8.00", "0.00");
+        asOfReport(eur, eurAfterRecord2, day, "EUR", "8.00", "8.00", "8.00");
+    }
+
+    private void asOfReport(World w, Instant asOf, LocalDate date, String currency, String approved,
+                            String settled, String actualReceived) throws Exception {
+        mockMvc.perform(get(BASE + "/commission/reports/as-of", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .param("asOf", asOf.toString())
+                        .param("dateFrom", date.toString())
+                        .param("dateTo", date.toString())
+                        .param("currency", currency))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.byCurrency[0].currency").value(currency))
+                .andExpect(jsonPath("$.byCurrency[0].approved").value(approved))
+                .andExpect(jsonPath("$.byCurrency[0].settled").value(settled))
+                .andExpect(jsonPath("$.byCurrency[0].actualReceived").value(actualReceived));
+    }
+
     private record World(UUID ws, UserAccount owner, UUID networkAccountId, UUID offerId, UUID conversionId,
                          UUID approvedEntryId) {
     }
@@ -528,6 +728,10 @@ class CommissionApiPostgresIntegrationTests {
     }
 
     private World seedWorld(Instant conversionTime) {
+        return seedWorld(conversionTime, "USD", new BigDecimal("120.00"), new BigDecimal("9.60"));
+    }
+
+    private World seedWorld(Instant conversionTime, String quoteCurrency, BigDecimal orderAmount, BigDecimal commission) {
         Workspace ws = workspaceRepository.saveAndFlush(new Workspace("Commission API", "capi-" + UUID.randomUUID()));
         UUID wsId = ws.getId();
         UserAccount owner = seedUser("owner");
@@ -543,17 +747,17 @@ class CommissionApiPostgresIntegrationTests {
                 "https://www.bonusarrive.com/link?ad=1&c=2&url=", null, List.of("US"), null, "USD", null, null, null));
         Conversion conversion = conversionRepository.saveAndFlush(Conversion.create(
                 wsId, account.getId(), "CV-" + UUID.randomUUID(), null, ConversionStatus.PENDING,
-                new BigDecimal("120.00"), "USD", new BigDecimal("9.60"), "USD", conversionTime,
+                orderAmount, quoteCurrency, commission, quoteCurrency, conversionTime,
                 null, null, false, null, NOW));
         UUID convId = conversion.getId();
         LocalDate metricDate = conversionTime.atZone(ZoneId.of("UTC")).toLocalDate();
         ledgerService.ingestObservation(wsId, new CommissionLedgerService.ObservationCommand(
                 convId, offer.getId(), null, account.getId(), ObservationStatus.PENDING,
-                new BigDecimal("120.00"), "USD", new BigDecimal("9.60"), "USD", conversionTime,
+                orderAmount, quoteCurrency, commission, quoteCurrency, conversionTime,
                 metricDate, metricDate, ObservationSourceKind.EVENT, "api-evt-1", null));
         ledgerService.ingestObservation(wsId, new CommissionLedgerService.ObservationCommand(
                 convId, offer.getId(), null, account.getId(), ObservationStatus.APPROVED,
-                new BigDecimal("120.00"), "USD", new BigDecimal("9.60"), "USD", conversionTime,
+                orderAmount, quoteCurrency, commission, quoteCurrency, conversionTime,
                 metricDate, metricDate, ObservationSourceKind.EVENT, "api-evt-2", null));
         UUID approvedEntryId = jdbc.queryForObject(
                 "SELECT id FROM commission_transactions WHERE workspace_id = ? AND conversion_id = ? "

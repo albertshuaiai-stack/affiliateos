@@ -156,7 +156,16 @@ public class CommissionAsOfService {
             }
             BigDecimal total = BigDecimal.ZERO;
             for (SettlementItem item : itemRepository.findAllBySettlementId(s.getId())) {
-                if (item.getRecordedAt().isAfter(asOf) || item.getStatus() != SettlementItemStatus.ACTIVE) {
+                // D-3 (4.7.6): evaluate the item AS OF the snapshot, never via its current status. Voiding a
+                // settlement flips its items to VOIDED, so a snapshot taken before the void must still count
+                // them: the item exists for this asOf when it was recorded at/before asOf and was not yet
+                // voided at asOf (design §6.5: item.created_at <= as_of AND (voided_at IS NULL OR
+                // voided_at > as_of)). Whether the settlement itself counts at asOf is already decided by the
+                // replayed settlement status above (DRAFT / VOIDED are not counted).
+                if (item.getRecordedAt().isAfter(asOf)) {
+                    continue;
+                }
+                if (item.getVoidedAt() != null && !item.getVoidedAt().isAfter(asOf)) {
                     continue;
                 }
                 total = total.add(item.getAmountSnapshot());
@@ -212,7 +221,14 @@ public class CommissionAsOfService {
     }
 
     private String settlementStatusAsOf(UUID workspaceId, Settlement settlement, Instant asOf) {
-        String status = settlement.getStatus().name();
+        // D-1 (4.7.6): replay starts from the initial lifecycle state DRAFT, never from the settlement's
+        // CURRENT (possibly terminal) status. Settlements have no initial DRAFT history row (by design, no
+        // initial row is written and no backfill is done), so the baseline must be DRAFT and every recorded
+        // transition (open/close/void plus the payout-driven OPEN->PARTIALLY_PAID/PAID changes, which write
+        // history rows) is replayed from the history rows recorded at/before asOf.
+        // Fixes: a snapshot taken after creation but before open used to start from the current status
+        // (CLOSED) and was wrongly counted in settled.
+        String status = "DRAFT";
         for (SettlementStatusHistory h : settlementHistoryRepository
                 .findAllByWorkspaceIdAndSettlementIdOrderByCreatedAtAsc(workspaceId, settlement.getId())) {
             if (h.getRecordedAt().isAfter(asOf)) {
@@ -224,7 +240,13 @@ public class CommissionAsOfService {
     }
 
     private String payoutStatusAsOf(UUID workspaceId, PayoutRecord payout, Instant asOf) {
-        String status = payout.getStatus().name();
+        // D-2 (4.7.6): payouts start RECORDED; the baseline must be RECORDED, not the current (possibly
+        // VOIDED) status. Payouts recorded before 4.7.6 only have a VOIDED history row (no baseline row, no
+        // backfill), so a snapshot between record and void is RECORDED only thanks to this baseline; from
+        // 4.7.6 on record() also writes a RECORDED baseline history row (history 补齐).
+        // Fixes: a snapshot after the payout was recorded but before it was voided was treated as VOIDED
+        // and the payout was missing from actualReceived.
+        String status = "RECORDED";
         for (PayoutStatusHistory h : payoutHistoryRepository
                 .findAllByWorkspaceIdAndPayoutIdOrderByCreatedAtAsc(workspaceId, payout.getId())) {
             if (h.getRecordedAt().isAfter(asOf)) {
