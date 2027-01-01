@@ -26,6 +26,7 @@ public final class AnalyticsRevenueViews {
             String formulaVersion,
             String timezoneNote,
             String note,
+            String disclosure,
             Instant generatedAt
     ) {
     }

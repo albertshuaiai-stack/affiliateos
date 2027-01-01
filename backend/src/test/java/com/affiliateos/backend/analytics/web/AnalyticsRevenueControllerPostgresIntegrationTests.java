@@ -51,6 +51,7 @@ import java.util.UUID;
 
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -188,6 +189,12 @@ class AnalyticsRevenueControllerPostgresIntegrationTests {
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.meta.groupBy").value("day"))
                 .andExpect(jsonPath("$.meta.formulaVersion").value("v2"))
+                .andExpect(jsonPath("$.meta.disclosure", containsString("不是净利润")))
+                .andExpect(jsonPath("$.meta.disclosure", containsString("未含其他成本")))
+                .andExpect(jsonPath("$.meta.disclosure", containsString("公式 v2")))
+                .andExpect(jsonPath("$.meta.disclosure", containsString("数据状态：")))
+                .andExpect(jsonPath("$.meta.disclosure", not(containsString("Realized Profit"))))
+                .andExpect(jsonPath("$.meta.disclosure", not(containsString("Net profit"))))
                 .andExpect(jsonPath("$.meta.dateFrom").value("2026-12-28"))
                 .andExpect(jsonPath("$.meta.dateTo").value("2026-12-30"))
                 .andExpect(jsonPath("$.rows.length()").value(3))
