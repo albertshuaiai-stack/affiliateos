@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { useQuery } from '@tanstack/react-query';
 import { listOffers } from '@/api/affiliate';
@@ -48,6 +49,7 @@ interface FilterDraft {
  * 指标（ROAS/EPC/CPA/转化率）直接展示接口返回值，不在前端回算。
  */
 export function ReconciliationPage() {
+  const { t } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const { params, setQuery } = useUrlQuery();
   const defaults = defaultDateRange();
@@ -136,17 +138,17 @@ export function ReconciliationPage() {
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">
-        对账快照为只读：显示每日花费、点击、转化计数与佣金核对；数值与口径以接口返回为准（不在前端回算）。
-      </p>
+      <p className="text-sm text-muted-foreground">{t('tracking.recon.desc')}</p>
 
       <Card>
         <CardContent className="pt-6">
           <form onSubmit={applyFilters} className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">日期（起，必填）</span>
+              <span className="text-xs text-muted-foreground">
+                {t('tracking.recon.field.dateFrom')}
+              </span>
               <Input
-                aria-label="对账日起"
+                aria-label={t('tracking.recon.aria.dateFrom')}
                 type="date"
                 className="h-8 w-36"
                 value={draft.dateFrom}
@@ -154,9 +156,11 @@ export function ReconciliationPage() {
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">日期（止，必填）</span>
+              <span className="text-xs text-muted-foreground">
+                {t('tracking.recon.field.dateTo')}
+              </span>
               <Input
-                aria-label="对账日止"
+                aria-label={t('tracking.recon.aria.dateTo')}
                 type="date"
                 className="h-8 w-36"
                 value={draft.dateTo}
@@ -166,12 +170,12 @@ export function ReconciliationPage() {
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted-foreground">Offer</span>
               <Select
-                aria-label="按 Offer 筛选"
+                aria-label={t('tracking.conversions.aria.offer')}
                 className="h-8 w-48"
                 value={draft.offerId}
                 onChange={(event) => setDraft({ ...draft, offerId: event.target.value })}
               >
-                <option value="">全部</option>
+                <option value="">{t('campaign.common.all')}</option>
                 {offers.map((offer) => (
                   <option key={offer.id} value={offer.id}>
                     {offer.name}
@@ -182,12 +186,12 @@ export function ReconciliationPage() {
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted-foreground">Campaign</span>
               <Select
-                aria-label="按 Campaign 筛选"
+                aria-label={t('tracking.conversions.aria.campaign')}
                 className="h-8 w-48"
                 value={draft.campaignId}
                 onChange={(event) => setDraft({ ...draft, campaignId: event.target.value })}
               >
-                <option value="">全部</option>
+                <option value="">{t('campaign.common.all')}</option>
                 {campaigns.map((campaign) => (
                   <option key={campaign.id} value={campaign.id}>
                     {campaign.name}
@@ -196,21 +200,23 @@ export function ReconciliationPage() {
               </Select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">截至时间（可选）</span>
+              <span className="text-xs text-muted-foreground">
+                {t('tracking.recon.field.asOf')}
+              </span>
               <Input
-                aria-label="截至时间"
+                aria-label={t('tracking.recon.aria.asOf')}
                 className="h-8 w-56"
-                placeholder="如 2026-12-30T00:00:00Z"
+                placeholder={t('tracking.recon.asOfPlaceholder')}
                 value={draft.asOf}
                 onChange={(event) => setDraft({ ...draft, asOf: event.target.value })}
               />
             </label>
             <Button type="submit" size="sm">
-              应用筛选
+              {t('analytics.common.apply')}
             </Button>
             {hasFilter ? (
               <Button type="button" size="sm" variant="outline" onClick={clearFilters}>
-                清除筛选
+                {t('analytics.common.clear')}
               </Button>
             ) : null}
           </form>
@@ -218,11 +224,13 @@ export function ReconciliationPage() {
       </Card>
 
       {reconcileQuery.isPending ? (
-        <PageSkeleton label="正在加载对账记录…" />
+        <PageSkeleton label={t('tracking.recon.loading')} />
       ) : reconcileQuery.isError ? (
         <ErrorState
           message={
-            isApiError(reconcileQuery.error) ? reconcileQuery.error.message : '加载对账记录失败'
+            isApiError(reconcileQuery.error)
+              ? reconcileQuery.error.message
+              : t('tracking.recon.loadFailed')
           }
           code={isApiError(reconcileQuery.error) ? reconcileQuery.error.code : undefined}
           onRetry={() => {
@@ -235,17 +243,17 @@ export function ReconciliationPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>日期</TableHead>
-                  <TableHead>账户 / 活动</TableHead>
+                  <TableHead>{t('tracking.recon.col.date')}</TableHead>
+                  <TableHead>{t('tracking.recon.col.account')}</TableHead>
                   <TableHead>Campaign / Offer</TableHead>
-                  <TableHead>花费</TableHead>
-                  <TableHead>点击 / 展示</TableHead>
-                  <TableHead>转化（批准 / 待处理 / 拒绝 / 冲正）</TableHead>
-                  <TableHead>佣金（已批准）</TableHead>
-                  <TableHead>ROAS / EPC / CPA / 转化率</TableHead>
-                  <TableHead>状态</TableHead>
-                  <TableHead>标记</TableHead>
-                  <TableHead>截至</TableHead>
+                  <TableHead>{t('tracking.recon.col.cost')}</TableHead>
+                  <TableHead>{t('tracking.recon.col.clicksImpressions')}</TableHead>
+                  <TableHead>{t('tracking.recon.col.conversions')}</TableHead>
+                  <TableHead>{t('tracking.recon.col.commissionApproved')}</TableHead>
+                  <TableHead>{t('tracking.recon.col.ratios')}</TableHead>
+                  <TableHead>{t('campaign.common.status')}</TableHead>
+                  <TableHead>{t('tracking.recon.col.flags')}</TableHead>
+                  <TableHead>{t('tracking.recon.col.asOf')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -340,18 +348,18 @@ export function ReconciliationPage() {
                   <TableEmpty colSpan={11}>
                     {hasFilter ? (
                       <EmptyState
-                        title="没有匹配的对账记录"
-                        description="可以调整日期范围或清除筛选后重试。"
+                        title={t('tracking.recon.emptyFilteredTitle')}
+                        description={t('tracking.recon.emptyFilteredDesc')}
                         action={
                           <Button size="sm" variant="outline" onClick={clearFilters}>
-                            清除筛选
+                            {t('analytics.common.clear')}
                           </Button>
                         }
                       />
                     ) : (
                       <EmptyState
-                        title="该日期范围内暂无对账记录"
-                        description="对账记录由后台任务按日生成；生成后会出现在这里，可稍后刷新查看。"
+                        title={t('tracking.recon.emptyTitle')}
+                        description={t('tracking.recon.emptyDesc')}
                       />
                     )}
                   </TableEmpty>
@@ -367,7 +375,7 @@ export function ReconciliationPage() {
                 void reconcileQuery.refetch();
               }}
             >
-              刷新
+              {t('campaign.launch.refresh')}
             </Button>
           </div>
         </>

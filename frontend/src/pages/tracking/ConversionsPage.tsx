@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { listOffers } from '@/api/affiliate';
@@ -53,6 +54,7 @@ interface FilterDraft {
  * 默认日期范围最近 7 天（归因日按账户时区由后端计算；前端只展示，不做时区换算）。
  */
 export function ConversionsPage() {
+  const { t } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const { params, setQuery } = useUrlQuery();
   const defaults = defaultDateRange();
@@ -178,18 +180,18 @@ export function ConversionsPage() {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-muted-foreground">
-          按归因日（账户时区）查看转化；默认最近 7 天，测试数据默认排除。
-        </p>
+        <p className="text-sm text-muted-foreground">{t('tracking.conversions.desc')}</p>
       </div>
 
       <Card>
         <CardContent className="pt-6">
           <form onSubmit={applyFilters} className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">归因日（起）</span>
+              <span className="text-xs text-muted-foreground">
+                {t('tracking.conversions.field.dateFrom')}
+              </span>
               <Input
-                aria-label="归因日起"
+                aria-label={t('tracking.conversions.aria.dateFrom')}
                 type="date"
                 className="h-8 w-36"
                 value={draft.dateFrom}
@@ -197,9 +199,11 @@ export function ConversionsPage() {
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">归因日（止）</span>
+              <span className="text-xs text-muted-foreground">
+                {t('tracking.conversions.field.dateTo')}
+              </span>
               <Input
-                aria-label="归因日止"
+                aria-label={t('tracking.conversions.aria.dateTo')}
                 type="date"
                 className="h-8 w-36"
                 value={draft.dateTo}
@@ -207,14 +211,14 @@ export function ConversionsPage() {
               />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">状态</span>
+              <span className="text-xs text-muted-foreground">{t('campaign.common.status')}</span>
               <Select
-                aria-label="按状态筛选"
+                aria-label={t('tracking.conversions.aria.status')}
                 className="h-8 w-32"
                 value={draft.status}
                 onChange={(event) => setDraft({ ...draft, status: event.target.value })}
               >
-                <option value="">全部</option>
+                <option value="">{t('campaign.common.all')}</option>
                 {CONVERSION_STATUSES.map((option) => (
                   <option key={option} value={option}>
                     {statusBadgeText(option)}
@@ -223,14 +227,16 @@ export function ConversionsPage() {
               </Select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">匹配状态</span>
+              <span className="text-xs text-muted-foreground">
+                {t('tracking.conversions.field.matchStatus')}
+              </span>
               <Select
-                aria-label="按匹配状态筛选"
+                aria-label={t('tracking.conversions.aria.matchStatus')}
                 className="h-8 w-32"
                 value={draft.matchStatus}
                 onChange={(event) => setDraft({ ...draft, matchStatus: event.target.value })}
               >
-                <option value="">全部</option>
+                <option value="">{t('campaign.common.all')}</option>
                 {MATCH_STATUSES.map((option) => (
                   <option key={option} value={option}>
                     {statusBadgeText(option)}
@@ -241,12 +247,12 @@ export function ConversionsPage() {
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted-foreground">Offer</span>
               <Select
-                aria-label="按 Offer 筛选"
+                aria-label={t('tracking.conversions.aria.offer')}
                 className="h-8 w-48"
                 value={draft.offerId}
                 onChange={(event) => setDraft({ ...draft, offerId: event.target.value })}
               >
-                <option value="">全部</option>
+                <option value="">{t('campaign.common.all')}</option>
                 {offers.map((offer) => (
                   <option key={offer.id} value={offer.id}>
                     {offer.name}
@@ -257,12 +263,12 @@ export function ConversionsPage() {
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted-foreground">Campaign</span>
               <Select
-                aria-label="按 Campaign 筛选"
+                aria-label={t('tracking.conversions.aria.campaign')}
                 className="h-8 w-48"
                 value={draft.campaignId}
                 onChange={(event) => setDraft({ ...draft, campaignId: event.target.value })}
               >
-                <option value="">全部</option>
+                <option value="">{t('campaign.common.all')}</option>
                 {campaigns.map((campaign) => (
                   <option key={campaign.id} value={campaign.id}>
                     {campaign.name}
@@ -271,24 +277,26 @@ export function ConversionsPage() {
               </Select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">测试数据</span>
+              <span className="text-xs text-muted-foreground">
+                {t('tracking.conversions.field.isTest')}
+              </span>
               <Select
-                aria-label="测试数据范围"
+                aria-label={t('tracking.conversions.aria.isTest')}
                 className="h-8 w-36"
                 value={draft.isTest}
                 onChange={(event) => setDraft({ ...draft, isTest: event.target.value })}
               >
-                <option value="false">排除（默认）</option>
-                <option value="true">仅测试数据</option>
-                <option value="">全部</option>
+                <option value="false">{t('tracking.conversions.isTest.exclude')}</option>
+                <option value="true">{t('tracking.conversions.isTest.only')}</option>
+                <option value="">{t('campaign.common.all')}</option>
               </Select>
             </label>
             <Button type="submit" size="sm">
-              应用筛选
+              {t('analytics.common.apply')}
             </Button>
             {hasFilter ? (
               <Button type="button" size="sm" variant="outline" onClick={clearFilters}>
-                清除筛选
+                {t('analytics.common.clear')}
               </Button>
             ) : null}
           </form>
@@ -296,10 +304,14 @@ export function ConversionsPage() {
       </Card>
 
       {listQuery.isPending ? (
-        <PageSkeleton label="正在加载转化…" />
+        <PageSkeleton label={t('tracking.conversions.loading')} />
       ) : listQuery.isError ? (
         <ErrorState
-          message={isApiError(listQuery.error) ? listQuery.error.message : '加载转化列表失败'}
+          message={
+            isApiError(listQuery.error)
+              ? listQuery.error.message
+              : t('tracking.conversions.loadFailed')
+          }
           code={isApiError(listQuery.error) ? listQuery.error.code : undefined}
           onRetry={() => {
             void listQuery.refetch();
@@ -311,18 +323,18 @@ export function ConversionsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>归因日</TableHead>
-                  <TableHead>转化时间</TableHead>
-                  <TableHead>订单 / 转化 ID</TableHead>
-                  <TableHead>平台 / 账号</TableHead>
-                  <TableHead>状态</TableHead>
-                  <TableHead>匹配 / 归因</TableHead>
+                  <TableHead>{t('tracking.conversions.col.attributionDate')}</TableHead>
+                  <TableHead>{t('tracking.conversions.col.conversionTime')}</TableHead>
+                  <TableHead>{t('tracking.conversions.col.ids')}</TableHead>
+                  <TableHead>{t('tracking.conversions.col.account')}</TableHead>
+                  <TableHead>{t('campaign.common.status')}</TableHead>
+                  <TableHead>{t('tracking.conversions.col.matchAttribution')}</TableHead>
                   <TableHead>Campaign / Offer</TableHead>
-                  <TableHead>佣金</TableHead>
-                  <TableHead>金额</TableHead>
-                  <TableHead>版本</TableHead>
-                  <TableHead>更新时间</TableHead>
-                  <TableHead>操作</TableHead>
+                  <TableHead>{t('tracking.conversions.col.commission')}</TableHead>
+                  <TableHead>{t('tracking.conversions.col.amount')}</TableHead>
+                  <TableHead>{t('affiliate.rule.field.version')}</TableHead>
+                  <TableHead>{t('campaign.common.updatedAt')}</TableHead>
+                  <TableHead>{t('campaign.common.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -347,7 +359,7 @@ export function ConversionsPage() {
                         ) : null}
                         {item.isTest ? (
                           <span className="mt-0.5 inline-block rounded bg-warning-soft px-1.5 py-0.5 text-xs text-warning-foreground">
-                            测试
+                            {t('tracking.conversions.badge.test')}
                           </span>
                         ) : null}
                       </TableCell>
@@ -405,7 +417,7 @@ export function ConversionsPage() {
                           to={`/w/${ws}/tracking/conversions/${item.id}`}
                           className="text-primary underline-offset-4 hover:underline"
                         >
-                          查看详情
+                          {t('campaign.common.viewDetail')}
                         </Link>
                       </TableCell>
                     </TableRow>
@@ -414,18 +426,18 @@ export function ConversionsPage() {
                   <TableEmpty colSpan={12}>
                     {hasFilter ? (
                       <EmptyState
-                        title="没有匹配的转化"
-                        description="可以调整筛选条件（归因日 / 状态 / 匹配状态）后重试，或清除筛选查看全部。"
+                        title={t('tracking.conversions.emptyFilteredTitle')}
+                        description={t('tracking.conversions.emptyFilteredDesc')}
                         action={
                           <Button size="sm" variant="outline" onClick={clearFilters}>
-                            清除筛选
+                            {t('analytics.common.clear')}
                           </Button>
                         }
                       />
                     ) : (
                       <EmptyState
-                        title="还没有转化"
-                        description="回传（postback）到达并入库后，转化会出现在这里；可稍后点刷新查看。"
+                        title={t('tracking.conversions.emptyTitle')}
+                        description={t('tracking.conversions.emptyDesc')}
                       />
                     )}
                   </TableEmpty>
@@ -449,7 +461,7 @@ export function ConversionsPage() {
                 void listQuery.refetch();
               }}
             >
-              刷新
+              {t('campaign.launch.refresh')}
             </Button>
           </div>
         </>
