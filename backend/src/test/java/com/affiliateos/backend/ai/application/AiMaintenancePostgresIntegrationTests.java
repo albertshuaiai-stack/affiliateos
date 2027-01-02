@@ -167,6 +167,16 @@ class AiMaintenancePostgresIntegrationTests {
         UUID r1 = insertRun(ws, task, version, seed.promptId(), "SUCCEEDED", "now() - interval '200 days'");
         UUID r2 = insertRun(ws, task, version, seed.promptId(), "SUCCEEDED", "now() - interval '200 days'");
         UUID r3 = insertRun(ws, task, version, seed.promptId(), "SUCCEEDED", "now() - interval '1 day'");
+        // R4: old terminal run referenced by a task's final_run_id (tasks are never auto-deleted,
+        // so their final run is protected too - no dangling task->run reference).
+        UUID r4 = insertRun(ws, task, version, seed.promptId(), "SUCCEEDED", "now() - interval '200 days'");
+        UUID task2 = jdbc.queryForObject("""
+                INSERT INTO agent_tasks (workspace_id, agent_id, agent_version_id, input, context, input_hash,
+                    status, requested_by, timeout_seconds, max_tokens, max_cost, started_at)
+                VALUES (?, ?, ?, '{}'::jsonb, '{}'::jsonb, ?, 'SUCCEEDED', ?, 300, 1000, 0.5, now() - interval '200 days')
+                RETURNING id
+                """, UUID.class, ws, agent, version, SHA, user);
+        jdbc.update("UPDATE agent_tasks SET final_run_id = ? WHERE id = ?", r4, task2);
         // Steps: free old step (deleted), old step referenced by an old usage row (usage deleted first,
         // then the step), old step referenced by an approval (kept), recent step (kept).
         UUID sFree = insertStep(ws, task, r1, 1, "MODEL_CALL", "now() - interval '200 days'");
@@ -209,8 +219,8 @@ class AiMaintenancePostgresIntegrationTests {
         assertEquals(3, count("SELECT COUNT(*) FROM model_usage_records WHERE workspace_id = ?", ws));
         assertEquals(4, count("SELECT COUNT(*) FROM agent_run_steps WHERE workspace_id = ?", ws));
         assertEquals(3, count("SELECT COUNT(*) FROM agent_task_outbox WHERE workspace_id = ?", ws));
-        assertEquals(4, count("SELECT COUNT(*) FROM agent_runs WHERE workspace_id = ?", ws),
-                "seed RUNNING run + R1 + R2 + R3");
+        assertEquals(5, count("SELECT COUNT(*) FROM agent_runs WHERE workspace_id = ?", ws),
+                "seed RUNNING run + R1 + R2 + R3 + R4");
         assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE action = 'AI_RETENTION_CLEANUP' AND metadata->>'dryRun' = 'true'"));
         assertTrue(stepRepository.findById(sFree).isPresent());
 
@@ -224,7 +234,9 @@ class AiMaintenancePostgresIntegrationTests {
         assertEquals(2, cleaned.stepsDeleted());
         assertEquals(1, cleaned.outboxDeleted());
         assertEquals(1, cleaned.runsDeleted());
-        assertTrue(cleaned.batches() >= 4);
+        assertEquals(10, cleaned.batches(),
+                "batchSize=1: usage(2+1 empty) + steps(2+1) + outbox(1+1) + runs(1+1) = 10 single-row "
+                        + "batches, each in its own transaction (every table ends with one empty batch)");
 
         assertEquals(1, count("SELECT COUNT(*) FROM model_usage_records WHERE workspace_id = ?", ws));
         assertTrue(usageRepository.findByRunIdOrderByOccurredAtAsc(r3).size() == 1);
@@ -235,6 +247,10 @@ class AiMaintenancePostgresIntegrationTests {
         assertEquals(0, count("SELECT COUNT(*) FROM agent_runs WHERE id = ?", r1));
         assertEquals(1, count("SELECT COUNT(*) FROM agent_runs WHERE id = ?", r2), "decision-referenced run kept");
         assertEquals(1, count("SELECT COUNT(*) FROM agent_runs WHERE id = ?", r3), "recent run kept");
+        assertEquals(1, count("SELECT COUNT(*) FROM agent_runs WHERE id = ?", r4),
+                "run referenced by agent_tasks.final_run_id kept (no dangling task->run reference)");
+        assertEquals(1, count("SELECT COUNT(*) FROM agent_tasks WHERE id = ? AND final_run_id = ?", task2, r4),
+                "the task keeps its final_run_id pointing at an existing run");
         assertEquals(1, count("SELECT COUNT(*) FROM agent_task_outbox WHERE workspace_id = ? AND status = 'DELIVERED'", ws),
                 "recent DELIVERED kept");
         assertEquals(1, count("SELECT COUNT(*) FROM agent_task_outbox WHERE workspace_id = ? AND status = 'PENDING'", ws),
@@ -284,7 +300,9 @@ class AiMaintenancePostgresIntegrationTests {
         props.setUsageDays(30);
         props.setOutboxDoneDays(30);
         props.setRunsDays(60);
-        props.setBatchSize(1000);
+        props.setBatchSize(1);
+        props.setMaxBatchesPerTable(100);
+        props.setMaxRunMillis(60_000L);
         return props;
     }
 

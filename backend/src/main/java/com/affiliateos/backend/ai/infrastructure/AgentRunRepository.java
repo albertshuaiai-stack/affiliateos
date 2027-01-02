@@ -45,16 +45,19 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
     Instant findMinStartedAtByStatus(@Param("status") AgentRun.Status status);
 
     /**
-     * PB-3 retention: terminal runs older than the cutoff that are not referenced by any
-     * step, usage record, outbox event or Decision (all FKs are RESTRICT; a run that is
-     * the source of a retained Decision is never deleted).
+     * PB-3 retention (4.8.8 P2 ①): terminal runs older than the cutoff that are not
+     * referenced by any step, usage record, outbox event, Decision, or by any
+     * agent_tasks.final_run_id (tasks are never auto-deleted; a run that is the final
+     * run of a task, or the source of a retained Decision, is kept - no dangling
+     * task->run reference).
      */
     @Query(value = "SELECT COUNT(*) FROM agent_runs r WHERE r.finished_at IS NOT NULL AND r.finished_at < :cutoff "
             + "AND r.status IN ('SUCCEEDED','FAILED','CANCELLED','TIMED_OUT') "
             + "AND NOT EXISTS (SELECT 1 FROM agent_run_steps s WHERE s.run_id = r.id) "
             + "AND NOT EXISTS (SELECT 1 FROM model_usage_records u WHERE u.run_id = r.id) "
             + "AND NOT EXISTS (SELECT 1 FROM agent_task_outbox o WHERE o.run_id = r.id) "
-            + "AND NOT EXISTS (SELECT 1 FROM ai_decisions d WHERE d.agent_run_id = r.id)", nativeQuery = true)
+            + "AND NOT EXISTS (SELECT 1 FROM ai_decisions d WHERE d.agent_run_id = r.id) "
+            + "AND NOT EXISTS (SELECT 1 FROM agent_tasks t WHERE t.final_run_id = r.id)", nativeQuery = true)
     long countExpired(@Param("cutoff") OffsetDateTime cutoff);
 
     @Modifying
@@ -64,7 +67,8 @@ public interface AgentRunRepository extends JpaRepository<AgentRun, UUID> {
             + "AND NOT EXISTS (SELECT 1 FROM agent_run_steps s WHERE s.run_id = r.id) "
             + "AND NOT EXISTS (SELECT 1 FROM model_usage_records u WHERE u.run_id = r.id) "
             + "AND NOT EXISTS (SELECT 1 FROM agent_task_outbox o WHERE o.run_id = r.id) "
-            + "AND NOT EXISTS (SELECT 1 FROM ai_decisions d WHERE d.agent_run_id = r.id) LIMIT :batch)",
+            + "AND NOT EXISTS (SELECT 1 FROM ai_decisions d WHERE d.agent_run_id = r.id) "
+            + "AND NOT EXISTS (SELECT 1 FROM agent_tasks t WHERE t.final_run_id = r.id) LIMIT :batch)",
             nativeQuery = true)
     int deleteExpired(@Param("cutoff") OffsetDateTime cutoff, @Param("batch") int batch);
 }

@@ -19,27 +19,33 @@ import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.IntSupplier;
 
 /**
- * PB-3 AI retention cleanup (decision of 2027-01-02, ops/product agreed).
+ * PB-3 AI retention cleanup (decisions of 2027-01-02; ops/product agreed;
+ * 4.8.8 P2 ①/④ hardening).
  *
- * Scope (only AI tables; NEVER audit_logs, ai_decisions, agent_tasks):
+ * Scope (only AI tables; NEVER audit_logs, ai_decisions, agent_tasks, approvals):
  *  - model_usage_records older than usageDays (default 90)
- *  - agent_run_steps finished and older than stepsDays (default 90); a step that
- *    is still referenced by an approval or a usage row is kept
+ *  - agent_run_steps finished and older than stepsDays (default 90); a step still
+ *    referenced by an approval or a usage row is kept
  *  - agent_task_outbox rows in status DELIVERED older than outboxDoneDays (30)
  *  - terminal agent_runs finished and older than runsDays (365), only when no
- *    step / usage / outbox / ai_decisions row references the run (a run that is
- *    the source of a retained Decision is therefore never deleted)
+ *    step / usage / outbox / Decision references the run AND it is not any
+ *    agent_tasks.final_run_id (tasks are never auto-deleted, so their final run
+ *    is kept too - no dangling task->run reference)
  *
- * Safety: off by default (enabled=false); dryRun=true by default (counts only,
- * no deletes); the whole run is one short-ish transaction holding
- * pg_try_advisory_xact_lock so two instances never clean concurrently, plus an
- * in-process guard; each statement deletes at most batchSize (<=1000) rows and
- * loops up to maxBatchesPerTable; deletes/elapsed/failure counters are logged,
- * emitted as metrics and audited as AI_RETENTION_CLEANUP (system actor, no
- * workspace; metadata carries counts only).
+ * Safety (4.8.8 P2 ④): off by default (enabled=false); dryRun=true by default
+ * (counts only, no deletes); in-process guard (AtomicBoolean) so one instance
+ * never runs two cleanups at once; each batch is its own short transaction that
+ * first takes pg_try_advisory_xact_lock (auto-released on commit/rollback). If
+ * the first batch cannot take the lock, the run is skipped (another instance is
+ * cleaning). Batches are limited by batchSize (<=1000), maxBatchesPerTable and a
+ * wall-clock time budget maxRunMillis (default 4 min); when the budget or the
+ * lock is exhausted the run stops and records "stopped" (NONE/BUDGET/LOCK_LOST)
+ * in the audit/logs. Deletes are guarded and idempotent, so a later run simply
+ * continues. Every non-skipped run (including dry-run) audits
+ * AI_RETENTION_CLEANUP (actor SYSTEM, no workspace, counts only) in its own
+ * transaction.
  */
 public class AiRetentionService {
 
@@ -96,6 +102,23 @@ public class AiRetentionService {
     ) {
     }
 
+    private record Batch(boolean locked, int deleted) {
+        static Batch lockLost() {
+            return new Batch(true, 0);
+        }
+
+        static Batch of(int deleted) {
+            return new Batch(false, deleted);
+        }
+    }
+
+    private interface DeleteBatch {
+        int delete();
+    }
+
+    private record TableStep(DeleteBatch delete) {
+    }
+
     public Result cleanup() {
         long started = System.nanoTime();
         if (!RUNNING.compareAndSet(false, true)) {
@@ -103,10 +126,7 @@ public class AiRetentionService {
             return new Result(properties.isDryRun(), true, 0, 0, 0, 0, 0, 0);
         }
         try {
-            Result result = transactionTemplate.execute(status -> runInTransaction(started));
-            if (result == null) {
-                throw new IllegalStateException("AI retention transaction returned no result");
-            }
+            Result result = properties.isDryRun() ? dryRun(started) : clean(started);
             long elapsedMs = (System.nanoTime() - started) / 1_000_000L;
             if (!result.skipped()) {
                 report(result, elapsedMs);
@@ -122,59 +142,116 @@ public class AiRetentionService {
         }
     }
 
-    private Result runInTransaction(long startedNanos) {
-        if (!decisionRepository.tryAdvisoryXactLock(ADVISORY_LOCK_KEY)) {
-            log.info("AI retention skipped: advisory lock is held by another instance");
-            return new Result(properties.isDryRun(), true, 0, 0, 0, 0, 0, 0);
-        }
+    // ------------------------------------------------------------- dry run
+
+    private Result dryRun(long startedNanos) {
         Instant now = clock.instant();
-        boolean dryRun = properties.isDryRun();
+        int batch = properties.safeBatchSize();
+        Window window = window(now);
+        Result result = transactionTemplate.execute(status -> {
+            if (!decisionRepository.tryAdvisoryXactLock(ADVISORY_LOCK_KEY)) {
+                log.info("AI retention skipped: advisory lock is held by another instance");
+                return new Result(true, true, 0, 0, 0, 0, 0, 0);
+            }
+            long usage = usageRepository.countExpired(window.usageCutoff());
+            long steps = stepRepository.countExpired(window.stepsCutoff());
+            long outbox = outboxRepository.countDeliveredBefore(window.outboxCutoff());
+            long runs = runRepository.countExpired(window.runsCutoff());
+            long elapsedMs = (System.nanoTime() - startedNanos) / 1_000_000L;
+            audit(true, "NONE", usage, steps, outbox, runs, 0, batch, window, elapsedMs);
+            return new Result(true, false, usage, steps, outbox, runs, 0, elapsedMs);
+        });
+        return result == null ? new Result(true, true, 0, 0, 0, 0, 0, 0) : result;
+    }
+
+    // ------------------------------------------------------------- cleanup
+
+    private Result clean(long startedNanos) {
+        Instant now = clock.instant();
         int batch = properties.safeBatchSize();
         int maxBatches = properties.safeMaxBatchesPerTable();
-        int stepsDays = AiRetentionProperties.effectiveDays(properties.getStepsDays(), 90);
-        int usageDays = AiRetentionProperties.effectiveDays(properties.getUsageDays(), 90);
-        int outboxDays = AiRetentionProperties.effectiveDays(properties.getOutboxDoneDays(), 30);
-        int runsDays = AiRetentionProperties.effectiveDays(properties.getRunsDays(), 365);
-        OffsetDateTime usageCutoff = cut(now, usageDays);
-        OffsetDateTime stepsCutoff = cut(now, stepsDays);
-        OffsetDateTime outboxCutoff = cut(now, outboxDays);
-        OffsetDateTime runsCutoff = cut(now, runsDays);
-
-        int[] batches = {0};
-        // Order matters: usage before steps (usage.step_id FK), steps/usage/outbox before runs.
-        long usage = dryRun
-                ? usageRepository.countExpired(usageCutoff)
-                : deleteInBatches(() -> usageRepository.deleteExpired(usageCutoff, batch), batch, maxBatches, batches);
-        long steps = dryRun
-                ? stepRepository.countExpired(stepsCutoff)
-                : deleteInBatches(() -> stepRepository.deleteExpired(stepsCutoff, batch), batch, maxBatches, batches);
-        long outbox = dryRun
-                ? outboxRepository.countDeliveredBefore(outboxCutoff)
-                : deleteInBatches(() -> outboxRepository.deleteDeliveredBefore(outboxCutoff, batch),
-                batch, maxBatches, batches);
-        long runs = dryRun
-                ? runRepository.countExpired(runsCutoff)
-                : deleteInBatches(() -> runRepository.deleteExpired(runsCutoff, batch), batch, maxBatches, batches);
-
+        long deadline = startedNanos + properties.safeMaxRunMillis() * 1_000_000L;
+        Window window = window(now);
+        TableStep[] tables = new TableStep[]{
+                new TableStep(() -> usageRepository.deleteExpired(window.usageCutoff(), batch)),
+                new TableStep(() -> stepRepository.deleteExpired(window.stepsCutoff(), batch)),
+                new TableStep(() -> outboxRepository.deleteDeliveredBefore(window.outboxCutoff(), batch)),
+                new TableStep(() -> runRepository.deleteExpired(window.runsCutoff(), batch)),
+        };
+        long[] deleted = new long[tables.length];
+        int batches = 0;
+        boolean skipped = false;
+        String stopped = "NONE";
+        outer:
+        for (int table = 0; table < tables.length; table++) {
+            int executed = 0;
+            while (executed < maxBatches) {
+                if (System.nanoTime() >= deadline) {
+                    stopped = "BUDGET";
+                    break outer;
+                }
+                DeleteBatch deleteBatch = tables[table].delete();
+                Batch outcome = transactionTemplate.execute(status -> {
+                    if (!decisionRepository.tryAdvisoryXactLock(ADVISORY_LOCK_KEY)) {
+                        return Batch.lockLost();
+                    }
+                    return Batch.of(deleteBatch.delete());
+                });
+                if (outcome == null || outcome.locked()) {
+                    if (batches == 0) {
+                        skipped = true;
+                        log.info("AI retention skipped: advisory lock is held by another instance");
+                    } else {
+                        stopped = "LOCK_LOST";
+                    }
+                    break outer;
+                }
+                batches++;
+                executed++;
+                deleted[table] += outcome.deleted();
+                if (outcome.deleted() < batch) {
+                    break;
+                }
+            }
+        }
+        if (skipped) {
+            return new Result(false, true, 0, 0, 0, 0, 0, 0);
+        }
         long elapsedMs = (System.nanoTime() - startedNanos) / 1_000_000L;
+        String finalStopped = stopped;
+        long usage = deleted[0];
+        long steps = deleted[1];
+        long outbox = deleted[2];
+        long runs = deleted[3];
+        int executedBatches = batches;
+        transactionTemplate.executeWithoutResult(status -> {
+            // The audit row only reports this run's own counts; it does not need the mutex.
+            audit(false, finalStopped, usage, steps, outbox, runs, executedBatches, batch, window, elapsedMs);
+        });
+        return new Result(false, false, usage, steps, outbox, runs, executedBatches, elapsedMs);
+    }
+
+    private void audit(
+            boolean dryRun, String stopped, long usage, long steps, long outbox, long runs,
+            int batches, int batchSize, Window window, long elapsedMs) {
         auditLogService.recordSuccess(
                 null, null, "AI_RETENTION_CLEANUP", RESOURCE_TYPE, "global",
                 AiAudit.metadata(
                         "dryRun", dryRun,
+                        "stopped", stopped,
                         "usageDeleted", usage,
                         "stepsDeleted", steps,
                         "outboxDeleted", outbox,
                         "runsDeleted", runs,
-                        "batches", batches[0],
-                        "batchSize", batch,
-                        "usageDays", usageDays,
-                        "stepsDays", stepsDays,
-                        "outboxDoneDays", outboxDays,
-                        "runsDays", runsDays,
+                        "batches", batches,
+                        "batchSize", batchSize,
+                        "usageDays", window.usageDays(),
+                        "stepsDays", window.stepsDays(),
+                        "outboxDoneDays", window.outboxDays(),
+                        "runsDays", window.runsDays(),
                         "elapsedMs", elapsedMs,
                         "trigger", "SYSTEM"),
                 new AuditContext(AuditContext.ACTOR_SYSTEM, null, null, null, null));
-        return new Result(dryRun, false, usage, steps, outbox, runs, batches[0], elapsedMs);
     }
 
     private void report(Result result, long elapsedMs) {
@@ -191,19 +268,25 @@ public class AiRetentionService {
                 result.runsDeleted(), result.batches(), elapsedMs);
     }
 
-    private static long deleteInBatches(IntSupplier deleteBatch, int batch, int maxBatches, int[] batches) {
-        long total = 0L;
-        int executed = 0;
-        while (executed < maxBatches) {
-            int deleted = deleteBatch.getAsInt();
-            executed++;
-            total += deleted;
-            if (deleted < batch) {
-                break;
-            }
-        }
-        batches[0] += executed;
-        return total;
+    private Window window(Instant now) {
+        int stepsDays = AiRetentionProperties.effectiveDays(properties.getStepsDays(), 90);
+        int usageDays = AiRetentionProperties.effectiveDays(properties.getUsageDays(), 90);
+        int outboxDays = AiRetentionProperties.effectiveDays(properties.getOutboxDoneDays(), 30);
+        int runsDays = AiRetentionProperties.effectiveDays(properties.getRunsDays(), 365);
+        return new Window(stepsDays, usageDays, outboxDays, runsDays,
+                cut(now, usageDays), cut(now, stepsDays), cut(now, outboxDays), cut(now, runsDays));
+    }
+
+    private record Window(
+            int stepsDays,
+            int usageDays,
+            int outboxDays,
+            int runsDays,
+            OffsetDateTime usageCutoff,
+            OffsetDateTime stepsCutoff,
+            OffsetDateTime outboxCutoff,
+            OffsetDateTime runsCutoff
+    ) {
     }
 
     private static OffsetDateTime cut(Instant now, int days) {

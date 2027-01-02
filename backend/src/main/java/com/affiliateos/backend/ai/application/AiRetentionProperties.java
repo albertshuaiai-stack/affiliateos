@@ -23,6 +23,8 @@ public class AiRetentionProperties {
     private int runsDays = 365;
     private int batchSize = 1000;
     private int maxBatchesPerTable = 1000;
+    /** Time budget for one cleanup run (4.8.8 P2 ④); batches stop when exceeded. */
+    private long maxRunMillis = 240_000L;
 
     public boolean isEnabled() {
         return enabled;
@@ -96,6 +98,19 @@ public class AiRetentionProperties {
     /** Hard cap on batches per table per run (prevents unbounded runs). */
     public int safeMaxBatchesPerTable() {
         return Math.min(Math.max(maxBatchesPerTable, 1), 10_000);
+    }
+
+    public long getMaxRunMillis() {
+        return maxRunMillis;
+    }
+
+    public void setMaxRunMillis(long maxRunMillis) {
+        this.maxRunMillis = maxRunMillis;
+    }
+
+    /** Hard cap: 1ms .. 1h per run (stops further batches when exceeded). */
+    public long safeMaxRunMillis() {
+        return Math.min(Math.max(maxRunMillis, 1L), 3_600_000L);
     }
 
     public static int effectiveDays(int value, int fallback) {
