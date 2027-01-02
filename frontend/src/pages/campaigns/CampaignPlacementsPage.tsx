@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { getCurrentLocale, tFor } from '@/i18n';
+import { useI18n } from '@/i18n/useI18n';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -55,7 +57,7 @@ import { useCampaignLayout } from './CampaignLayout';
 
 function placementError(error: unknown, fallback: string): string {
   if (isApiError(error) && error.code === 'DATA_CONFLICT') {
-    return '名称已存在于本 Campaign，请修改后重试';
+    return tFor(getCurrentLocale(), 'campaign.common.nameConflict');
   }
   return isApiError(error) ? error.message : fallback;
 }
@@ -67,6 +69,7 @@ interface PlacementEditRowProps {
 }
 
 function PlacementEditRow({ ws, placement, onDone }: PlacementEditRowProps) {
+  const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -92,7 +95,7 @@ function PlacementEditRow({ ws, placement, onDone }: PlacementEditRowProps) {
       await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.all(ws) });
       onDone();
     } catch (caught) {
-      setError(placementError(caught, '保存失败，请稍后重试'));
+      setError(placementError(caught, t('affiliate.common.saveFailed')));
     } finally {
       setSaving(false);
     }
@@ -109,7 +112,9 @@ function PlacementEditRow({ ws, placement, onDone }: PlacementEditRowProps) {
           noValidate
         >
           <div className="space-y-1">
-            <Label htmlFor={`pl-edit-name-${placement.id}`}>Placement 名称（编辑）</Label>
+            <Label htmlFor={`pl-edit-name-${placement.id}`}>
+              {t('campaign.placements.field.nameEdit')}
+            </Label>
             <Input
               id={`pl-edit-name-${placement.id}`}
               maxLength={160}
@@ -120,7 +125,9 @@ function PlacementEditRow({ ws, placement, onDone }: PlacementEditRowProps) {
             <FieldError id={`pl-edit-name-${placement.id}-error`} message={errors.name?.message} />
           </div>
           <div className="space-y-1">
-            <Label htmlFor={`pl-edit-ext-${placement.id}`}>外部 Placement ID（编辑）</Label>
+            <Label htmlFor={`pl-edit-ext-${placement.id}`}>
+              {t('campaign.placements.field.externalEdit')}
+            </Label>
             <Input
               id={`pl-edit-ext-${placement.id}`}
               maxLength={255}
@@ -136,7 +143,9 @@ function PlacementEditRow({ ws, placement, onDone }: PlacementEditRowProps) {
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor={`pl-edit-country-${placement.id}`}>Country（编辑）</Label>
+            <Label htmlFor={`pl-edit-country-${placement.id}`}>
+              {t('campaign.placements.field.countryEdit')}
+            </Label>
             <Input
               id={`pl-edit-country-${placement.id}`}
               maxLength={2}
@@ -152,16 +161,21 @@ function PlacementEditRow({ ws, placement, onDone }: PlacementEditRowProps) {
             />
           </div>
           <div className="space-y-1">
-            <Label htmlFor={`pl-edit-status-${placement.id}`}>状态（编辑）</Label>
+            <Label htmlFor={`pl-edit-status-${placement.id}`}>
+              {t('campaign.placements.field.statusEdit')}
+            </Label>
             <Select
               id={`pl-edit-status-${placement.id}`}
               value={statusDraft}
               onChange={(event) => setStatusDraft(event.target.value)}
             >
-              <option value={placement.status}>{statusLabel(placement.status)}（当前）</option>
+              <option value={placement.status}>
+                {statusLabel(placement.status, locale)}
+                {t('campaign.common.currentSuffix')}
+              </option>
               {options.map((option) => (
                 <option key={option} value={option}>
-                  {statusLabel(option)}
+                  {statusLabel(option, locale)}
                 </option>
               ))}
             </Select>
@@ -173,10 +187,10 @@ function PlacementEditRow({ ws, placement, onDone }: PlacementEditRowProps) {
           ) : null}
           <div className="flex gap-2 sm:col-span-4">
             <Button type="submit" size="sm" loading={saving}>
-              保存
+              {t('affiliate.common.save')}
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={onDone}>
-              取消
+              {t('affiliate.common.cancel')}
             </Button>
           </div>
         </form>
@@ -187,6 +201,7 @@ function PlacementEditRow({ ws, placement, onDone }: PlacementEditRowProps) {
 
 /** Campaign → Placements Tab（4.4）：列表/创建/编辑（名字同 campaign 唯一）/状态（ACTIVE↔PAUSED→ARCHIVED）/归档确认。 */
 export function CampaignPlacementsPage() {
+  const { t } = useI18n();
   const { ws, campaign } = useCampaignLayout();
   const canManage = useCan('campaigns:manage');
   const queryClient = useQueryClient();
@@ -230,9 +245,9 @@ export function CampaignPlacementsPage() {
         queryKey: queryKeys.campaigns.placements(ws, campaign.id),
       });
       reset(placementCreateDefaults);
-      toast.success('已创建 Placement。');
+      toast.success(t('campaign.placements.created'));
     } catch (error) {
-      setCreateError(placementError(error, '创建 Placement 失败，请稍后重试'));
+      setCreateError(placementError(error, t('campaign.placements.createFailed')));
     } finally {
       setCreating(false);
     }
@@ -247,10 +262,10 @@ export function CampaignPlacementsPage() {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.campaigns.placements(ws, campaign.id),
       });
-      toast.success('已归档 Placement（不可恢复）。');
+      toast.success(t('campaign.placements.archivedToast'));
       setArchiveTarget(null);
     } catch (error) {
-      setArchiveError(isApiError(error) ? error.message : '归档失败，请稍后重试');
+      setArchiveError(isApiError(error) ? error.message : t('affiliate.common.archiveFailed'));
     } finally {
       setArchiving(false);
     }
@@ -262,12 +277,9 @@ export function CampaignPlacementsPage() {
         <Card>
           <CardHeader>
             <CardTitle>
-              <h2 className="text-base font-semibold">新建 Placement</h2>
+              <h2 className="text-base font-semibold">{t('campaign.placements.createTitle')}</h2>
             </CardTitle>
-            <p className="text-sm text-muted-foreground">
-              名称在同一 Campaign 内唯一（重名会被拒绝）；仅可选启用中的流量源；类型可选 SEARCH /
-              DISPLAY / SOCIAL / FEED / EMAIL / OTHER；新建后为启用中。
-            </p>
+            <p className="text-sm text-muted-foreground">{t('campaign.placements.createDesc')}</p>
           </CardHeader>
           <CardContent className="space-y-3">
             <form
@@ -278,14 +290,14 @@ export function CampaignPlacementsPage() {
               noValidate
             >
               <div className="space-y-1">
-                <Label htmlFor="pl-source">流量源</Label>
+                <Label htmlFor="pl-source">{t('campaign.common.trafficSource')}</Label>
                 <Select
                   id="pl-source"
                   aria-invalid={errors.sourceId ? true : undefined}
                   aria-describedby={errors.sourceId ? 'pl-source-error' : undefined}
                   {...register('sourceId')}
                 >
-                  <option value="">请选择启用中的流量源</option>
+                  <option value="">{t('campaign.placements.sourcePlaceholder')}</option>
                   {activeSources.map((source) => (
                     <option key={source.id} value={source.id}>
                       {source.code} · {source.name}
@@ -295,7 +307,7 @@ export function CampaignPlacementsPage() {
                 <FieldError id="pl-source-error" message={errors.sourceId?.message} />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="pl-name">Placement 名称</Label>
+                <Label htmlFor="pl-name">{t('campaign.placements.field.name')}</Label>
                 <Input
                   id="pl-name"
                   maxLength={160}
@@ -306,7 +318,7 @@ export function CampaignPlacementsPage() {
                 <FieldError id="pl-name-error" message={errors.name?.message} />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="pl-type">Placement 类型</Label>
+                <Label htmlFor="pl-type">{t('campaign.placements.field.type')}</Label>
                 <Select id="pl-type" {...register('placementType')}>
                   {PLACEMENT_TYPES.map((type) => (
                     <option key={type} value={type}>
@@ -316,7 +328,7 @@ export function CampaignPlacementsPage() {
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label htmlFor="pl-ext">外部 Placement ID（可选）</Label>
+                <Label htmlFor="pl-ext">{t('campaign.placements.field.externalOptional')}</Label>
                 <Input
                   id="pl-ext"
                   maxLength={255}
@@ -327,7 +339,7 @@ export function CampaignPlacementsPage() {
                 <FieldError id="pl-ext-error" message={errors.externalPlacementId?.message} />
               </div>
               <div className="space-y-1">
-                <Label htmlFor="pl-country">Country（可选）</Label>
+                <Label htmlFor="pl-country">{t('campaign.placements.field.countryOptional')}</Label>
                 <Input
                   id="pl-country"
                   maxLength={2}
@@ -340,7 +352,7 @@ export function CampaignPlacementsPage() {
               </div>
               <div className="sm:col-span-5">
                 <Button type="submit" loading={creating}>
-                  创建 Placement
+                  {t('campaign.placements.submit')}
                 </Button>
               </div>
             </form>
@@ -350,8 +362,8 @@ export function CampaignPlacementsPage() {
       ) : (
         <p className="text-sm text-muted-foreground">
           {campaignArchived
-            ? 'Campaign 已归档：不能新建 Placement。'
-            : '只读：你没有修改权限，不能新建/修改 Placement。'}
+            ? t('campaign.placements.archivedNote')
+            : t('campaign.placements.readOnly')}
         </p>
       )}
 
@@ -379,14 +391,14 @@ export function CampaignPlacementsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>名称</TableHead>
-                  <TableHead>来源</TableHead>
-                  <TableHead>类型</TableHead>
-                  <TableHead>外部 ID</TableHead>
+                  <TableHead>{t('affiliate.common.name')}</TableHead>
+                  <TableHead>{t('campaign.placements.col.source')}</TableHead>
+                  <TableHead>{t('campaign.placements.col.type')}</TableHead>
+                  <TableHead>{t('campaign.placements.col.externalId')}</TableHead>
                   <TableHead>Country</TableHead>
-                  <TableHead>状态</TableHead>
-                  <TableHead>更新时间</TableHead>
-                  <TableHead>操作</TableHead>
+                  <TableHead>{t('campaign.common.status')}</TableHead>
+                  <TableHead>{t('campaign.common.updatedAt')}</TableHead>
+                  <TableHead>{t('campaign.common.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -417,7 +429,9 @@ export function CampaignPlacementsPage() {
                                   setEditingId(editingId === placement.id ? null : placement.id)
                                 }
                               >
-                                {editingId === placement.id ? '收起编辑' : '编辑'}
+                                {editingId === placement.id
+                                  ? t('campaign.placements.collapseEdit')
+                                  : t('campaign.common.edit')}
                               </Button>
                               {!campaignArchived ? (
                                 <Button
@@ -429,17 +443,17 @@ export function CampaignPlacementsPage() {
                                     setArchiveTarget(placement);
                                   }}
                                 >
-                                  归档
+                                  {t('campaign.common.archive')}
                                 </Button>
                               ) : null}
                             </div>
                           ) : (
                             <span className="text-xs text-muted-foreground">
                               {placement.status === 'ARCHIVED'
-                                ? '已归档（不可恢复）'
+                                ? t('campaign.common.archivedFinal')
                                 : !canManage
-                                  ? '只读'
-                                  : 'Campaign 已归档'}
+                                  ? t('campaign.common.readOnlyShort')
+                                  : t('campaign.common.campaignArchived')}
                             </span>
                           )}
                         </TableCell>
@@ -460,15 +474,15 @@ export function CampaignPlacementsPage() {
                 ) : (
                   <TableEmpty colSpan={8}>
                     <EmptyState
-                      title="还没有 Placement"
-                      description="可以按流量源与类型（搜索 / 展示 / 社交等）登记投放位置，创建 Tracking Link 时可关联。"
+                      title={t('campaign.placements.emptyTitle')}
+                      description={t('campaign.placements.emptyDesc')}
                       action={
                         canManage && !campaignArchived ? (
                           <Button
                             size="sm"
                             onClick={() => document.getElementById('pl-name')?.focus()}
                           >
-                            新建 Placement
+                            {t('campaign.placements.createTitle')}
                           </Button>
                         ) : undefined
                       }
@@ -483,9 +497,9 @@ export function CampaignPlacementsPage() {
 
       <ConfirmDialog
         open={archiveTarget !== null}
-        title="归档 Placement？"
-        description={`${archiveTarget?.name ?? ''}\n归档后不可恢复；历史 Tracking Link 仍引用该 Placement 记录。`}
-        confirmLabel="归档"
+        title={t('campaign.placements.archiveTitle')}
+        description={t('campaign.placements.archiveDesc', { name: archiveTarget?.name ?? '' })}
+        confirmLabel={t('campaign.common.archive')}
         danger
         pending={archiving}
         error={archiveError}

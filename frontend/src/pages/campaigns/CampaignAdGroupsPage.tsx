@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { getCurrentLocale, tFor } from '@/i18n';
+import { useI18n } from '@/i18n/useI18n';
 import { useQueryClient } from '@tanstack/react-query';
 import { createAdGroup, updateAdGroup, type AdGroup } from '@/api/campaigns';
 import { isApiError } from '@/api/problem';
@@ -31,7 +33,7 @@ import { useCampaignLayout } from './CampaignLayout';
 
 function errorText(error: unknown, fallback: string): string {
   if (isApiError(error) && error.code === 'DATA_CONFLICT') {
-    return '名称已存在于本 Campaign，请修改后重试';
+    return tFor(getCurrentLocale(), 'campaign.common.nameConflict');
   }
   return isApiError(error) ? error.message : fallback;
 }
@@ -44,6 +46,7 @@ interface AdGroupRowProps {
 }
 
 function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProps) {
+  const { t, locale } = useI18n();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [editing, setEditing] = useState(false);
@@ -76,14 +79,14 @@ function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProp
         status: statusDraft !== adGroup.status ? statusDraft : undefined,
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.all(ws) });
-      toast.success('已保存。');
+      toast.success(t('affiliate.offer.saved'));
       setEditing(false);
       setConfirmArchive(false);
     } catch (caught) {
       setError(
         isApiError(caught) && caught.status === 409
-          ? `${errorText(caught, '保存失败')}`
-          : errorText(caught, '保存失败，请稍后重试'),
+          ? `${errorText(caught, t('campaign.common.saveFailedShort'))}`
+          : errorText(caught, t('affiliate.common.saveFailed')),
       );
       setConfirmArchive(false);
     } finally {
@@ -94,11 +97,11 @@ function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProp
   const save = async () => {
     const trimmed = nameDraft.trim();
     if (trimmed === '') {
-      setError('请输入 Ad Group 名称');
+      setError(t('campaign.adGroups.errNameRequired'));
       return;
     }
     if (trimmed.length > 160) {
-      setError('Ad Group 名称最多 160 个字符');
+      setError(t('campaign.adGroups.errNameTooLong'));
       return;
     }
     // 归档属高影响动作（组件规范 §7.2）：先确认 + 勾选「我已了解后果」
@@ -116,7 +119,7 @@ function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProp
           {editing ? (
             <div className="space-y-1">
               <Label htmlFor={nameId} className="text-xs">
-                名称
+                {t('affiliate.common.name')}
               </Label>
               <Input
                 id={nameId}
@@ -133,7 +136,7 @@ function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProp
           {editing ? (
             <div className="space-y-1">
               <Label htmlFor={statusId} className="text-xs">
-                状态
+                {t('campaign.common.status')}
               </Label>
               <Select
                 id={statusId}
@@ -141,17 +144,18 @@ function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProp
                 value={statusDraft}
                 onChange={(event) => setStatusDraft(event.target.value)}
               >
-                <option value={adGroup.status}>{statusLabel(adGroup.status)}（当前）</option>
+                <option value={adGroup.status}>
+                  {statusLabel(adGroup.status, locale)}
+                  {t('campaign.common.currentSuffix')}
+                </option>
                 {options.map((option) => (
                   <option key={option} value={option}>
-                    {statusLabel(option)}
+                    {statusLabel(option, locale)}
                   </option>
                 ))}
               </Select>
               {adGroup.status === 'DRAFT' ? (
-                <p className="text-xs text-muted-foreground">
-                  草稿状态的 Ad Group 只能通过 Launch 成功后启用（不能直接切换）
-                </p>
+                <p className="text-xs text-muted-foreground">{t('campaign.adGroups.draftHint')}</p>
               ) : null}
             </div>
           ) : (
@@ -165,7 +169,7 @@ function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProp
             <div className="space-y-1">
               <div className="flex gap-2">
                 <Button size="sm" loading={saving} disabled={!changed} onClick={() => void save()}>
-                  保存
+                  {t('affiliate.common.save')}
                 </Button>
                 <Button
                   size="sm"
@@ -176,7 +180,7 @@ function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProp
                     setError(null);
                   }}
                 >
-                  取消
+                  {t('affiliate.common.cancel')}
                 </Button>
               </div>
               <FieldError id="error-error" message={error ?? undefined} />
@@ -184,23 +188,29 @@ function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProp
           ) : canManage && !archived && !campaignArchived ? (
             <div className="flex items-center gap-2">
               <Button size="sm" variant="outline" onClick={startEdit}>
-                编辑
+                {t('campaign.common.edit')}
               </Button>
             </div>
           ) : archived ? (
-            <span className="text-xs text-muted-foreground">已归档（不可恢复）</span>
+            <span className="text-xs text-muted-foreground">
+              {t('campaign.common.archivedFinal')}
+            </span>
           ) : !canManage ? (
-            <span className="text-xs text-muted-foreground">只读</span>
+            <span className="text-xs text-muted-foreground">
+              {t('campaign.common.readOnlyShort')}
+            </span>
           ) : (
-            <span className="text-xs text-muted-foreground">Campaign 已归档</span>
+            <span className="text-xs text-muted-foreground">
+              {t('campaign.common.campaignArchived')}
+            </span>
           )}
         </TableCell>
       </TableRow>
       <ConfirmDialog
         open={confirmArchive}
-        title="归档 Ad Group？"
-        description={`${adGroup.name}：归档后不可恢复，也不会再出现在可用列表中；不会改动 Google Ads 侧。`}
-        confirmLabel="归档"
+        title={t('campaign.adGroups.archiveTitle')}
+        description={t('campaign.adGroups.archiveDesc', { name: adGroup.name })}
+        confirmLabel={t('campaign.common.archive')}
         pending={saving}
         error={error}
         onCancel={() => {
@@ -217,6 +227,7 @@ function AdGroupRow({ ws, adGroup, canManage, campaignArchived }: AdGroupRowProp
 
 /** Campaign → Ad Groups Tab（4.4）：列表/创建/改名/状态（ACTIVE↔PAUSED→ARCHIVED；DRAFT→ACTIVE 仅随 launch 激活）。 */
 export function CampaignAdGroupsPage() {
+  const { t } = useI18n();
   const { ws, campaign } = useCampaignLayout();
   const canManage = useCan('campaigns:manage');
   const queryClient = useQueryClient();
@@ -230,11 +241,11 @@ export function CampaignAdGroupsPage() {
   const create = async () => {
     const trimmed = name.trim();
     if (trimmed === '') {
-      setCreateError('请输入 Ad Group 名称');
+      setCreateError(t('campaign.adGroups.errNameRequired'));
       return;
     }
     if (trimmed.length > 160) {
-      setCreateError('Ad Group 名称最多 160 个字符');
+      setCreateError(t('campaign.adGroups.errNameTooLong'));
       return;
     }
     setCreating(true);
@@ -243,9 +254,9 @@ export function CampaignAdGroupsPage() {
       await createAdGroup(ws, campaign.id, { name: trimmed });
       await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.all(ws) });
       setName('');
-      toast.success('已创建 Ad Group。');
+      toast.success(t('campaign.adGroups.created'));
     } catch (error) {
-      setCreateError(errorText(error, '创建 Ad Group 失败，请稍后重试'));
+      setCreateError(errorText(error, t('campaign.adGroups.createFailed')));
     } finally {
       setCreating(false);
     }
@@ -257,16 +268,14 @@ export function CampaignAdGroupsPage() {
         <Card>
           <CardHeader>
             <CardTitle>
-              <h2 className="text-base font-semibold">新建 Ad Group</h2>
+              <h2 className="text-base font-semibold">{t('campaign.adGroups.createTitle')}</h2>
             </CardTitle>
-            <p className="text-sm text-muted-foreground">
-              名称在同一 Campaign 内唯一（重名会被拒绝）；新建为草稿状态，启用需等待 Launch 结果。
-            </p>
+            <p className="text-sm text-muted-foreground">{t('campaign.adGroups.createDesc')}</p>
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap items-end gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="adgroup-new-name">新 Ad Group 名称</Label>
+                <Label htmlFor="adgroup-new-name">{t('campaign.adGroups.field.name')}</Label>
                 <Input
                   id="adgroup-new-name"
                   className="w-72"
@@ -276,7 +285,7 @@ export function CampaignAdGroupsPage() {
                 />
               </div>
               <Button loading={creating} onClick={() => void create()}>
-                创建 Ad Group
+                {t('campaign.adGroups.submit')}
               </Button>
             </div>
             <FieldError id="createError-error" message={createError ?? undefined} />
@@ -284,9 +293,7 @@ export function CampaignAdGroupsPage() {
         </Card>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {campaignArchived
-            ? 'Campaign 已归档：不能新建 Ad Group。'
-            : '只读：你没有修改权限，不能新建/修改 Ad Group。'}
+          {campaignArchived ? t('campaign.adGroups.archivedNote') : t('campaign.adGroups.readOnly')}
         </p>
       )}
 
@@ -294,11 +301,11 @@ export function CampaignAdGroupsPage() {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>名称</TableHead>
-              <TableHead>状态</TableHead>
-              <TableHead>创建时间</TableHead>
-              <TableHead>更新时间</TableHead>
-              <TableHead>操作</TableHead>
+              <TableHead>{t('affiliate.common.name')}</TableHead>
+              <TableHead>{t('campaign.common.status')}</TableHead>
+              <TableHead>{t('affiliate.common.createdAt')}</TableHead>
+              <TableHead>{t('campaign.common.updatedAt')}</TableHead>
+              <TableHead>{t('campaign.common.actions')}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -315,8 +322,8 @@ export function CampaignAdGroupsPage() {
             ) : (
               <TableEmpty colSpan={5}>
                 <EmptyState
-                  title="还没有 Ad Group"
-                  description="创建 Campaign 时会自动生成一个 Main；也可以在上方新建。"
+                  title={t('campaign.adGroups.emptyTitle')}
+                  description={t('campaign.adGroups.emptyDesc')}
                 />
               </TableEmpty>
             )}
