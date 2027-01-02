@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { Link, useNavigate, useParams } from 'react-router';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { listOffers } from '@/api/affiliate';
@@ -52,6 +53,7 @@ function readDraft(params: URLSearchParams): FilterDraft {
 
 /** Campaign 列表（设计 §5.1 F）：筛选/分页入 URL；新建走 /campaigns/new 独立页（campaigns:manage）。 */
 export function CampaignsPage() {
+  const { t, locale } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const navigate = useNavigate();
   const canManage = useCan('campaigns:manage');
@@ -153,17 +155,14 @@ export function CampaignsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Campaigns</h1>
-          <p className="text-sm text-muted-foreground">
-            Campaign：创建、状态操作与 Ad Groups / Launch Tasks / Tracking Links / Placements /
-            Mappings。
-          </p>
+          <p className="text-sm text-muted-foreground">{t('campaign.list.desc')}</p>
         </div>
         {canManage ? (
-          <Button onClick={() => navigate(`/w/${ws}/campaigns/new`)}>新建 Campaign</Button>
+          <Button onClick={() => navigate(`/w/${ws}/campaigns/new`)}>
+            {t('campaign.common.newCampaign')}
+          </Button>
         ) : (
-          <span className="text-xs text-muted-foreground">
-            只读：你没有修改权限，不能创建/修改 Campaign。
-          </span>
+          <span className="text-xs text-muted-foreground">{t('campaign.list.readOnly')}</span>
         )}
       </div>
 
@@ -171,14 +170,16 @@ export function CampaignsPage() {
         <CardContent className="pt-6">
           <form onSubmit={applyFilters} className="flex flex-wrap items-end gap-3">
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">按 Offer 筛选</span>
+              <span className="text-xs text-muted-foreground">
+                {t('campaign.list.filterOffer')}
+              </span>
               <Select
-                aria-label="按 Offer 筛选"
+                aria-label={t('campaign.list.filterOffer')}
                 className="h-8 w-48"
                 value={draft.offerId}
                 onChange={(event) => setDraft({ ...draft, offerId: event.target.value })}
               >
-                <option value="">全部</option>
+                <option value="">{t('campaign.common.all')}</option>
                 {offers.map((offer) => (
                   <option key={offer.id} value={offer.id}>
                     {offer.name}
@@ -187,25 +188,29 @@ export function CampaignsPage() {
               </Select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">按状态筛选</span>
+              <span className="text-xs text-muted-foreground">
+                {t('campaign.list.filterStatus')}
+              </span>
               <Select
-                aria-label="按状态筛选"
+                aria-label={t('campaign.list.filterStatus')}
                 className="h-8 w-32"
                 value={draft.status}
                 onChange={(event) => setDraft({ ...draft, status: event.target.value })}
               >
-                <option value="">全部</option>
+                <option value="">{t('campaign.common.all')}</option>
                 {statusOptions.map((option) => (
                   <option key={option} value={option}>
-                    {statusLabel(option)}
+                    {statusLabel(option, locale)}
                   </option>
                 ))}
               </Select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs text-muted-foreground">Country（两位代码）</span>
+              <span className="text-xs text-muted-foreground">
+                {t('campaign.list.filterCountryLabel')}
+              </span>
               <Input
-                aria-label="按 Country 筛选"
+                aria-label={t('campaign.list.filterCountryAria')}
                 className="h-8 w-24"
                 maxLength={2}
                 value={draft.country}
@@ -215,7 +220,7 @@ export function CampaignsPage() {
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted-foreground">Tag</span>
               <Input
-                aria-label="按 Tag 筛选"
+                aria-label={t('campaign.list.filterTagAria')}
                 className="h-8 w-32"
                 value={draft.tag}
                 onChange={(event) => setDraft({ ...draft, tag: event.target.value })}
@@ -224,9 +229,9 @@ export function CampaignsPage() {
             <label className="flex flex-col gap-1">
               <span className="text-xs text-muted-foreground">Google Ads Customer ID</span>
               <Input
-                aria-label="按 Google Ads Customer ID 筛选"
+                aria-label={t('campaign.list.filterCustomerIdAria')}
                 className="h-8 w-44"
-                placeholder="可含横杠，提交去横杠"
+                placeholder={t('campaign.list.customerIdPlaceholder')}
                 value={draft.customer}
                 onChange={(event) => setDraft({ ...draft, customer: event.target.value })}
               />
@@ -250,15 +255,15 @@ export function CampaignsPage() {
                     });
                   }}
                 />
-                <span>包含已归档</span>
+                <span>{t('campaign.common.includeArchived')}</span>
               </label>
             ) : null}
             <Button type="submit" size="sm">
-              应用筛选
+              {t('campaign.common.apply')}
             </Button>
             {hasFilter ? (
               <Button type="button" size="sm" variant="outline" onClick={clearFilters}>
-                清除筛选
+                {t('campaign.common.clear')}
               </Button>
             ) : null}
           </form>
@@ -266,10 +271,12 @@ export function CampaignsPage() {
       </Card>
 
       {listQuery.isPending ? (
-        <PageSkeleton label="正在加载 Campaign…" />
+        <PageSkeleton label={t('campaign.common.loading')} />
       ) : listQuery.isError ? (
         <ErrorState
-          message={isApiError(listQuery.error) ? listQuery.error.message : '加载 Campaign 列表失败'}
+          message={
+            isApiError(listQuery.error) ? listQuery.error.message : t('campaign.list.loadFailed')
+          }
           code={isApiError(listQuery.error) ? listQuery.error.code : undefined}
           onRetry={() => {
             void listQuery.refetch();
@@ -281,14 +288,14 @@ export function CampaignsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>名称 / Code</TableHead>
-                  <TableHead>状态</TableHead>
+                  <TableHead>{t('campaign.list.col.nameCode')}</TableHead>
+                  <TableHead>{t('campaign.common.status')}</TableHead>
                   <TableHead>Offer</TableHead>
-                  <TableHead>流量源</TableHead>
+                  <TableHead>{t('campaign.common.trafficSource')}</TableHead>
                   <TableHead>Country</TableHead>
                   <TableHead>Daily Budget</TableHead>
-                  <TableHead>更新时间</TableHead>
-                  <TableHead>操作</TableHead>
+                  <TableHead>{t('campaign.common.updatedAt')}</TableHead>
+                  <TableHead>{t('campaign.common.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -325,7 +332,7 @@ export function CampaignsPage() {
                           to={`/w/${ws}/campaigns/${campaign.id}`}
                           className="text-primary underline-offset-4 hover:underline"
                         >
-                          查看详情
+                          {t('campaign.common.viewDetail')}
                         </Link>
                       </TableCell>
                     </TableRow>
@@ -334,22 +341,22 @@ export function CampaignsPage() {
                   <TableEmpty colSpan={8}>
                     {hasFilter ? (
                       <EmptyState
-                        title="没有匹配的 Campaign"
-                        description="可以调整筛选条件，或清除筛选查看全部。"
+                        title={t('campaign.list.emptyFilteredTitle')}
+                        description={t('campaign.list.emptyFilteredDesc')}
                         action={
                           <Button size="sm" variant="outline" onClick={clearFilters}>
-                            清除筛选
+                            {t('campaign.common.clear')}
                           </Button>
                         }
                       />
                     ) : (
                       <EmptyState
-                        title="还没有 Campaign"
-                        description="先创建一个 Campaign，再配置 Ad Groups、Launch Task 与追踪链接。"
+                        title={t('campaign.list.emptyTitle')}
+                        description={t('campaign.list.emptyDesc')}
                         action={
                           canManage ? (
                             <Button size="sm" onClick={() => navigate(`/w/${ws}/campaigns/new`)}>
-                              新建 Campaign
+                              {t('campaign.common.newCampaign')}
                             </Button>
                           ) : undefined
                         }

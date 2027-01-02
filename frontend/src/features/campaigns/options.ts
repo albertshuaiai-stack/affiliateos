@@ -1,4 +1,5 @@
 import type { CampaignAction, DecimalValue } from '@/api/campaigns';
+import { getCurrentLocale } from '@/i18n';
 
 /** 4.4 Campaign（F3）枚举/状态机/展示辅助（与后端 domain 对齐，as-built）。 */
 
@@ -81,12 +82,26 @@ export function formatBudget(
   return `${String(dailyBudget)}${currency ? ` ${currency}` : ''}`;
 }
 
+const TARGET_TYPE_LABELS_EN: Record<string, string> = {
+  NONE: 'None',
+  ROAS: 'ROAS',
+  CPA: 'CPA',
+  EPC: 'EPC',
+  REVENUE: 'Revenue',
+  CONVERSIONS: 'Conversions',
+};
+
+export function targetTypeLabel(type: string): string {
+  const map = getCurrentLocale() === 'zh-CN' ? TARGET_TYPE_LABELS : TARGET_TYPE_LABELS_EN;
+  return map[type] ?? type;
+}
+
 export function formatTarget(
   targetType: string | null,
   targetValue: DecimalValue | undefined,
 ): string {
   if (!targetType || targetType === 'NONE') return '—';
-  return `${TARGET_TYPE_LABELS[targetType] ?? targetType} ${formatDecimal(targetValue)}`;
+  return `${targetTypeLabel(targetType)} ${formatDecimal(targetValue)}`;
 }
 
 /** 短链完整 URL：`window.location.origin + shortPath`（来自后端 shortPath=/api/v1/t/{shortCode}；不改写域名）。 */
@@ -137,6 +152,47 @@ export const CAMPAIGN_ACTION_META: Record<CampaignAction, CampaignActionMeta> = 
     acknowledge: true,
   },
 };
+
+const CAMPAIGN_ACTION_META_EN: Record<CampaignAction, CampaignActionMeta> = {
+  pause: {
+    label: 'Pause',
+    title: 'Pause Campaign?',
+    description:
+      'Records the pause internally only; Google Ads delivery is not changed (the launch runner or a person handles external delivery).',
+    danger: false,
+    acknowledge: false,
+  },
+  resume: {
+    label: 'Resume',
+    title: 'Resume Campaign?',
+    description: 'Records the active state internally only; Google Ads is not changed.',
+    danger: false,
+    acknowledge: false,
+  },
+  complete: {
+    label: 'Complete',
+    title: 'Mark Campaign completed?',
+    description:
+      'Records completion internally only; Google Ads is not changed. After completion the Campaign cannot be edited, only archived.',
+    danger: true,
+    acknowledge: true,
+  },
+  archive: {
+    label: 'Archive',
+    title: 'Archive Campaign?',
+    description:
+      'Records archiving internally only; Google Ads is not changed. Attribution history is kept; this is irreversible and the Campaign can no longer be used for new launches.',
+    danger: true,
+    acknowledge: true,
+  },
+};
+
+/** 当前语言的状态动作按钮/确认文案（zh 默认；en 见 EN 表）。 */
+export function campaignActionMeta(action: CampaignAction): CampaignActionMeta {
+  return getCurrentLocale() === 'zh-CN'
+    ? CAMPAIGN_ACTION_META[action]
+    : CAMPAIGN_ACTION_META_EN[action];
+}
 
 /** 详情页头部可用的状态动作（按当前状态 + campaigns:manage）。 */
 export function availableCampaignActions(status: string): CampaignAction[] {

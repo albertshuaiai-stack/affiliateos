@@ -1,3 +1,5 @@
+import { getCurrentLocale } from '@/i18n';
+
 /** 4.3 枚举、状态机与展示标签（与后端 domain enum 对齐；状态机按设计 v2 §2.4）。 */
 
 export const NETWORK_STATUSES = ['ACTIVE', 'ARCHIVED'] as const;
@@ -47,16 +49,38 @@ export const RULE_TYPE_LABELS: Record<string, string> = {
   TIERED_PERCENTAGE: '阶梯百分比',
 };
 
+const CREDENTIAL_STATUS_LABELS_EN: Record<string, string> = {
+  CONFIGURED: 'Configured',
+  NOT_CONFIGURED: 'Not configured',
+};
+
+const SYNC_STATUS_LABELS_EN: Record<string, string> = {
+  NEVER_SYNCED: 'Never synced',
+  SYNCING: 'Syncing',
+  OK: 'OK',
+  FAILED: 'Failed',
+};
+
+const RULE_TYPE_LABELS_EN: Record<string, string> = {
+  PERCENTAGE: 'Percentage',
+  FIXED_AMOUNT: 'Fixed amount',
+  TIERED_PERCENTAGE: 'Tiered percentage',
+};
+
 export function credentialStatusLabel(status: string): string {
-  return CREDENTIAL_STATUS_LABELS[status] ?? status;
+  const map =
+    getCurrentLocale() === 'zh-CN' ? CREDENTIAL_STATUS_LABELS : CREDENTIAL_STATUS_LABELS_EN;
+  return map[status] ?? status;
 }
 
 export function syncStatusLabel(status: string): string {
-  return SYNC_STATUS_LABELS[status] ?? status;
+  const map = getCurrentLocale() === 'zh-CN' ? SYNC_STATUS_LABELS : SYNC_STATUS_LABELS_EN;
+  return map[status] ?? status;
 }
 
 export function ruleTypeLabel(type: string): string {
-  return RULE_TYPE_LABELS[type] ?? type;
+  const map = getCurrentLocale() === 'zh-CN' ? RULE_TYPE_LABELS : RULE_TYPE_LABELS_EN;
+  return map[type] ?? type;
 }
 
 /** 当前状态 + 允许的下一状态（编辑表单的状态下拉选项；ARCHIVED 为终态，返回 [当前]）。 */
