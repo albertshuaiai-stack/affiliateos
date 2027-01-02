@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getProgram, updateProgram, type Program } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
@@ -39,7 +39,7 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
     reset,
     formState: { errors },
   } = useForm<ProgramUpdateValues>({
-    resolver: zodResolver(programUpdateSchema),
+    resolver: localizedZodResolver(programUpdateSchema),
     defaultValues: {
       name: program.name,
       advertiserName: program.advertiserName ?? '',

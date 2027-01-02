@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { authApi } from '@/api/auth';
@@ -34,7 +34,7 @@ export function LoginPage() {
     handleSubmit,
     formState: { errors },
   } = useForm<LoginValues>({
-    resolver: zodResolver(loginSchema),
+    resolver: localizedZodResolver(loginSchema),
     defaultValues: { email: '', password: '' },
   });
 

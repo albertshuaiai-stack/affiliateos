@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   deleteNetworkAccountCredentials,
@@ -57,7 +57,7 @@ function AccountEditForm({
     reset,
     formState: { errors },
   } = useForm<NetworkAccountUpdateValues>({
-    resolver: zodResolver(networkAccountUpdateSchema),
+    resolver: localizedZodResolver(networkAccountUpdateSchema),
     defaultValues: {
       label: account.label,
       externalAccountId: account.externalAccountId ?? '',

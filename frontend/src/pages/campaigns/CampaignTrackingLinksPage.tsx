@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useI18n } from '@/i18n/useI18n';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import {
   createTrackingLink,
   listPlacements,
@@ -139,7 +139,7 @@ function TrackingLinkEditRow({ ws, link, campaignArchived, onDone }: TrackingLin
     handleSubmit,
     formState: { errors },
   } = useForm<TrackingLinkUpdateValues>({
-    resolver: zodResolver(trackingLinkUpdateSchema),
+    resolver: localizedZodResolver(trackingLinkUpdateSchema),
     defaultValues: trackingLinkDefaults(link),
   });
 
@@ -265,7 +265,7 @@ export function CampaignTrackingLinksPage() {
     setError,
     formState: { errors },
   } = useForm<TrackingLinkCreateValues>({
-    resolver: zodResolver(trackingLinkCreateSchema),
+    resolver: localizedZodResolver(trackingLinkCreateSchema),
     defaultValues: trackingLinkCreateDefaults,
   });
 

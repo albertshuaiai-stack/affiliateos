@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { Link } from 'react-router';
 import { authApi } from '@/api/auth';
 import { isApiError } from '@/api/problem';
@@ -26,7 +26,7 @@ export function RegisterPage() {
     handleSubmit,
     formState: { errors },
   } = useForm<RegisterValues>({
-    resolver: zodResolver(registerSchema),
+    resolver: localizedZodResolver(registerSchema),
     defaultValues: { email: '', displayName: '', password: '', workspaceName: '' },
   });
 

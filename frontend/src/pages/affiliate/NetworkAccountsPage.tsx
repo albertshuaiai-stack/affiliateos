@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createNetworkAccount,
@@ -63,7 +63,7 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
     handleSubmit,
     formState: { errors },
   } = useForm<NetworkAccountCreateValues>({
-    resolver: zodResolver(networkAccountCreateSchema),
+    resolver: localizedZodResolver(networkAccountCreateSchema),
     defaultValues: { networkId: '', label: '', externalAccountId: '' },
   });
   const activeNetworks = networks.filter((network) => network.status === 'ACTIVE');

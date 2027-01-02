@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useI18n } from '@/i18n/useI18n';
 import { useForm, useFieldArray } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { useQueryClient } from '@tanstack/react-query';
 import { createCommissionRule, updateCommissionRule, type CommissionRule } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
@@ -64,7 +64,7 @@ export function RuleForm({
     control,
     formState: { errors },
   } = useForm<CommissionRuleValues>({
-    resolver: zodResolver(commissionRuleSchema),
+    resolver: localizedZodResolver(commissionRuleSchema),
     defaultValues,
   });
   const { fields, append, remove, replace } = useFieldArray({ control, name: 'tiers' });

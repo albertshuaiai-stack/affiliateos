@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getOffer, updateOffer, type Offer } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
@@ -58,7 +58,7 @@ function OfferEditCard({ workspaceId, offer }: { workspaceId: string; offer: Off
     reset,
     formState: { errors },
   } = useForm<OfferUpdateValues>({
-    resolver: zodResolver(offerUpdateSchema),
+    resolver: localizedZodResolver(offerUpdateSchema),
     defaultValues: offerToFormValues(offer),
   });
   const options = statusOptions(OFFER_STATUS_TRANSITIONS, offer.status);

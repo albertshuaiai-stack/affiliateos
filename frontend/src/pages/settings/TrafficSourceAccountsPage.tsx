@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { SecretRevealDialog } from '@/components/feedback/SecretRevealDialog';
 import {
@@ -93,7 +93,7 @@ export function TrafficSourceAccountsPage() {
     reset,
     formState: { errors },
   } = useForm<TrafficSourceAccountValues>({
-    resolver: zodResolver(trafficSourceAccountSchema),
+    resolver: localizedZodResolver(trafficSourceAccountSchema),
     defaultValues: trafficSourceAccountDefaults,
   });
 

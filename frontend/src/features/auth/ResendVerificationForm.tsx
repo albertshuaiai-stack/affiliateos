@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { authApi } from '@/api/auth';
 import { isApiError } from '@/api/problem';
 import { Button } from '@/components/ui/button';
@@ -19,7 +19,7 @@ export function ResendVerificationForm({ defaultEmail = '' }: { defaultEmail?: s
     handleSubmit,
     formState: { errors },
   } = useForm<ResendVerificationValues>({
-    resolver: zodResolver(resendVerificationSchema),
+    resolver: localizedZodResolver(resendVerificationSchema),
     defaultValues: { email: defaultEmail },
   });
   const [status, setStatus] = useState<SendStatus>('idle');

@@ -3,7 +3,7 @@ import { getCurrentLocale, tFor } from '@/i18n';
 import { useI18n } from '@/i18n/useI18n';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import {
   createPlacement,
   listPlacements,
@@ -79,7 +79,7 @@ function PlacementEditRow({ ws, placement, onDone }: PlacementEditRowProps) {
     handleSubmit,
     formState: { errors },
   } = useForm<PlacementUpdateValues>({
-    resolver: zodResolver(placementUpdateSchema),
+    resolver: localizedZodResolver(placementUpdateSchema),
     defaultValues: placementDefaults(placement),
   });
   const options = statusOptions(PLACEMENT_TRANSITIONS, placement.status);
@@ -232,7 +232,7 @@ export function CampaignPlacementsPage() {
     reset,
     formState: { errors },
   } = useForm<PlacementCreateValues>({
-    resolver: zodResolver(placementCreateSchema),
+    resolver: localizedZodResolver(placementCreateSchema),
     defaultValues: placementCreateDefaults,
   });
 

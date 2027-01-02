@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { problemMessage } from '@/api/problem';
+import { translateValidationMessage } from './validate';
 import {
   formatDateTime,
   formatDateTimeWithZone,
@@ -407,5 +408,27 @@ describe('P2 加固：ao.lang 双源一致 / 语言检测边界 / 错误表对�
     expect(problemMessage('ANALYTICS_ANOMALY_NOT_FOUND', 404, undefined, 'en')).toBe(
       'Anomaly not found or you no longer have access.',
     );
+  });
+});
+
+describe('校验消息本地化（resolver 层；zh 原样）', () => {
+  it('精确表与模板规则（en）；zh 返回原值；未匹配原样返回', () => {
+    setCurrentLocale('en');
+    expect(translateValidationMessage('请输入邮箱')).toBe('Enter your email');
+    expect(translateValidationMessage('账号名称 最多 120 个字符')).toBe(
+      'Account name can be at most 120 characters',
+    );
+    expect(translateValidationMessage('请输入账号名称')).toBe('Enter the account name');
+    expect(translateValidationMessage('请输入 Campaign 名称')).toBe('Enter the Campaign name');
+    expect(translateValidationMessage('阶梯必须连续且不重叠（起始金额应等于上一档结束金额）')).toBe(
+      'Tiers must be contiguous and non-overlapping (the from amount must equal the previous tier end amount)',
+    );
+    expect(translateValidationMessage('Target Type 不是 NONE 时 Target Value 必填')).toBe(
+      'Target Value is required unless Target Type is NONE',
+    );
+    setCurrentLocale('zh-CN');
+    expect(translateValidationMessage('请输入邮箱')).toBe('请输入邮箱');
+    setCurrentLocale('en');
+    expect(translateValidationMessage('未知消息 xyz')).toBe('未知消息 xyz');
   });
 });

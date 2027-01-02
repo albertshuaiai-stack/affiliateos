@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { useI18n } from '@/i18n/useI18n';
 import { useNavigate } from 'react-router';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { useQueryClient } from '@tanstack/react-query';
 import { type Offer } from '@/api/affiliate';
 import { createCampaign, type TrafficSource } from '@/api/campaigns';
@@ -52,7 +52,7 @@ export function CampaignCreateForm({
     watch,
     formState: { errors, isDirty },
   } = useForm<CampaignCreateValues>({
-    resolver: zodResolver(campaignCreateSchema),
+    resolver: localizedZodResolver(campaignCreateSchema),
     defaultValues: campaignCreateDefaults,
   });
   const selectedOfferId = watch('offerId');

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createOffer, listOffers, listPrograms, type Program } from '@/api/affiliate';
 import { isApiError } from '@/api/problem';
@@ -70,7 +70,7 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
     handleSubmit,
     formState: { errors },
   } = useForm<OfferCreateValues>({
-    resolver: zodResolver(offerCreateSchema),
+    resolver: localizedZodResolver(offerCreateSchema),
     defaultValues: EMPTY_OFFER_FORM,
   });
   const availablePrograms = programs.filter((program) => program.status !== 'ARCHIVED');

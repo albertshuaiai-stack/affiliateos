@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createProgram,
@@ -57,7 +57,7 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
     handleSubmit,
     formState: { errors },
   } = useForm<ProgramCreateValues>({
-    resolver: zodResolver(programCreateSchema),
+    resolver: localizedZodResolver(programCreateSchema),
     defaultValues: {
       networkAccountId: '',
       name: '',

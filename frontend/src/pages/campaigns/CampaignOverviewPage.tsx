@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useI18n } from '@/i18n/useI18n';
 import { Link } from 'react-router';
 import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
+import { localizedZodResolver } from '@/i18n/zodResolver';
 import { useQueryClient } from '@tanstack/react-query';
 import { updateCampaign } from '@/api/campaigns';
 import { isApiError } from '@/api/problem';
@@ -54,7 +54,7 @@ export function CampaignOverviewPage() {
     watch,
     formState: { errors, isDirty },
   } = useForm<CampaignUpdateValues>({
-    resolver: zodResolver(campaignUpdateSchema),
+    resolver: localizedZodResolver(campaignUpdateSchema),
     defaultValues: campaignUpdateDefaults(campaign),
   });
   const targetType = watch('targetType');
