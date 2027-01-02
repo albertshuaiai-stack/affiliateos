@@ -40,9 +40,14 @@ import java.util.UUID;
  * Phase B scope: read/list (list omits analysis/expected impact/execution
  * result), business-history events, and record-level human acceptance or
  * rejection of a PROPOSED decision. Acceptance/rejection is a recorded human
- * decision only: NO approval row is created, NO execution, verification or
- * evaluation runs (those belong to Phase C / 4.8.7 execution service). The
- * requester cannot accept or reject their own decision (four-eyes).
+ * decision only ("accepted (record only)"): NO approval row is created,
+ * approvalStatus is not touched, NO execution/verification/evaluation runs, and
+ * executionAuthorized stays false - status=APPROVED is NOT an execution
+ * authorization (execution is gated only by an approved approval record + the
+ * Phase C 6 pre-execution checks). The requester cannot accept or reject their
+ * own decision (four-eyes); this control does not replace independent review by
+ * an authorized approver. Read access to the Decision domain is ai:approve only
+ * (ai:read never grants Decision access).
  */
 @Service
 public class AiDecisionService {
@@ -238,6 +243,8 @@ public class AiDecisionService {
                         "statusFrom", from.name(),
                         "statusTo", decision.getStatus().name(),
                         "policyVersion", decision.getPolicyVersion(),
+                        "recordOnly", true,
+                        "executionAuthorized", decision.isExecutionAuthorized(),
                         "trigger", "HUMAN"));
         metrics.decision(accept ? "ACCEPTED" : "HUMAN_REJECTED");
         return AiViews.DecisionDetail.from(decision);

@@ -294,32 +294,47 @@ public class AiDecision {
     }
 
     /**
-     * 4.8.7 Phase B record-level human acceptance (no approval row is created and
-     * nothing is executed): allowed from PROPOSED only; a decision whose policy
-     * requires approval records approvalStatus APPROVED. Execution, verification
-     * and evaluation stay in Phase C.
+     * 4.8.7 Phase B record-level human acceptance: "accepted (record only)". Allowed
+     * from PROPOSED only. It is NOT an execution authorization: no approval row is
+     * created, approvalStatus is left untouched (it only reflects real approval
+     * records), nothing is executed, and {@link #isExecutionAuthorized()} stays
+     * false. Execution/verification/evaluation belong to Phase C and must be gated
+     * by an actual approved approval record (not by status/approvalStatus alone).
      */
     public void recordAcceptance(Instant now) {
         if (status != Status.PROPOSED) {
             throw new IllegalStateException("Decision cannot be accepted in status " + status);
         }
-        if (approvalRequirement == ApprovalRequirement.REQUIRED) {
-            this.approvalStatus = ApprovalStatus.APPROVED;
-        }
         this.status = Status.APPROVED;
         this.updatedAt = now;
     }
 
-    /** 4.8.7 Phase B record-level human rejection (from PROPOSED only; nothing is executed). */
+    /** 4.8.7 Phase B record-level human rejection (from PROPOSED only; no approval row, nothing executed). */
     public void recordRejection(Instant now) {
         if (status != Status.PROPOSED) {
             throw new IllegalStateException("Decision cannot be rejected in status " + status);
         }
-        if (approvalRequirement == ApprovalRequirement.REQUIRED) {
-            this.approvalStatus = ApprovalStatus.REJECTED;
-        }
         this.status = Status.REJECTED;
         this.updatedAt = now;
+    }
+
+    /**
+     * Information only (4.8.8): true only when a real approval record is bound
+     * (approvalId set) and approved while the decision is APPROVED. Record-level
+     * Phase B acceptance (no approvalId) is never execution-authorized. The Phase C
+     * execution service must still validate the approval row itself (APPROVED, not
+     * expired, not consumed, digest bound) plus the 6 pre-execution checks; it must
+     * never authorize execution from status/approvalStatus alone.
+     */
+    public boolean isExecutionAuthorized() {
+        return approvalId != null
+                && approvalStatus == ApprovalStatus.APPROVED
+                && status == Status.APPROVED;
+    }
+
+    /** True when the current APPROVED/REJECTED status came from a record-level (no approval record) decision. */
+    public boolean isRecordOnlyAcceptance() {
+        return approvalId == null && (status == Status.APPROVED || status == Status.REJECTED);
     }
 
     public void startExecution(Instant now) {

@@ -392,6 +392,12 @@ class AiCallbackPostgresIntegrationTests {
         assertEquals(1, count("SELECT COUNT(*) FROM ai_decision_events WHERE decision_id = ? AND event_type = 'CREATED'",
                 UUID.fromString(decision.get("id").toString())));
         assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AI_DECISION_CREATED'", seed.workspaceId()));
+        // Audit metadata is redacted: no objective/model text and no raw action params.
+        String createdMetadata = jdbc.queryForObject(
+                "SELECT metadata::text FROM audit_logs WHERE workspace_id = ? AND action = 'AI_DECISION_CREATED'",
+                String.class, seed.workspaceId());
+        assertTrue(!createdMetadata.contains("Optimize budget"), "objective/model text must not be in audit metadata");
+        assertTrue(!createdMetadata.contains("\"budget\""), "raw action params must not be in audit metadata");
         assertEquals(1, count("SELECT decision_count FROM agent_runs WHERE id = ?", seed.runId()));
         assertEquals(0, count("SELECT COUNT(*) FROM agent_approvals WHERE workspace_id = ?", seed.workspaceId()),
                 "Phase B never creates approval rows");
@@ -411,7 +417,8 @@ class AiCallbackPostgresIntegrationTests {
         String body = callbackBody("SUCCEEDED", "{\"summary\":\"ok\"}", null, "[]", "[]",
                 "[{\"actionType\":\"campaign.budget.update\",\"target\":{},\"params\":{\"budget\":1},"
                         + "\"objective\":\"valid proposal\"},"
-                        + "{\"actionType\":\"campaign.unknown.action\",\"target\":{},\"params\":{},\"objective\":\"unknown\"}]");
+                        + "{\"actionType\":\"campaign.unknown.action\",\"target\":{},\"params\":{},"
+                        + "\"objective\":\"hidden objective text\"}]");
 
         MvcResult result = call(seed.runId(), body).andExpect(status().isOk()).andReturn();
         Map<String, Object> response = parse(result);
@@ -432,7 +439,33 @@ class AiCallbackPostgresIntegrationTests {
                 String.class, seed.workspaceId());
         assertTrue(metadata.contains("AI_DECISION_ACTION_NOT_ALLOWED"));
         assertTrue(metadata.contains("campaign.unknown.action"));
+        assertTrue(!metadata.contains("hidden objective text"),
+                "the proposal objective text is not copied into audit metadata");
+        assertTrue(!metadata.contains("hidden"), "neither is any fragment of the objective text");
         assertEquals(1, count("SELECT decision_count FROM agent_runs WHERE id = ?", seed.runId()));
+        // A policy-rejected proposal does not change the run/task terminal state (the run succeeded;
+        // the proposal is simply not convertible into a Decision).
+        assertEquals("SUCCEEDED", jdbc.queryForObject("SELECT status FROM agent_runs WHERE id = ?", String.class, seed.runId()));
+        assertEquals("SUCCEEDED", jdbc.queryForObject("SELECT status FROM agent_tasks WHERE id = ?", String.class, seed.taskId()));
+    }
+
+    @Test
+    void sameActionAtDifferentProposalIndicesCreatesDistinctDecisions() throws Exception {
+        Seed seed = seed();
+        String proposal = "{\"actionType\":\"campaign.budget.update\",\"target\":{},\"params\":{\"budget\":1},"
+                + "\"objective\":\"same action twice\"}";
+        String body = callbackBody("SUCCEEDED", "{\"summary\":\"ok\"}", null, "[]", "[]",
+                "[" + proposal + "," + proposal + "]");
+
+        MvcResult result = call(seed.runId(), body).andExpect(status().isOk()).andReturn();
+        Map<String, Object> response = parse(result);
+        assertEquals(2, ((Number) response.get("decisionsCreated")).intValue(),
+                "dedupe_key includes the proposal index: two proposals are two Decisions (1:1)");
+        assertEquals(0, ((Number) response.get("decisionsDuplicate")).intValue());
+        assertEquals(2, count("SELECT COUNT(*) FROM ai_decisions WHERE workspace_id = ?", seed.workspaceId()));
+        assertEquals(2, count("SELECT COUNT(DISTINCT dedupe_key) FROM ai_decisions WHERE workspace_id = ?", seed.workspaceId()));
+        assertEquals(2, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AI_DECISION_CREATED'", seed.workspaceId()));
+        assertEquals(2, count("SELECT decision_count FROM agent_runs WHERE id = ?", seed.runId()));
     }
 
     @Test

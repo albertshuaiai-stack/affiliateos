@@ -1,5 +1,6 @@
 package com.affiliateos.backend.ai.application;
 
+import com.affiliateos.backend.ai.application.AiExceptions.InvalidAiDecisionStateException;
 import com.affiliateos.backend.ai.application.HttpAgentRuntimeClient;
 import com.affiliateos.backend.authorization.domain.Role;
 import com.affiliateos.backend.authorization.infrastructure.RoleRepository;
@@ -49,8 +50,15 @@ import java.time.Instant;
 import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -113,6 +121,8 @@ class AiDecisionPostgresIntegrationTests {
     private RoleRepository roleRepository;
     @Autowired
     private PasswordEncoder passwordEncoder;
+    @Autowired
+    private AiDecisionService decisionService;
 
     @Test
     void decisionListDetailEventsAndPermissions() throws Exception {
@@ -323,7 +333,8 @@ class AiDecisionPostgresIntegrationTests {
         assertEquals("PROPOSED", jdbc.queryForObject(
                 "SELECT status FROM ai_decisions WHERE id = ?", String.class, UUID.fromString(acceptedId)));
 
-        // ADMIN accepts: recorded only - APPROVED + approvalStatus APPROVED, NOT executed.
+        // ADMIN accepts: recorded only - APPROVED = "accepted (record only)"; approvalStatus is
+        // untouched (no approval record exists), executionAuthorized stays false, NOT executed.
         mockMvc.perform(post(BASE + "/ai-decisions/{decisionId}/accept", workspace.getId(), acceptedId)
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(admin))
                         .contentType(MediaType.APPLICATION_JSON)
@@ -331,9 +342,19 @@ class AiDecisionPostgresIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.summary.status").value("APPROVED"))
-                .andExpect(jsonPath("$.summary.approvalStatus").value("APPROVED"))
-                .andExpect(jsonPath("$.summary.executionStatus").value("NOT_STARTED"));
+                .andExpect(jsonPath("$.summary.approvalStatus").value("PENDING"))
+                .andExpect(jsonPath("$.summary.executionStatus").value("NOT_STARTED"))
+                .andExpect(jsonPath("$.summary.executionAuthorized").value(false))
+                .andExpect(jsonPath("$.summary.recordOnlyAcceptance").value(true));
         assertEquals(1, auditCount(workspace.getId(), "AI_DECISION_ACCEPTED"));
+        // Audit metadata never carries the note text (redaction) and marks the record-only mode.
+        String acceptMetadata = jdbc.queryForObject(
+                "SELECT metadata::text FROM audit_logs WHERE workspace_id = ? AND action = 'AI_DECISION_ACCEPTED'",
+                String.class, workspace.getId());
+        assertTrue(!acceptMetadata.contains("looks good"), "accept note must not be in audit metadata");
+        assertTrue(acceptMetadata.contains("recordOnly"));
+        assertTrue(acceptMetadata.contains("\"executionAuthorized\": false")
+                || acceptMetadata.contains("\"executionAuthorized\":false"));
         assertEquals(2, eventCount(acceptedId), "CREATED + PHASE_B_ACCEPTANCE comment");
         assertEquals(0, count("SELECT COUNT(*) FROM agent_approvals WHERE workspace_id = ?", workspace.getId()),
                 "Phase B never creates approval rows");
@@ -361,9 +382,16 @@ class AiDecisionPostgresIntegrationTests {
                         .content("{\"note\":\"too risky\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.summary.status").value("REJECTED"))
-                .andExpect(jsonPath("$.summary.approvalStatus").value("REJECTED"))
-                .andExpect(jsonPath("$.summary.executionStatus").value("NOT_STARTED"));
+                .andExpect(jsonPath("$.summary.approvalStatus").value("PENDING"))
+                .andExpect(jsonPath("$.summary.executionStatus").value("NOT_STARTED"))
+                .andExpect(jsonPath("$.summary.executionAuthorized").value(false))
+                .andExpect(jsonPath("$.summary.recordOnlyAcceptance").value(true));
         assertEquals(1, auditCount(workspace.getId(), "AI_DECISION_REJECTED"));
+        String rejectMetadata = jdbc.queryForObject(
+                "SELECT metadata::text FROM audit_logs WHERE workspace_id = ? AND action = 'AI_DECISION_REJECTED'",
+                String.class, workspace.getId());
+        assertTrue(!rejectMetadata.contains("too risky"), "reject note must not be in audit metadata");
+        assertTrue(rejectMetadata.contains("recordOnly"));
         mockMvc.perform(post(BASE + "/ai-decisions/{decisionId}/reject", workspace.getId(), rejectedId)
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(admin)))
                 .andExpect(status().isOk())
@@ -381,7 +409,9 @@ class AiDecisionPostgresIntegrationTests {
                 .andExpect(jsonPath("$.summary.status").value("APPROVED"))
                 .andExpect(jsonPath("$.summary.approvalStatus").value("NOT_REQUIRED"))
                 .andExpect(jsonPath("$.summary.operationClass").value("PREPARE"))
-                .andExpect(jsonPath("$.summary.riskLevel").value("LOW"));
+                .andExpect(jsonPath("$.summary.riskLevel").value("LOW"))
+                .andExpect(jsonPath("$.summary.executionAuthorized").value(false))
+                .andExpect(jsonPath("$.summary.recordOnlyAcceptance").value(true));
 
         // Note > 500 characters -> 400 VALIDATION_FAILED, decision unchanged.
         mockMvc.perform(post(BASE + "/ai-decisions/{decisionId}/accept", workspace.getId(), prepareNoteTooLong)
@@ -398,6 +428,61 @@ class AiDecisionPostgresIntegrationTests {
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(admin)))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("AI_DECISION_NOT_FOUND"));
+    }
+
+    @Test
+    void concurrentAcceptAndRejectOnlyOneWinsAndAuditOnce() throws Exception {
+        Workspace workspace = createWorkspace("ai-decision-race");
+        UserAccount owner = createActiveUser("owner");
+        createMembership(owner, workspace, "OWNER");
+        UserAccount adminA = createActiveUser("admina");
+        createMembership(adminA, workspace, "ADMIN");
+        UserAccount adminB = createActiveUser("adminb");
+        createMembership(adminB, workspace, "ADMIN");
+        RunSeed seed = seedRun(workspace, owner);
+        callback(seed, "SUCCEEDED", "{\"summary\":\"ok\"}",
+                "[{\"actionType\":\"campaign.budget.update\",\"target\":{},\"params\":{\"budget\":1},"
+                        + "\"objective\":\"race\"}]")
+                .andExpect(status().isOk());
+        UUID decisionId = UUID.fromString(jdbc.queryForObject(
+                "SELECT id::text FROM ai_decisions WHERE workspace_id = ?", String.class, workspace.getId()));
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch start = new CountDownLatch(1);
+        Callable<String> accept = () -> {
+            start.await();
+            try {
+                decisionService.accept(workspace.getId(), adminA.getId(), decisionId, null);
+                return "WON";
+            } catch (InvalidAiDecisionStateException exception) {
+                return "CONFLICT";
+            }
+        };
+        Callable<String> reject = () -> {
+            start.await();
+            try {
+                decisionService.reject(workspace.getId(), adminB.getId(), decisionId, null);
+                return "WON";
+            } catch (InvalidAiDecisionStateException exception) {
+                return "CONFLICT";
+            }
+        };
+        Future<String> first = pool.submit(accept);
+        Future<String> second = pool.submit(reject);
+        start.countDown();
+        List<String> outcomes = List.of(first.get(20, TimeUnit.SECONDS), second.get(20, TimeUnit.SECONDS));
+        pool.shutdownNow();
+
+        assertEquals(1, outcomes.stream().filter("WON"::equals).count(),
+                "exactly one of accept/reject wins under the workspace lock");
+        assertEquals(1, outcomes.stream().filter("CONFLICT"::equals).count(),
+                "the loser gets 409 INVALID_AI_DECISION_STATE");
+        String status = jdbc.queryForObject(
+                "SELECT status FROM ai_decisions WHERE id = ?", String.class, decisionId);
+        assertTrue("APPROVED".equals(status) || "REJECTED".equals(status));
+        assertEquals(1, auditCount(workspace.getId(), "AI_DECISION_ACCEPTED")
+                        + auditCount(workspace.getId(), "AI_DECISION_REJECTED"),
+                "only the winning transition is audited once");
     }
 
     // --------------------------------------------------------------- helpers

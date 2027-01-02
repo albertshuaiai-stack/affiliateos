@@ -445,9 +445,11 @@ class AiDomainStateMachineTests {
 
         required.recordAcceptance(T0);
         assertEquals(AiDecision.Status.APPROVED, required.getStatus());
-        assertEquals(AiDecision.ApprovalStatus.APPROVED, required.getApprovalStatus(),
-                "record-level acceptance records the approval status without an approval row");
+        assertEquals(AiDecision.ApprovalStatus.PENDING, required.getApprovalStatus(),
+                "record-level acceptance is NOT an approval record: approvalStatus is untouched");
         assertEquals(AiDecision.ExecutionStatus.NOT_STARTED, required.getExecutionStatus(), "nothing is executed");
+        assertTrue(!required.isExecutionAuthorized(), "status=APPROVED from a record-level accept never authorizes execution");
+        assertTrue(required.isRecordOnlyAcceptance());
         assertThrows(IllegalStateException.class, () -> required.recordAcceptance(T0));
         assertThrows(IllegalStateException.class, () -> required.recordRejection(T0));
 
@@ -459,7 +461,10 @@ class AiDomainStateMachineTests {
                 AiDecision.ApprovalRequirement.REQUIRED, SHA, "v1", USER, SHA, null, "CAMPAIGN", null, USER), T0);
         rejected.recordRejection(T0);
         assertEquals(AiDecision.Status.REJECTED, rejected.getStatus());
-        assertEquals(AiDecision.ApprovalStatus.REJECTED, rejected.getApprovalStatus());
+        assertEquals(AiDecision.ApprovalStatus.PENDING, rejected.getApprovalStatus(),
+                "record-level rejection is NOT an approval decision: approvalStatus is untouched");
+        assertTrue(!rejected.isExecutionAuthorized());
+        assertTrue(rejected.isRecordOnlyAcceptance());
         assertThrows(IllegalStateException.class, () -> rejected.recordRejection(T0));
         assertThrows(IllegalStateException.class, () -> rejected.recordAcceptance(T0));
 
@@ -472,6 +477,8 @@ class AiDomainStateMachineTests {
         prepare.recordAcceptance(T0);
         assertEquals(AiDecision.Status.APPROVED, prepare.getStatus());
         assertEquals(AiDecision.ApprovalStatus.NOT_REQUIRED, prepare.getApprovalStatus());
+        assertTrue(!prepare.isExecutionAuthorized(), "no approval record => never execution-authorized");
+        assertTrue(prepare.isRecordOnlyAcceptance());
     }
 
     // ------------------------------------------------------------ pricing

@@ -318,6 +318,8 @@ public final class AiViews {
             String targetResourceType,
             UUID targetResourceId,
             BigDecimal confidence,
+            boolean executionAuthorized,
+            boolean recordOnlyAcceptance,
             Instant createdAt,
             Instant updatedAt
     ) {
@@ -331,6 +333,7 @@ public final class AiViews {
                     decision.getExecutionStatus().name(), decision.getStatus().name(),
                     decision.getPolicyVersion(), decision.getTargetResourceType(),
                     decision.getTargetResourceId(), decision.getConfidence(),
+                    decision.isExecutionAuthorized(), decision.isRecordOnlyAcceptance(),
                     decision.getCreatedAt(), decision.getUpdatedAt());
         }
     }
