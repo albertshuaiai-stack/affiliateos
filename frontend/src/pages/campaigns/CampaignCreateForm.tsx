@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { useNavigate } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -37,6 +38,7 @@ export function CampaignCreateForm({
   sources,
   onCancel,
 }: CampaignCreateFormProps) {
+  const { t } = useI18n();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [submitting, setSubmitting] = useState(false);
@@ -71,7 +73,7 @@ export function CampaignCreateForm({
       reset(campaignCreateDefaults);
       navigate(`/w/${workspaceId}/campaigns/${created.id}`, { state: { created: true } });
     } catch (error) {
-      setSubmitError(isApiError(error) ? error.message : '创建 Campaign 失败，请稍后重试');
+      setSubmitError(isApiError(error) ? error.message : t('campaign.create.failed'));
     } finally {
       setSubmitting(false);
     }
@@ -81,18 +83,13 @@ export function CampaignCreateForm({
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">Campaign 信息</h2>
+          <h2 className="text-base font-semibold">{t('campaign.create.title')}</h2>
         </CardTitle>
-        <p className="text-sm text-muted-foreground">
-          创建后会自动关联该 Offer、创建默认 Ad Group（默认名 Main）并写入标签；新 Campaign
-          为草稿状态，Launch Task 成功后才会启用。
-        </p>
+        <p className="text-sm text-muted-foreground">{t('campaign.create.desc')}</p>
       </CardHeader>
       <CardContent>
         {activeOffers.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            没有可用的 Offer（仅非归档的可选），请先在 Affiliate → Offers 创建 / 启用 Offer。
-          </p>
+          <p className="text-sm text-muted-foreground">{t('campaign.create.noOffers')}</p>
         ) : (
           <form
             onSubmit={(event) => {
@@ -113,7 +110,7 @@ export function CampaignCreateForm({
                   },
                 })}
               >
-                <option value="">请选择 Offer（仅非归档）</option>
+                <option value="">{t('campaign.create.offerPlaceholder')}</option>
                 {activeOffers.map((offer) => (
                   <option key={offer.id} value={offer.id}>
                     {offer.name}
@@ -124,15 +121,15 @@ export function CampaignCreateForm({
               <FieldError id="cc-offer-error" message={errors.offerId?.message} />
               {selectedOffer ? (
                 <p className="text-xs text-muted-foreground">
-                  Offer 国家：
+                  {t('campaign.create.offerCountries')}
                   {offerCountries.length > 0
                     ? offerCountries.join(', ')
-                    : '未限制（任意两位国家代码）'}
+                    : t('campaign.create.anyCountry')}
                 </p>
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cc-name">Campaign 名称</Label>
+              <Label htmlFor="cc-name">{t('campaign.create.name')}</Label>
               <Input
                 id="cc-name"
                 maxLength={160}
@@ -143,11 +140,11 @@ export function CampaignCreateForm({
               <FieldError id="cc-name-error" message={errors.name?.message} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cc-code">Code（可选）</Label>
+              <Label htmlFor="cc-code">{t('campaign.create.code')}</Label>
               <Input
                 id="cc-code"
                 maxLength={60}
-                placeholder="留空自动生成（小写字母 / 数字 / _ / -）"
+                placeholder={t('campaign.create.codePlaceholder')}
                 aria-invalid={errors.code ? true : undefined}
                 aria-describedby={errors.code ? 'cc-code-error' : undefined}
                 {...register('code')}
@@ -163,7 +160,7 @@ export function CampaignCreateForm({
                   aria-describedby={errors.country ? 'cc-country-error' : undefined}
                   {...register('country')}
                 >
-                  <option value="">请选择 Country（∈ Offer 国家）</option>
+                  <option value="">{t('campaign.create.countryPlaceholder')}</option>
                   {offerCountries.map((code) => (
                     <option key={code} value={code}>
                       {code}
@@ -174,7 +171,7 @@ export function CampaignCreateForm({
                 <Input
                   id="cc-country"
                   maxLength={2}
-                  placeholder="两位国家代码，如 US"
+                  placeholder={t('campaign.create.countryInputPlaceholder')}
                   aria-invalid={errors.country ? true : undefined}
                   aria-describedby={errors.country ? 'cc-country-error' : undefined}
                   {...register('country')}
@@ -183,7 +180,7 @@ export function CampaignCreateForm({
               <FieldError id="cc-country-error" message={errors.country?.message} />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="cc-description">描述（可选）</Label>
+              <Label htmlFor="cc-description">{t('campaign.create.description')}</Label>
               <Textarea
                 id="cc-description"
                 maxLength={2000}
@@ -194,7 +191,7 @@ export function CampaignCreateForm({
               <FieldError id="cc-description-error" message={errors.description?.message} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cc-language">语言（可选）</Label>
+              <Label htmlFor="cc-language">{t('campaign.create.language')}</Label>
               <Input
                 id="cc-language"
                 maxLength={10}
@@ -206,11 +203,11 @@ export function CampaignCreateForm({
               <FieldError id="cc-language-error" message={errors.language?.message} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cc-budget">Daily Budget（可选）</Label>
+              <Label htmlFor="cc-budget">{t('campaign.create.budget')}</Label>
               <Input
                 id="cc-budget"
                 inputMode="decimal"
-                placeholder="≥0，最多 6 位小数"
+                placeholder={t('campaign.create.budgetPlaceholder')}
                 aria-invalid={errors.dailyBudget ? true : undefined}
                 aria-describedby={errors.dailyBudget ? 'cc-budget-error' : undefined}
                 {...register('dailyBudget')}
@@ -218,11 +215,11 @@ export function CampaignCreateForm({
               <FieldError id="cc-budget-error" message={errors.dailyBudget?.message} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cc-currency">预算币种（可选）</Label>
+              <Label htmlFor="cc-currency">{t('campaign.create.currency')}</Label>
               <Input
                 id="cc-currency"
                 maxLength={3}
-                placeholder="三位币种代码，如 USD"
+                placeholder={t('campaign.create.currencyPlaceholder')}
                 aria-invalid={errors.budgetCurrency ? true : undefined}
                 aria-describedby={errors.budgetCurrency ? 'cc-currency-error' : undefined}
                 {...register('budgetCurrency')}
@@ -255,7 +252,11 @@ export function CampaignCreateForm({
                 inputMode="decimal"
                 readOnly={targetType === 'NONE'}
                 className={targetType === 'NONE' ? 'bg-muted/50' : undefined}
-                placeholder={targetType === 'NONE' ? '目标类型为「无」时必须留空' : '必填，≥0'}
+                placeholder={
+                  targetType === 'NONE'
+                    ? t('campaign.create.targetMustBeEmpty')
+                    : t('campaign.create.targetPlaceholder')
+                }
                 aria-invalid={errors.targetValue ? true : undefined}
                 aria-describedby={errors.targetValue ? 'cc-target-value-error' : undefined}
                 {...register('targetValue')}
@@ -263,7 +264,7 @@ export function CampaignCreateForm({
               <FieldError id="cc-target-value-error" message={errors.targetValue?.message} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cc-start-date">开始日期（可选）</Label>
+              <Label htmlFor="cc-start-date">{t('campaign.create.startDate')}</Label>
               <Input
                 id="cc-start-date"
                 type="date"
@@ -274,7 +275,7 @@ export function CampaignCreateForm({
               <FieldError id="cc-start-date-error" message={errors.startDate?.message} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cc-end-date">结束日期（可选）</Label>
+              <Label htmlFor="cc-end-date">{t('campaign.create.endDate')}</Label>
               <Input
                 id="cc-end-date"
                 type="date"
@@ -285,10 +286,10 @@ export function CampaignCreateForm({
               <FieldError id="cc-end-date-error" message={errors.endDate?.message} />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="cc-tags">标签（可选）</Label>
+              <Label htmlFor="cc-tags">{t('campaign.create.tags')}</Label>
               <Input
                 id="cc-tags"
-                placeholder="如 brand-a, q4_us（逗号/空格分隔，最多 20 个，小写字母 / 数字 / _ / -）"
+                placeholder={t('campaign.create.tagsPlaceholder')}
                 aria-invalid={errors.tags ? true : undefined}
                 aria-describedby={errors.tags ? 'cc-tags-error' : undefined}
                 {...register('tags')}
@@ -296,11 +297,11 @@ export function CampaignCreateForm({
               <FieldError id="cc-tags-error" message={errors.tags?.message} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cc-adgroup-name">Ad Group 名称（可选）</Label>
+              <Label htmlFor="cc-adgroup-name">{t('campaign.create.adGroupName')}</Label>
               <Input
                 id="cc-adgroup-name"
                 maxLength={160}
-                placeholder="默认 Main"
+                placeholder={t('campaign.create.adGroupPlaceholder')}
                 aria-invalid={errors.adGroupName ? true : undefined}
                 aria-describedby={errors.adGroupName ? 'cc-adgroup-name-error' : undefined}
                 {...register('adGroupName')}
@@ -308,7 +309,7 @@ export function CampaignCreateForm({
               <FieldError id="cc-adgroup-name-error" message={errors.adGroupName?.message} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="cc-traffic-source">流量源</Label>
+              <Label htmlFor="cc-traffic-source">{t('campaign.common.trafficSource')}</Label>
               <Select
                 id="cc-traffic-source"
                 aria-describedby={errors.trafficSourceCode ? 'cc-traffic-source-error' : undefined}
@@ -336,10 +337,10 @@ export function CampaignCreateForm({
             ) : null}
             <div className="flex gap-2 sm:col-span-2">
               <Button type="submit" loading={submitting}>
-                创建 Campaign
+                {t('campaign.create.submit')}
               </Button>
               <Button type="button" variant="outline" onClick={onCancel}>
-                取消
+                {t('campaign.create.cancel')}
               </Button>
             </div>
           </form>
