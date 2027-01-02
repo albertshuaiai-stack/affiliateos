@@ -1,4 +1,5 @@
 import type { DecimalValue } from '@/api/tracking';
+import { getCurrentLocale } from '@/i18n';
 
 /** 4.6 Tracking 展示辅助（纯函数，不做金额/指标计算）。 */
 export const CONVERSION_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'REVERSED'] as const;
@@ -13,9 +14,19 @@ export const ATTRIBUTION_LEVEL_LABELS: Record<string, string> = {
   NONE: '无归因',
 };
 
+const ATTRIBUTION_LEVEL_LABELS_EN: Record<string, string> = {
+  AD: 'Ad',
+  CLICK: 'Click',
+  ADGROUP: 'Ad group',
+  CAMPAIGN: 'Campaign',
+  NONE: 'No attribution',
+};
+
 export function attributionLevelLabel(value: string | null | undefined): string {
   if (!value) return '—';
-  return ATTRIBUTION_LEVEL_LABELS[value] ?? value;
+  const map =
+    getCurrentLocale() === 'zh-CN' ? ATTRIBUTION_LEVEL_LABELS : ATTRIBUTION_LEVEL_LABELS_EN;
+  return map[value] ?? value;
 }
 
 /** 金额/指标展示：null/空 → '—'；不换算、不四舍五入（后端 BigDecimal 以字符串为准）。 */

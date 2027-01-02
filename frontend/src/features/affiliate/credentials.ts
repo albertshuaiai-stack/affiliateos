@@ -1,3 +1,4 @@
+import { getCurrentLocale, tFor } from '@/i18n';
 export interface CredentialRow {
   key: string;
   value: string;
@@ -18,17 +19,19 @@ export function buildCredentialsPayload(rows: CredentialRow[]): CredentialPayloa
     const key = row.key.trim();
     const value = row.value;
     if (key === '' && value === '') continue;
-    if (key === '') return { ok: false, error: '凭证字段名不能为空' };
-    if (value === '') return { ok: false, error: `「${key}」的值不能为空` };
-    if (key.length > 64) return { ok: false, error: '凭证字段名最多 64 个字符' };
-    if (value.length > 4096) return { ok: false, error: `「${key}」的值最多 4096 个字符` };
+    if (key === '') return { ok: false, error: tFor(getCurrentLocale(), 'cred.nameEmpty') };
+    if (value === '')
+      return { ok: false, error: tFor(getCurrentLocale(), 'cred.valueEmpty', { key }) };
+    if (key.length > 64) return { ok: false, error: tFor(getCurrentLocale(), 'cred.nameTooLong') };
+    if (value.length > 4096)
+      return { ok: false, error: tFor(getCurrentLocale(), 'cred.valueTooLong', { key }) };
     if (Object.prototype.hasOwnProperty.call(payload, key)) {
-      return { ok: false, error: `凭证字段名不能重复：${key}` };
+      return { ok: false, error: tFor(getCurrentLocale(), 'cred.duplicate', { key }) };
     }
     payload[key] = value;
     count += 1;
   }
-  if (count === 0) return { ok: false, error: '请至少填写一个凭证字段' };
-  if (count > 32) return { ok: false, error: '凭证字段不能超过 32 个' };
+  if (count === 0) return { ok: false, error: tFor(getCurrentLocale(), 'cred.minFields') };
+  if (count > 32) return { ok: false, error: tFor(getCurrentLocale(), 'cred.maxFields') };
   return { ok: true, payload };
 }

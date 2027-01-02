@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { useForm, useFieldArray } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useQueryClient } from '@tanstack/react-query';
@@ -49,6 +50,7 @@ export function RuleForm({
   onSaved,
   onCancel,
 }: RuleFormProps) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
@@ -92,14 +94,14 @@ export function RuleForm({
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
       if (ruleId) {
         reset(toRuleFormValues(saved));
-        toast.success('已保存。');
+        toast.success(t('affiliate.offer.saved'));
       } else {
         reset(defaultValues);
-        toast.success(`已创建（${ruleTypeLabel(saved.ruleType)}）。`);
+        toast.success(t('affiliate.ruleForm.created', { type: ruleTypeLabel(saved.ruleType) }));
       }
       onSaved?.(saved);
     } catch (error) {
-      setSubmitError(isApiError(error) ? error.message : '保存失败，请稍后重试');
+      setSubmitError(isApiError(error) ? error.message : t('affiliate.common.saveFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -115,7 +117,7 @@ export function RuleForm({
     >
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="space-y-1.5">
-          <Label htmlFor="rule-type">规则类型</Label>
+          <Label htmlFor="rule-type">{t('affiliate.ruleForm.type')}</Label>
           <Select
             id="rule-type"
             value={ruleType}
@@ -133,12 +135,18 @@ export function RuleForm({
         {tiered ? null : (
           <div className="space-y-1.5">
             <Label htmlFor="rule-rate">
-              {ruleType === 'PERCENTAGE' ? '费率（%，>0 且 ≤100）' : '固定金额（每笔，>0）'}
+              {ruleType === 'PERCENTAGE'
+                ? t('affiliate.ruleForm.ratePercent')
+                : t('affiliate.ruleForm.rateFixed')}
             </Label>
             <Input
               id="rule-rate"
               inputMode="decimal"
-              placeholder={ruleType === 'PERCENTAGE' ? '例如 12.5' : '例如 25'}
+              placeholder={
+                ruleType === 'PERCENTAGE'
+                  ? t('affiliate.ruleForm.ratePercentPlaceholder')
+                  : t('affiliate.ruleForm.rateFixedPlaceholder')
+              }
               aria-invalid={errors.rate ? true : undefined}
               aria-describedby={errors.rate ? 'rule-rate-error' : undefined}
               {...register('rate')}
@@ -151,7 +159,7 @@ export function RuleForm({
           </div>
         )}
         <div className="space-y-1.5">
-          <Label htmlFor="rule-currency">币种（ISO-4217）</Label>
+          <Label htmlFor="rule-currency">{t('affiliate.ruleForm.currency')}</Label>
           <Input
             id="rule-currency"
             maxLength={3}
@@ -167,7 +175,7 @@ export function RuleForm({
           ) : null}
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="rule-effective-from">生效日期</Label>
+          <Label htmlFor="rule-effective-from">{t('affiliate.rule.field.effectiveFrom')}</Label>
           <Input
             id="rule-effective-from"
             type="date"
@@ -182,7 +190,7 @@ export function RuleForm({
           ) : null}
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="rule-effective-to">结束日期（可选）</Label>
+          <Label htmlFor="rule-effective-to">{t('affiliate.ruleForm.effectiveToOptional')}</Label>
           <Input
             id="rule-effective-to"
             type="date"
@@ -201,9 +209,7 @@ export function RuleForm({
       {tiered ? (
         <div className="space-y-2 rounded-md border p-3">
           <div className="flex items-center justify-between">
-            <p className="text-sm font-medium">
-              阶梯（按起始金额升序，连续不重叠；仅最后一档可留空结束金额）
-            </p>
+            <p className="text-sm font-medium">{t('affiliate.ruleForm.tiersDesc')}</p>
             <Button
               type="button"
               variant="outline"
@@ -211,7 +217,7 @@ export function RuleForm({
               disabled={fields.length >= 20}
               onClick={() => append({ fromAmount: '', toAmount: '', rate: '' })}
             >
-              添加阶梯
+              {t('affiliate.ruleForm.addTier')}
             </Button>
           </div>
           {fields.map((field, index) => {
@@ -225,7 +231,9 @@ export function RuleForm({
               <div key={field.id} className="space-y-1">
                 <div className="flex flex-wrap items-end gap-2">
                   <div className="w-36 space-y-1">
-                    <Label htmlFor={`rule-tier-from-${index}`}>第 {index + 1} 档起始金额</Label>
+                    <Label htmlFor={`rule-tier-from-${index}`}>
+                      {t('affiliate.ruleForm.tierFrom', { n: index + 1 })}
+                    </Label>
                     <Input
                       id={`rule-tier-from-${index}`}
                       inputMode="decimal"
@@ -234,16 +242,20 @@ export function RuleForm({
                     />
                   </div>
                   <div className="w-36 space-y-1">
-                    <Label htmlFor={`rule-tier-to-${index}`}>第 {index + 1} 档结束金额</Label>
+                    <Label htmlFor={`rule-tier-to-${index}`}>
+                      {t('affiliate.ruleForm.tierTo', { n: index + 1 })}
+                    </Label>
                     <Input
                       id={`rule-tier-to-${index}`}
                       inputMode="decimal"
-                      placeholder="仅最后一档可空"
+                      placeholder={t('affiliate.ruleForm.tierToPlaceholder')}
                       {...register(`tiers.${index}.toAmount`)}
                     />
                   </div>
                   <div className="w-32 space-y-1">
-                    <Label htmlFor={`rule-tier-rate-${index}`}>第 {index + 1} 档费率（%）</Label>
+                    <Label htmlFor={`rule-tier-rate-${index}`}>
+                      {t('affiliate.ruleForm.tierRate', { n: index + 1 })}
+                    </Label>
                     <Input
                       id={`rule-tier-rate-${index}`}
                       inputMode="decimal"
@@ -255,15 +267,15 @@ export function RuleForm({
                     type="button"
                     variant="ghost"
                     size="sm"
-                    aria-label={`删除第 ${index + 1} 档`}
+                    aria-label={t('affiliate.ruleForm.removeTierAria', { n: index + 1 })}
                     onClick={() => remove(index)}
                   >
-                    移除
+                    {t('affiliate.accountDetail.remove')}
                   </Button>
                 </div>
                 {rowMessages.length > 0 ? (
                   <p role="alert" className="text-xs text-destructive">
-                    {rowMessages.join('；')}
+                    {rowMessages.join(t('affiliate.ruleForm.join'))}
                   </p>
                 ) : null}
               </div>
@@ -275,7 +287,7 @@ export function RuleForm({
             </p>
           ) : null}
           {tierErrors.length === 0 && !tiersGroupError && fields.length === 0 ? (
-            <p className="text-xs text-muted-foreground">阶梯规则至少需要 1 档。</p>
+            <p className="text-xs text-muted-foreground">{t('affiliate.ruleForm.tiersMin')}</p>
           ) : null}
         </div>
       ) : null}
@@ -294,7 +306,7 @@ export function RuleForm({
         </Button>
         {onCancel ? (
           <Button type="button" variant="outline" onClick={onCancel} disabled={submitting}>
-            取消
+            {t('affiliate.common.cancel')}
           </Button>
         ) : null}
       </div>
