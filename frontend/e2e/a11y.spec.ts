@@ -467,6 +467,7 @@ async function expectNoViolations(page: Page, label: string): Promise<void> {
 
 test.describe('无障碍扫描（axe，WCAG A/AA）', () => {
   test('F1–F4 关键页无 WCAG A/AA 违规', async ({ page }) => {
+    test.setTimeout(120_000);
     await mockApi(page);
 
     await page.goto('/login');
@@ -613,6 +614,8 @@ test.describe('英文界面全站（axe + 无中文残留；i18n 门禁）', () 
   test('EN：登录 → 工作区/设置/各业务模块/F5 全站关键页：0 WCAG A/AA 违规 + 无中文残留', async ({
     page,
   }) => {
+    // 全站顺序扫描（~21 页 axe + 中文残留）+ 慢机余量：默认 30s 会超时（小测 01-02 复跑 30.1s 超时）
+    test.setTimeout(120_000);
     await mockApi(page);
     await page.goto('/login');
     await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
