@@ -95,6 +95,7 @@ public class ToolGatewayService {
     private final ToolHandlerRegistry handlerRegistry;
     private final AiInternalProperties properties;
     private final Clock clock;
+    private final AiMetrics metrics;
     private final TransactionTemplate transactionTemplate;
 
     public ToolGatewayService(
@@ -112,6 +113,7 @@ public class ToolGatewayService {
             ToolHandlerRegistry handlerRegistry,
             AiInternalProperties properties,
             Clock clock,
+            AiMetrics metrics,
             PlatformTransactionManager transactionManager
     ) {
         this.workspaceLookup = workspaceLookup;
@@ -128,6 +130,7 @@ public class ToolGatewayService {
         this.handlerRegistry = handlerRegistry;
         this.properties = properties;
         this.clock = clock;
+        this.metrics = metrics;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -523,6 +526,7 @@ public class ToolGatewayService {
                         null, detail, errorCode, now);
             }
             stepRepository.saveAndFlush(step);
+            metrics.toolCall(prepared.toolCode(), success ? "EXECUTED" : outcome.name());
 
             if (prepared.writeAudit()) {
                 String auditOutcome = success ? "EXECUTED" : outcome.name();

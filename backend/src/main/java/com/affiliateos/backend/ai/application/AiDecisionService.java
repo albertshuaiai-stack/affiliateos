@@ -56,19 +56,22 @@ public class AiDecisionService {
     private final AuditLogService auditLogService;
     private final AiDecisionRepository decisionRepository;
     private final AiDecisionEventRepository eventRepository;
+    private final AiMetrics metrics;
 
     public AiDecisionService(
             WorkspaceLookup workspaceLookup,
             WorkspaceAuthorizationService authorizationService,
             AuditLogService auditLogService,
             AiDecisionRepository decisionRepository,
-            AiDecisionEventRepository eventRepository
+            AiDecisionEventRepository eventRepository,
+            AiMetrics metrics
     ) {
         this.workspaceLookup = workspaceLookup;
         this.authorizationService = authorizationService;
         this.auditLogService = auditLogService;
         this.decisionRepository = decisionRepository;
         this.eventRepository = eventRepository;
+        this.metrics = metrics;
     }
 
     // ------------------------------------------------------------------ read
@@ -236,6 +239,7 @@ public class AiDecisionService {
                         "statusTo", decision.getStatus().name(),
                         "policyVersion", decision.getPolicyVersion(),
                         "trigger", "HUMAN"));
+        metrics.decision(accept ? "ACCEPTED" : "HUMAN_REJECTED");
         return AiViews.DecisionDetail.from(decision);
     }
 

@@ -30,6 +30,11 @@ public interface AgentApprovalRepository extends JpaRepository<AgentApproval, UU
 
     Page<AgentApproval> findByWorkspaceId(UUID workspaceId, Pageable pageable);
 
+    long countByStatus(AgentApproval.Status status);
+
+    @Query("select min(a.createdAt) from AgentApproval a where a.status = :status")
+    Instant findMinCreatedAtByStatus(@Param("status") AgentApproval.Status status);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from AgentApproval a where a.id = :id and a.workspaceId = :workspaceId")
     Optional<AgentApproval> findByIdAndWorkspaceIdForUpdate(@Param("id") UUID id, @Param("workspaceId") UUID workspaceId);

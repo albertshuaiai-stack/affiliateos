@@ -97,6 +97,7 @@ public class AgentCallbackService {
     private final AiDecisionRepository decisionRepository;
     private final AiDecisionEventRepository decisionEventRepository;
     private final Clock clock;
+    private final AiMetrics metrics;
     private final TransactionTemplate transactionTemplate;
 
     public AgentCallbackService(
@@ -111,6 +112,7 @@ public class AgentCallbackService {
             AiDecisionRepository decisionRepository,
             AiDecisionEventRepository decisionEventRepository,
             Clock clock,
+            AiMetrics metrics,
             PlatformTransactionManager transactionManager
     ) {
         this.workspaceLookup = workspaceLookup;
@@ -124,6 +126,7 @@ public class AgentCallbackService {
         this.decisionRepository = decisionRepository;
         this.decisionEventRepository = decisionEventRepository;
         this.clock = clock;
+        this.metrics = metrics;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -239,8 +242,26 @@ public class AgentCallbackService {
     // ---------------------------------------------------------------- entry
 
     public Map<String, Object> handle(UUID runId, Command command) {
-        Validated validated = validate(command);
-        Map<String, Object> body = transactionTemplate.execute(status -> apply(runId, validated));
+        Validated validated;
+        try {
+            validated = validate(command);
+        } catch (AgentValidationException exception) {
+            metrics.callback("INVALID");
+            throw exception;
+        }
+        Map<String, Object> body;
+        try {
+            body = transactionTemplate.execute(status -> apply(runId, validated));
+        } catch (AgentRunStateConflictException exception) {
+            metrics.callback("CONFLICT");
+            throw exception;
+        } catch (AgentRunNotFoundException | AgentTaskNotFoundException exception) {
+            metrics.callback("NOT_FOUND");
+            throw exception;
+        } catch (RuntimeException exception) {
+            metrics.callback("ERROR");
+            throw exception;
+        }
         if (body == null) {
             throw new AgentToolValidationException("Callback could not be applied.");
         }
@@ -266,6 +287,7 @@ public class AgentCallbackService {
                 // where the replay status differs from the stored terminal run status; the
                 // duplicate response mirrors the stored outcome (schemaValid=false).
                 Boolean duplicateSchemaValid = isSchemaInvalidReplay(run, validated.status()) ? Boolean.FALSE : null;
+                metrics.callback("DUPLICATE");
                 return body(run, task, true, duplicateSchemaValid, null);
             }
             throw new AgentRunStateConflictException();
@@ -282,6 +304,7 @@ public class AgentCallbackService {
                     ZERO_COST, COST_CURRENCY, PRICING_VERSION,
                     item.latencyMs(), item.status(), item.errorCode(), now), now);
             usageRepository.save(record);
+            metrics.usage(item.provider(), item.model(), item.totalTokens());
             promptSum += item.promptTokens();
             completionSum += item.completionTokens();
         }
@@ -360,6 +383,7 @@ public class AgentCallbackService {
             auditConflict(task, run, validated);
         }
         runRepository.saveAndFlush(run);
+        metrics.callback(schemaFailed ? "SCHEMA_INVALID" : validated.status().name());
         return body(run, task, false, schemaFailed ? Boolean.FALSE : schemaValid, proposals);
     }
 
@@ -439,6 +463,7 @@ public class AgentCallbackService {
                     outcome = "POLICY_REJECTED";
                     code = "AI_DECISION_ACTION_NOT_ALLOWED";
                     rejected++;
+                    metrics.decision("POLICY_REJECTED");
                     auditLogService.recordSuccess(task.getRequestedBy(), run.getWorkspaceId(),
                             "AI_DECISION_PROPOSAL_REJECTED", RESOURCE_RUN, run.getId().toString(),
                             AiAudit.metadata(
@@ -455,6 +480,7 @@ public class AgentCallbackService {
                     if (existing != null) {
                         outcome = "DUPLICATE";
                         duplicate++;
+                        metrics.decision("DUPLICATE");
                         decisionId = existing.getId().toString();
                     } else {
                         AiDecision decision = createDecision(task, run, proposal, policy, dedupeKey, validated, now);
@@ -477,6 +503,7 @@ public class AgentCallbackService {
                         run.recordDecision(now);
                         outcome = "CREATED";
                         created++;
+                        metrics.decision("CREATED");
                         decisionId = decision.getId().toString();
                         auditLogService.recordSuccess(task.getRequestedBy(), run.getWorkspaceId(),
                                 "AI_DECISION_CREATED", RESOURCE_DECISION, decision.getId().toString(),

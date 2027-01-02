@@ -74,6 +74,7 @@ public class AiWorkerService {
     private final AgentApprovalRepository approvalRepository;
     private final AiDecisionRepository decisionRepository;
     private final AuditLogService auditLogService;
+    private final AiMetrics metrics;
 
     public AiWorkerService(
             AiWorkerProperties properties,
@@ -89,7 +90,8 @@ public class AiWorkerService {
             AgentTaskOutboxRepository outboxRepository,
             AgentApprovalRepository approvalRepository,
             AiDecisionRepository decisionRepository,
-            AuditLogService auditLogService
+            AuditLogService auditLogService,
+            AiMetrics metrics
     ) {
         this.properties = properties;
         this.runtimeClient = runtimeClient;
@@ -105,6 +107,7 @@ public class AiWorkerService {
         this.approvalRepository = approvalRepository;
         this.decisionRepository = decisionRepository;
         this.auditLogService = auditLogService;
+        this.metrics = metrics;
     }
 
     public record TickResult(int eventsProcessed, int approvalsExpired, int runsTimedOut,
@@ -195,6 +198,7 @@ public class AiWorkerService {
             if (isOwnedBy(outbox)) {
                 outbox.markDelivered(currentTime());
                 outboxRepository.saveAndFlush(outbox);
+                metrics.dispatch("DELIVERED");
             }
         }));
     }
@@ -270,6 +274,7 @@ public class AiWorkerService {
                 outbox.markDead(errorCode, now);
             }
             outboxRepository.saveAndFlush(outbox);
+            metrics.dispatch(retryable ? "RETRY" : "DEAD");
             return;
         }
         if (!retryable) {
@@ -284,6 +289,7 @@ public class AiWorkerService {
                     RESOURCE_TASK, task.getId().toString(), AiAudit.metadata(
                             "runId", run == null ? null : run.getId().toString(),
                             "attempt", attempt, "errorCode", errorCode, "trigger", "SYSTEM"));
+            metrics.dispatch("DEAD");
             return;
         }
         if (attempt < properties.getMaxAttempts()) {
@@ -297,6 +303,7 @@ public class AiWorkerService {
                     RESOURCE_TASK, task.getId().toString(), AiAudit.metadata(
                             "runId", run == null ? null : run.getId().toString(),
                             "attempt", attempt, "errorCode", errorCode, "trigger", "SYSTEM"));
+            metrics.dispatch("RETRY");
             return;
         }
         if (task.getStatus() == AgentTask.Status.RUNNING) {
@@ -312,6 +319,7 @@ public class AiWorkerService {
         auditLogService.recordSuccess(task.getRequestedBy(), task.getWorkspaceId(), "AGENT_RETRY_EXHAUSTED",
                 RESOURCE_TASK, task.getId().toString(), AiAudit.metadata(
                         "attempts", attempt, "trigger", "SYSTEM"));
+        metrics.dispatch("EXHAUSTED");
     }
 
     private void failTaskExhausted(AgentTask task, AgentTaskOutbox outbox, String errorCode, int attempts, Instant now) {
@@ -376,6 +384,7 @@ public class AiWorkerService {
             if (isOwnedBy(outbox)) {
                 outbox.markDelivered(currentTime());
                 outboxRepository.saveAndFlush(outbox);
+                metrics.dispatch("DELIVERED");
             }
         }));
     }

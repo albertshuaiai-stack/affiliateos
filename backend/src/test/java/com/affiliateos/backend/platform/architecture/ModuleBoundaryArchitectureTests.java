@@ -48,7 +48,7 @@ class ModuleBoundaryArchitectureTests {
             "analytics", "integration", "ai", "notification", "billing", "usage");
     private static final String[] EXTERNAL = {
             "java..", "javax..", "jakarta..", "org.springframework..", "org.hibernate..",
-            "tools.jackson..", "com.fasterxml.jackson..", "org.slf4j..", "org.flywaydb.."
+            "tools.jackson..", "com.fasterxml.jackson..", "org.slf4j..", "org.flywaydb..", "io.micrometer.."
     };
 
     private static Map<String, Set<String>> allowlist() {

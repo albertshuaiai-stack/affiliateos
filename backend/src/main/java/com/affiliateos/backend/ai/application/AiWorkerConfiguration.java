@@ -84,11 +84,12 @@ public class AiWorkerConfiguration {
             AgentTaskOutboxRepository outboxRepository,
             AgentApprovalRepository approvalRepository,
             AiDecisionRepository decisionRepository,
-            AuditLogService auditLogService
+            AuditLogService auditLogService,
+            AiMetrics metrics
     ) {
         return new AiWorkerService(
                 properties, runtimeClient, transactionManager, clock, taskRepository, runRepository,
                 agentVersionRepository, promptVersionRepository, agentVersionToolRepository, agentToolRepository,
-                outboxRepository, approvalRepository, decisionRepository, auditLogService);
+                outboxRepository, approvalRepository, decisionRepository, auditLogService, metrics);
     }
 }

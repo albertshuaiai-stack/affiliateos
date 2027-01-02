@@ -142,7 +142,8 @@ class AiWorkerServicePostgresIntegrationTests {
                 props, client, transactionManager, workerClock,
                 taskRepository, runRepository, agentVersionRepository, promptVersionRepository,
                 agentVersionToolRepository, agentToolRepository, outboxRepository, approvalRepository,
-                decisionRepository, auditLogService);
+                decisionRepository, auditLogService,
+                new AiMetrics(new io.micrometer.core.instrument.simple.SimpleMeterRegistry()));
     }
 
     @Test

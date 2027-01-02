@@ -2,10 +2,12 @@ package com.affiliateos.backend.ai.infrastructure;
 
 import com.affiliateos.backend.ai.domain.ModelUsageRecord;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -36,4 +38,13 @@ public interface ModelUsageRecordRepository extends JpaRepository<ModelUsageReco
             @Param("workspaceId") UUID workspaceId,
             @Param("from") Instant from,
             @Param("to") Instant to);
+
+    /** PB-3 retention: usage rows older than the cutoff (count / batched delete). */
+    @Query(value = "SELECT COUNT(*) FROM model_usage_records WHERE occurred_at < :cutoff", nativeQuery = true)
+    long countExpired(@Param("cutoff") OffsetDateTime cutoff);
+
+    @Modifying
+    @Query(value = "DELETE FROM model_usage_records WHERE id IN ("
+            + "SELECT id FROM model_usage_records WHERE occurred_at < :cutoff LIMIT :batch)", nativeQuery = true)
+    int deleteExpired(@Param("cutoff") OffsetDateTime cutoff, @Param("batch") int batch);
 }

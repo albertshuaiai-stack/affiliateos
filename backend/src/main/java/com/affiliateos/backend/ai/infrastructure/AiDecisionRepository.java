@@ -29,4 +29,11 @@ public interface AiDecisionRepository extends JpaRepository<AiDecision, UUID>, J
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select d from AiDecision d where d.id = :id and d.workspaceId = :workspaceId")
     Optional<AiDecision> findByIdAndWorkspaceIdForUpdate(@Param("id") UUID id, @Param("workspaceId") UUID workspaceId);
+
+    /**
+     * PB-3 retention mutex: transaction-scoped PostgreSQL advisory lock (released on
+     * commit/rollback, so a crashed instance can never leave the lock held).
+     */
+    @Query(value = "SELECT pg_try_advisory_xact_lock(:lockKey)", nativeQuery = true)
+    boolean tryAdvisoryXactLock(@Param("lockKey") long lockKey);
 }

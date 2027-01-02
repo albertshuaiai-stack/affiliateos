@@ -4,9 +4,11 @@ import com.affiliateos.backend.ai.domain.AgentTaskOutbox;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -19,6 +21,22 @@ public interface AgentTaskOutboxRepository extends JpaRepository<AgentTaskOutbox
     List<AgentTaskOutbox> findByTaskIdOrderByCreatedAtAsc(UUID taskId);
 
     long countByTaskId(UUID taskId);
+
+    long countByStatus(AgentTaskOutbox.Status status);
+
+    @Query("select min(o.availableAt) from AgentTaskOutbox o where o.status = :status")
+    Instant findMinAvailableAtByStatus(@Param("status") AgentTaskOutbox.Status status);
+
+    /** PB-3 retention: DELIVERED outbox events older than the cutoff. */
+    @Query(value = "SELECT COUNT(*) FROM agent_task_outbox WHERE status = 'DELIVERED' AND updated_at < :cutoff",
+            nativeQuery = true)
+    long countDeliveredBefore(@Param("cutoff") OffsetDateTime cutoff);
+
+    @Modifying
+    @Query(value = "DELETE FROM agent_task_outbox WHERE id IN ("
+            + "SELECT id FROM agent_task_outbox WHERE status = 'DELIVERED' AND updated_at < :cutoff LIMIT :batch)",
+            nativeQuery = true)
+    int deleteDeliveredBefore(@Param("cutoff") OffsetDateTime cutoff, @Param("batch") int batch);
 
     List<AgentTaskOutbox> findByTaskIdAndEventTypeOrderByCreatedAtAsc(UUID taskId, AgentTaskOutbox.EventType eventType);
 

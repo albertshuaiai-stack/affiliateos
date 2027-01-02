@@ -2,6 +2,7 @@ package com.affiliateos.backend.ai.web;
 
 import com.affiliateos.backend.ai.application.AgentCallbackService;
 import com.affiliateos.backend.ai.application.AiInternalProperties;
+import com.affiliateos.backend.ai.application.AiMetrics;
 import com.affiliateos.backend.ai.application.ToolGatewayService;
 import com.affiliateos.backend.ai.application.ToolHandler;
 import com.affiliateos.backend.ai.application.ToolHandlerRegistry;
@@ -57,12 +58,13 @@ public class AiInternalConfiguration {
             AiDecisionRepository decisionRepository,
             AiDecisionEventRepository decisionEventRepository,
             Clock clock,
+            AiMetrics metrics,
             PlatformTransactionManager transactionManager
     ) {
         return new AgentCallbackService(
                 workspaceLookup, auditLogService, taskRepository, runRepository, stepRepository,
                 versionRepository, usageRepository, actionPolicyRepository, decisionRepository,
-                decisionEventRepository, clock, transactionManager);
+                decisionEventRepository, clock, metrics, transactionManager);
     }
 
     @Bean
@@ -81,12 +83,13 @@ public class AiInternalConfiguration {
             ToolHandlerRegistry handlerRegistry,
             AiInternalProperties properties,
             Clock clock,
+            AiMetrics metrics,
             PlatformTransactionManager transactionManager
     ) {
         return new ToolGatewayService(
                 workspaceLookup, authorizationService, auditLogService,
                 taskRepository, runRepository, stepRepository, approvalRepository,
                 toolRepository, versionRepository, versionToolRepository, promptVersionRepository,
-                handlerRegistry, properties, clock, transactionManager);
+                handlerRegistry, properties, clock, metrics, transactionManager);
     }
 }
