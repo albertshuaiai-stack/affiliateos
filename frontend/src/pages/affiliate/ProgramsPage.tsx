@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -47,6 +48,7 @@ interface CreateProgramFormProps {
 }
 
 function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreateProgramFormProps) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -80,7 +82,7 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
       onDone();
     } catch (error) {
-      setSubmitError(isApiError(error) ? error.message : '创建失败，请稍后重试');
+      setSubmitError(isApiError(error) ? error.message : t('affiliate.common.createFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -90,14 +92,12 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">新建 Program</h2>
+          <h2 className="text-base font-semibold">{t('affiliate.programs.new')}</h2>
         </CardTitle>
       </CardHeader>
       <CardContent>
         {activeAccounts.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            没有启用中的平台账号可选，请先创建/启用平台账号。
-          </p>
+          <p className="text-sm text-muted-foreground">{t('affiliate.programs.noAccounts')}</p>
         ) : (
           <form
             onSubmit={(event) => {
@@ -107,14 +107,14 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
             noValidate
           >
             <div className="space-y-1.5">
-              <Label htmlFor="program-account">平台账号</Label>
+              <Label htmlFor="program-account">{t('affiliate.common.networkAccount')}</Label>
               <Select
                 id="program-account"
                 aria-invalid={errors.networkAccountId ? true : undefined}
                 aria-describedby={errors.networkAccountId ? 'program-account-error' : undefined}
                 {...register('networkAccountId')}
               >
-                <option value="">请选择平台账号</option>
+                <option value="">{t('affiliate.programs.accountPlaceholder')}</option>
                 {activeAccounts.map((account) => (
                   <option key={account.id} value={account.id}>
                     {account.label}（{account.networkCode}）
@@ -128,7 +128,7 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="program-name">Program 名称</Label>
+              <Label htmlFor="program-name">{t('affiliate.programs.field.name')}</Label>
               <Input
                 id="program-name"
                 maxLength={200}
@@ -143,15 +143,19 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="program-external">外部 Program ID（可选）</Label>
+              <Label htmlFor="program-external">
+                {t('affiliate.programs.field.externalOptional')}
+              </Label>
               <Input id="program-external" maxLength={255} {...register('externalProgramId')} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="program-advertiser">广告主名称（可选）</Label>
+              <Label htmlFor="program-advertiser">
+                {t('affiliate.programs.field.advertiserOptional')}
+              </Label>
               <Input id="program-advertiser" maxLength={200} {...register('advertiserName')} />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="program-url">Program URL（可选）</Label>
+              <Label htmlFor="program-url">{t('affiliate.programs.field.urlOptional')}</Label>
               <Input
                 id="program-url"
                 maxLength={2048}
@@ -176,10 +180,10 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
             ) : null}
             <div className="flex gap-2 sm:col-span-2">
               <Button type="submit" loading={submitting}>
-                创建 Program
+                {t('affiliate.programs.submit')}
               </Button>
               <Button type="button" variant="outline" onClick={onCancel} disabled={submitting}>
-                取消
+                {t('affiliate.common.cancel')}
               </Button>
             </div>
           </form>
@@ -191,6 +195,7 @@ function CreateProgramForm({ workspaceId, accounts, onDone, onCancel }: CreatePr
 
 /** Programs 列表（4.3）：分页 + 状态/平台账号筛选，归档项仅 affiliate:manage 可查看（includeArchived）。 */
 export function ProgramsPage() {
+  const { t } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const { params, setQuery } = useUrlQuery();
   const { page, size } = readPageParams(params);
@@ -233,11 +238,11 @@ export function ProgramsPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Programs</h1>
-          <p className="text-sm text-muted-foreground">联盟 Program（归属某个平台账号）。</p>
+          <p className="text-sm text-muted-foreground">{t('affiliate.programs.desc')}</p>
         </div>
         {canManage ? (
           <Button onClick={() => setShowCreate((value) => !value)}>
-            {showCreate ? '收起新建表单' : '新建 Program'}
+            {showCreate ? t('affiliate.common.collapseForm') : t('affiliate.programs.new')}
           </Button>
         ) : null}
       </div>
@@ -253,16 +258,16 @@ export function ProgramsPage() {
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex items-center gap-2 text-sm">
-          <span>按平台账号筛选</span>
+          <span>{t('affiliate.programs.filterAccount')}</span>
           <Select
-            aria-label="按平台账号筛选"
+            aria-label={t('affiliate.programs.filterAccount')}
             className="h-8 w-48"
             value={networkAccountId}
             onChange={(event) =>
               setQuery({ networkAccountId: event.target.value || null, page: null })
             }
           >
-            <option value="">全部账号</option>
+            <option value="">{t('affiliate.programs.allAccounts')}</option>
             {accounts.map((account) => (
               <option key={account.id} value={account.id}>
                 {account.label}
@@ -271,14 +276,14 @@ export function ProgramsPage() {
           </Select>
         </label>
         <label className="flex items-center gap-2 text-sm">
-          <span>按状态筛选</span>
+          <span>{t('affiliate.common.statusFilter')}</span>
           <Select
-            aria-label="按状态筛选"
+            aria-label={t('affiliate.common.statusFilter')}
             className="h-8 w-32"
             value={status}
             onChange={(event) => setQuery({ status: event.target.value || null, page: null })}
           >
-            <option value="">全部</option>
+            <option value="">{t('affiliate.common.all')}</option>
             {PROGRAM_LIST_STATUSES.map((option) => (
               <option key={option} value={option}>
                 {statusLabel(option)}
@@ -296,7 +301,7 @@ export function ProgramsPage() {
                 setQuery({ includeArchived: event.target.checked ? '1' : null, page: null })
               }
             />
-            <span>包含已归档</span>
+            <span>{t('affiliate.common.includeArchived')}</span>
           </label>
         ) : null}
         {hasFilter || status !== '' ? (
@@ -307,18 +312,24 @@ export function ProgramsPage() {
               setQuery({ networkAccountId: null, status: null, includeArchived: null, page: null })
             }
           >
-            清除筛选
+            {t('affiliate.common.clearFilter')}
           </Button>
         ) : null}
         {!canManage ? (
-          <span className="text-xs text-muted-foreground">只读：归档项仅管理者可见。</span>
+          <span className="text-xs text-muted-foreground">
+            {t('affiliate.common.readOnlyArchived')}
+          </span>
         ) : null}
       </div>
 
-      {listQuery.isPending ? <PageSkeleton label="正在加载 Programs…" /> : null}
+      {listQuery.isPending ? <PageSkeleton label={t('affiliate.programs.loading')} /> : null}
       {listQuery.isError ? (
         <ErrorState
-          message={isApiError(listQuery.error) ? listQuery.error.message : '加载 Programs 失败'}
+          message={
+            isApiError(listQuery.error)
+              ? listQuery.error.message
+              : t('affiliate.programs.loadFailed')
+          }
           onRetry={() => {
             void listQuery.refetch();
           }}
@@ -331,13 +342,13 @@ export function ProgramsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>名称</TableHead>
-                  <TableHead>平台账号</TableHead>
-                  <TableHead>广告主</TableHead>
-                  <TableHead>外部 Program ID</TableHead>
-                  <TableHead>状态</TableHead>
-                  <TableHead>更新时间</TableHead>
-                  <TableHead>操作</TableHead>
+                  <TableHead>{t('affiliate.common.name')}</TableHead>
+                  <TableHead>{t('affiliate.common.networkAccount')}</TableHead>
+                  <TableHead>{t('affiliate.programs.col.advertiser')}</TableHead>
+                  <TableHead>{t('affiliate.programs.col.external')}</TableHead>
+                  <TableHead>{t('affiliate.common.status')}</TableHead>
+                  <TableHead>{t('affiliate.common.updatedAt')}</TableHead>
+                  <TableHead>{t('affiliate.common.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -345,8 +356,8 @@ export function ProgramsPage() {
                   <TableEmpty colSpan={7}>
                     {hasFilter ? (
                       <EmptyState
-                        title="没有符合条件的结果"
-                        description="可以调整或清除筛选条件。"
+                        title={t('affiliate.common.emptyFilteredTitle')}
+                        description={t('affiliate.common.emptyFilteredDesc')}
                         action={
                           <Button
                             size="sm"
@@ -360,18 +371,18 @@ export function ProgramsPage() {
                               })
                             }
                           >
-                            清除筛选
+                            {t('affiliate.common.clearFilter')}
                           </Button>
                         }
                       />
                     ) : (
                       <EmptyState
-                        title="还没有 Program"
-                        description="Program 属于某个平台账号；先创建平台账号，再在这里新建 Program。"
+                        title={t('affiliate.programs.emptyTitle')}
+                        description={t('affiliate.programs.emptyDesc')}
                         action={
                           canManage ? (
                             <Button size="sm" onClick={() => setShowCreate(true)}>
-                              新建 Program
+                              {t('affiliate.programs.new')}
                             </Button>
                           ) : undefined
                         }
@@ -398,7 +409,7 @@ export function ProgramsPage() {
                           to={`/w/${ws}/affiliate/programs/${program.id}`}
                           className="text-sm text-primary underline-offset-4 hover:underline"
                         >
-                          查看详情
+                          {t('affiliate.common.viewDetail')}
                         </Link>
                       </TableCell>
                     </TableRow>

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -60,6 +61,7 @@ interface CreateOfferFormProps {
 }
 
 function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOfferFormProps) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -92,7 +94,7 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
       onDone();
     } catch (error) {
-      setSubmitError(isApiError(error) ? error.message : '创建失败，请稍后重试');
+      setSubmitError(isApiError(error) ? error.message : t('affiliate.common.createFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -102,14 +104,12 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">新建 Offer</h2>
+          <h2 className="text-base font-semibold">{t('affiliate.offers.new')}</h2>
         </CardTitle>
       </CardHeader>
       <CardContent>
         {availablePrograms.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            没有可用的 Program（不含已归档），请先创建 Program。
-          </p>
+          <p className="text-sm text-muted-foreground">{t('affiliate.offers.noPrograms')}</p>
         ) : (
           <form
             onSubmit={(event) => {
@@ -126,7 +126,7 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
                 aria-describedby={errors.programId ? 'offer-program-error' : undefined}
                 {...register('programId')}
               >
-                <option value="">请选择 Program</option>
+                <option value="">{t('affiliate.offers.programPlaceholder')}</option>
                 {availablePrograms.map((program) => (
                   <option key={program.id} value={program.id}>
                     {program.name}（{program.networkCode}）
@@ -140,7 +140,7 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="offer-name">Offer 名称</Label>
+              <Label htmlFor="offer-name">{t('affiliate.offer.field.name')}</Label>
               <Input
                 id="offer-name"
                 maxLength={200}
@@ -155,11 +155,11 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="offer-external">外部 Offer ID（可选）</Label>
+              <Label htmlFor="offer-external">{t('affiliate.offers.field.externalOptional')}</Label>
               <Input id="offer-external" maxLength={255} {...register('externalOfferId')} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="offer-currency">币种（可选）</Label>
+              <Label htmlFor="offer-currency">{t('affiliate.offers.field.currencyOptional')}</Label>
               <Input
                 id="offer-currency"
                 aria-describedby={errors.currency ? 'offer-currency-error' : undefined}
@@ -206,7 +206,7 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="offer-terms">Terms URL（可选）</Label>
+              <Label htmlFor="offer-terms">{t('affiliate.offers.field.termsOptional')}</Label>
               <Input
                 id="offer-terms"
                 aria-describedby={errors.termsUrl ? 'offer-terms-error' : undefined}
@@ -221,11 +221,13 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="offer-countries">适用国家（可选）</Label>
+              <Label htmlFor="offer-countries">
+                {t('affiliate.offers.field.countriesOptional')}
+              </Label>
               <Input
                 id="offer-countries"
                 maxLength={200}
-                placeholder="US, GB, DE（ISO-2，逗号分隔）"
+                placeholder={t('affiliate.offers.field.countriesPlaceholder')}
                 aria-invalid={errors.countries ? true : undefined}
                 aria-describedby={errors.countries ? 'offer-countries-error' : undefined}
                 {...register('countries')}
@@ -237,11 +239,13 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="offer-category">分类（可选）</Label>
+              <Label htmlFor="offer-category">{t('affiliate.offers.field.categoryOptional')}</Label>
               <Input id="offer-category" maxLength={80} {...register('category')} />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="offer-description">描述（可选）</Label>
+              <Label htmlFor="offer-description">
+                {t('affiliate.offers.field.descriptionOptional')}
+              </Label>
               <Textarea
                 id="offer-description"
                 maxLength={4000}
@@ -259,10 +263,10 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
             ) : null}
             <div className="flex gap-2 sm:col-span-2">
               <Button type="submit" loading={submitting}>
-                创建 Offer
+                {t('affiliate.offers.submit')}
               </Button>
               <Button type="button" variant="outline" onClick={onCancel} disabled={submitting}>
-                取消
+                {t('affiliate.common.cancel')}
               </Button>
             </div>
           </form>
@@ -274,6 +278,7 @@ function CreateOfferForm({ workspaceId, programs, onDone, onCancel }: CreateOffe
 
 /** Offers 列表（4.3）：分页 + Program/状态筛选；归档项仅 affiliate:manage 可查看。 */
 export function OffersPage() {
+  const { t } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const { params, setQuery } = useUrlQuery();
   const { page, size } = readPageParams(params);
@@ -310,13 +315,11 @@ export function OffersPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Offers</h1>
-          <p className="text-sm text-muted-foreground">
-            Offer（归属 Program；含落地/追踪链接、国家与佣金规则）。
-          </p>
+          <p className="text-sm text-muted-foreground">{t('affiliate.offers.desc')}</p>
         </div>
         {canManage ? (
           <Button onClick={() => setShowCreate((value) => !value)}>
-            {showCreate ? '收起新建表单' : '新建 Offer'}
+            {showCreate ? t('affiliate.common.collapseForm') : t('affiliate.offers.new')}
           </Button>
         ) : null}
       </div>
@@ -332,14 +335,14 @@ export function OffersPage() {
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex items-center gap-2 text-sm">
-          <span>按 Program 筛选</span>
+          <span>{t('affiliate.offers.filterProgram')}</span>
           <Select
-            aria-label="按 Program 筛选"
+            aria-label={t('affiliate.offers.filterProgram')}
             className="h-8 w-48"
             value={programId}
             onChange={(event) => setQuery({ programId: event.target.value || null, page: null })}
           >
-            <option value="">全部 Program</option>
+            <option value="">{t('affiliate.offers.allPrograms')}</option>
             {programs.map((program) => (
               <option key={program.id} value={program.id}>
                 {program.name}
@@ -348,14 +351,14 @@ export function OffersPage() {
           </Select>
         </label>
         <label className="flex items-center gap-2 text-sm">
-          <span>按状态筛选</span>
+          <span>{t('affiliate.common.statusFilter')}</span>
           <Select
-            aria-label="按状态筛选"
+            aria-label={t('affiliate.common.statusFilter')}
             className="h-8 w-32"
             value={status}
             onChange={(event) => setQuery({ status: event.target.value || null, page: null })}
           >
-            <option value="">全部</option>
+            <option value="">{t('affiliate.common.all')}</option>
             {OFFER_LIST_STATUSES.map((option) => (
               <option key={option} value={option}>
                 {statusLabel(option)}
@@ -373,7 +376,7 @@ export function OffersPage() {
                 setQuery({ includeArchived: event.target.checked ? '1' : null, page: null })
               }
             />
-            <span>包含已归档</span>
+            <span>{t('affiliate.common.includeArchived')}</span>
           </label>
         ) : null}
         {hasFilter ? (
@@ -384,18 +387,22 @@ export function OffersPage() {
               setQuery({ programId: null, status: null, includeArchived: null, page: null })
             }
           >
-            清除筛选
+            {t('affiliate.common.clearFilter')}
           </Button>
         ) : null}
         {!canManage ? (
-          <span className="text-xs text-muted-foreground">只读：归档项仅管理者可见。</span>
+          <span className="text-xs text-muted-foreground">
+            {t('affiliate.common.readOnlyArchived')}
+          </span>
         ) : null}
       </div>
 
-      {listQuery.isPending ? <PageSkeleton label="正在加载 Offers…" /> : null}
+      {listQuery.isPending ? <PageSkeleton label={t('affiliate.offers.loading')} /> : null}
       {listQuery.isError ? (
         <ErrorState
-          message={isApiError(listQuery.error) ? listQuery.error.message : '加载 Offers 失败'}
+          message={
+            isApiError(listQuery.error) ? listQuery.error.message : t('affiliate.offers.loadFailed')
+          }
           onRetry={() => {
             void listQuery.refetch();
           }}
@@ -408,14 +415,14 @@ export function OffersPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>名称</TableHead>
+                  <TableHead>{t('affiliate.common.name')}</TableHead>
                   <TableHead>Program</TableHead>
-                  <TableHead>外部 Offer ID</TableHead>
-                  <TableHead>国家</TableHead>
-                  <TableHead>币种</TableHead>
-                  <TableHead>状态</TableHead>
-                  <TableHead>更新时间</TableHead>
-                  <TableHead>操作</TableHead>
+                  <TableHead>{t('affiliate.offers.col.external')}</TableHead>
+                  <TableHead>{t('affiliate.offers.col.countries')}</TableHead>
+                  <TableHead>{t('affiliate.offer.field.currency')}</TableHead>
+                  <TableHead>{t('affiliate.common.status')}</TableHead>
+                  <TableHead>{t('affiliate.common.updatedAt')}</TableHead>
+                  <TableHead>{t('affiliate.common.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -423,8 +430,8 @@ export function OffersPage() {
                   <TableEmpty colSpan={8}>
                     {hasFilter ? (
                       <EmptyState
-                        title="没有符合条件的结果"
-                        description="可以调整或清除筛选条件。"
+                        title={t('affiliate.common.emptyFilteredTitle')}
+                        description={t('affiliate.common.emptyFilteredDesc')}
                         action={
                           <Button
                             size="sm"
@@ -438,18 +445,18 @@ export function OffersPage() {
                               })
                             }
                           >
-                            清除筛选
+                            {t('affiliate.common.clearFilter')}
                           </Button>
                         }
                       />
                     ) : (
                       <EmptyState
-                        title="还没有 Offer"
-                        description="Offer 需要先有 Program；创建后填写落地页与跟踪链接，并可设置佣金规则。"
+                        title={t('affiliate.offers.emptyTitle')}
+                        description={t('affiliate.offers.emptyDesc')}
                         action={
                           canManage ? (
                             <Button size="sm" onClick={() => setShowCreate(true)}>
-                              新建 Offer
+                              {t('affiliate.offers.new')}
                             </Button>
                           ) : undefined
                         }
@@ -477,7 +484,7 @@ export function OffersPage() {
                           to={`/w/${ws}/affiliate/offers/${offer.id}`}
                           className="text-sm text-primary underline-offset-4 hover:underline"
                         >
-                          查看详情
+                          {t('affiliate.common.viewDetail')}
                         </Link>
                       </TableCell>
                     </TableRow>

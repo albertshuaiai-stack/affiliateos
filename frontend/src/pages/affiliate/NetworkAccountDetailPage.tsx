@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -45,6 +46,7 @@ function AccountEditForm({
   workspaceId: string;
   account: NetworkAccount;
 }) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
@@ -80,9 +82,9 @@ function AccountEditForm({
         status: saved.status as NetworkAccountUpdateValues['status'],
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
-      toast.success('已保存。');
+      toast.success(t('affiliate.offer.saved'));
     } catch (error) {
-      setSubmitError(isApiError(error) ? error.message : '保存失败，请稍后重试');
+      setSubmitError(isApiError(error) ? error.message : t('affiliate.common.saveFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -92,7 +94,7 @@ function AccountEditForm({
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">编辑账号</h2>
+          <h2 className="text-base font-semibold">{t('affiliate.accountDetail.editTitle')}</h2>
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -104,7 +106,7 @@ function AccountEditForm({
           noValidate
         >
           <div className="space-y-1.5">
-            <Label htmlFor="edit-account-label">账号名称</Label>
+            <Label htmlFor="edit-account-label">{t('affiliate.common.accountName')}</Label>
             <Input
               id="edit-account-label"
               maxLength={120}
@@ -119,7 +121,7 @@ function AccountEditForm({
             ) : null}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="edit-account-external">外部账号 ID</Label>
+            <Label htmlFor="edit-account-external">{t('affiliate.common.externalAccountId')}</Label>
             <Input
               id="edit-account-external"
               maxLength={255}
@@ -136,7 +138,7 @@ function AccountEditForm({
             ) : null}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="edit-account-status">状态</Label>
+            <Label htmlFor="edit-account-status">{t('affiliate.common.status')}</Label>
             <Select
               id="edit-account-status"
               aria-describedby={errors.status ? 'edit-account-status-error' : undefined}
@@ -164,7 +166,7 @@ function AccountEditForm({
           ) : null}
           <div className="sm:col-span-3">
             <Button type="submit" loading={submitting}>
-              保存
+              {t('affiliate.common.save')}
             </Button>
           </div>
         </form>
@@ -180,6 +182,7 @@ function CredentialsPanel({
   workspaceId: string;
   account: NetworkAccount;
 }) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [rows, setRows] = useState<CredentialRow[]>([{ key: '', value: '' }]);
@@ -217,10 +220,17 @@ function CredentialsPanel({
       // 提交后立即清空输入（永不回显/不保留在内存里）
       setRows([{ key: '', value: '' }]);
       toast.success(
-        `凭证已保存（版本 v${result.credentialVersion}，状态 ${credentialStatusLabel(result.credentialStatus)}）；输入已清空，不回显。`,
+        t('affiliate.accountDetail.credentialSaved', {
+          version: result.credentialVersion,
+          status: credentialStatusLabel(result.credentialStatus),
+        }),
       );
     } catch (saveError) {
-      setError(isApiError(saveError) ? saveError.message : '保存凭证失败，请稍后重试');
+      setError(
+        isApiError(saveError)
+          ? saveError.message
+          : t('affiliate.accountDetail.credentialSaveFailed'),
+      );
     } finally {
       setSaving(false);
     }
@@ -233,10 +243,12 @@ function CredentialsPanel({
       await deleteNetworkAccountCredentials(workspaceId, account.id);
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
       setConfirmOpen(false);
-      toast.success('凭证已删除（状态：未配置）。');
+      toast.success(t('affiliate.accountDetail.credentialDeleted'));
     } catch (deleteFailure) {
       setDeleteError(
-        isApiError(deleteFailure) ? deleteFailure.message : '删除凭证失败，请稍后重试',
+        isApiError(deleteFailure)
+          ? deleteFailure.message
+          : t('affiliate.accountDetail.credentialDeleteFailed'),
       );
     } finally {
       setDeleting(false);
@@ -249,13 +261,15 @@ function CredentialsPanel({
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">凭证（仅所有者可见/可写）</h2>
+          <h2 className="text-base font-semibold">
+            {t('affiliate.accountDetail.credentialTitle')}
+          </h2>
         </CardTitle>
         <p className="text-sm text-muted-foreground">
-          当前状态：
+          {t('affiliate.accountDetail.currentStatus')}
           <StatusBadge status={account.credentialStatus} />{' '}
           <span className="ml-1">{credentialStatusLabel(account.credentialStatus)}</span>
-          <span className="ml-2 text-xs">仅显示状态，不展示任何明文/密文；凭证值只写不回显。</span>
+          <span className="ml-2 text-xs">{t('affiliate.accountDetail.credentialNote')}</span>
         </p>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -264,11 +278,11 @@ function CredentialsPanel({
             <div key={index} className="flex flex-wrap items-end gap-2">
               <div className="w-48 space-y-1">
                 <Label className="sr-only" htmlFor={`credential-key-${index}`}>
-                  凭证字段名 {index + 1}
+                  {t('affiliate.accountDetail.fieldName', { n: index + 1 })}
                 </Label>
                 <Input
                   id={`credential-key-${index}`}
-                  placeholder="字段名（如 apiKey）"
+                  placeholder={t('affiliate.accountDetail.fieldNamePlaceholder')}
                   autoComplete="off"
                   maxLength={64}
                   value={row.key}
@@ -277,12 +291,12 @@ function CredentialsPanel({
               </div>
               <div className="min-w-56 flex-1 space-y-1">
                 <Label className="sr-only" htmlFor={`credential-value-${index}`}>
-                  凭证值 {index + 1}
+                  {t('affiliate.accountDetail.fieldValue', { n: index + 1 })}
                 </Label>
                 <Input
                   id={`credential-value-${index}`}
                   type="password"
-                  placeholder="凭证值（只写不回显）"
+                  placeholder={t('affiliate.accountDetail.fieldValuePlaceholder')}
                   autoComplete="off"
                   maxLength={4096}
                   value={row.value}
@@ -293,7 +307,7 @@ function CredentialsPanel({
                 type="button"
                 variant="ghost"
                 size="sm"
-                aria-label={`删除字段 ${index + 1}`}
+                aria-label={t('affiliate.accountDetail.removeFieldAria', { n: index + 1 })}
                 onClick={() =>
                   setRows((previous) =>
                     previous.length > 1
@@ -302,7 +316,7 @@ function CredentialsPanel({
                   )
                 }
               >
-                移除
+                {t('affiliate.accountDetail.remove')}
               </Button>
             </div>
           ))}
@@ -314,7 +328,7 @@ function CredentialsPanel({
             size="sm"
             onClick={() => setRows((previous) => [...previous, { key: '', value: '' }])}
           >
-            添加字段
+            {t('affiliate.accountDetail.addField')}
           </Button>
           <Button
             type="button"
@@ -323,7 +337,7 @@ function CredentialsPanel({
               void handleSave();
             }}
           >
-            保存凭证
+            {t('affiliate.accountDetail.saveCredentials')}
           </Button>
           {configured ? (
             <Button
@@ -334,7 +348,7 @@ function CredentialsPanel({
                 setConfirmOpen(true);
               }}
             >
-              删除凭证
+              {t('affiliate.accountDetail.deleteCredentials')}
             </Button>
           ) : null}
         </div>
@@ -349,9 +363,9 @@ function CredentialsPanel({
       </CardContent>
       <ConfirmDialog
         open={confirmOpen}
-        title="删除凭证？"
-        description="删除后该平台账号的凭证状态变为「未配置」；依赖该凭证的查询/同步可能失败。此操作不可恢复（凭证仅保留当前版本，无历史）。"
-        confirmLabel="删除凭证"
+        title={t('affiliate.accountDetail.deleteConfirmTitle')}
+        description={t('affiliate.accountDetail.deleteConfirmDesc')}
+        confirmLabel={t('affiliate.accountDetail.deleteCredentials')}
         pending={deleting}
         error={deleteError}
         onConfirm={() => {
@@ -370,6 +384,7 @@ function CredentialsPanel({
 
 /** 平台账号详情（4.3）：基本信息 + 编辑（affiliate:manage）+ 凭证（仅 affiliate:credentials_manage / OWNER）。 */
 export function NetworkAccountDetailPage() {
+  const { t } = useI18n();
   const { ws = '', accountId = '' } = useParams<{ ws: string; accountId: string }>();
   const canManage = useCan('affiliate:manage');
   const canCredentials = useCan('affiliate:credentials_manage');
@@ -378,22 +393,22 @@ export function NetworkAccountDetailPage() {
     queryFn: () => getNetworkAccount(ws, accountId),
   });
 
-  if (query.isPending) return <PageSkeleton label="正在加载平台账号…" />;
+  if (query.isPending) return <PageSkeleton label={t('affiliate.accounts.loading')} />;
   if (query.isError) {
     const error = query.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {
       return (
         <MissingResource
-          title="平台账号不存在或已无权访问"
-          description="该账号可能不存在、已删除，或你没有访问权限。"
+          title={t('affiliate.accountDetail.notFoundTitle')}
+          description={t('affiliate.accountDetail.notFoundDesc')}
           backTo={`/w/${ws}/affiliate/accounts`}
-          backLabel="返回平台账号"
+          backLabel={t('affiliate.accountDetail.back')}
         />
       );
     }
     return (
       <ErrorState
-        message={isApiError(error) ? error.message : '加载平台账号失败'}
+        message={isApiError(error) ? error.message : t('affiliate.accounts.loadFailed')}
         onRetry={() => {
           void query.refetch();
         }}
@@ -409,7 +424,7 @@ export function NetworkAccountDetailPage() {
         to={`/w/${ws}/affiliate/accounts`}
         className="inline-block text-sm text-primary underline-offset-4 hover:underline"
       >
-        ← 返回平台账号
+        {t('affiliate.accountDetail.backArrow')}
       </Link>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">{account.label}</h1>
@@ -419,52 +434,62 @@ export function NetworkAccountDetailPage() {
           to={`/w/${ws}/affiliate/programs?networkAccountId=${account.id}`}
           className="text-sm text-primary underline-offset-4 hover:underline"
         >
-          查看该账号的 Programs
+          {t('affiliate.accountDetail.viewPrograms')}
         </Link>
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">基本信息</h2>
+            <h2 className="text-base font-semibold">{t('affiliate.common.basic')}</h2>
           </CardTitle>
         </CardHeader>
         <CardContent>
           <CardGrid>
             <div>
-              <dt className="text-xs text-muted-foreground">平台代码</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.accountDetail.field.networkCode')}
+              </dt>
               <dd className="font-mono text-xs">{account.networkCode}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">外部账号 ID</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.common.externalAccountId')}
+              </dt>
               <dd className="font-mono text-xs">{account.externalAccountId ?? '—'}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">状态</dt>
+              <dt className="text-xs text-muted-foreground">{t('affiliate.common.status')}</dt>
               <dd>
                 <StatusBadge status={account.status} />
               </dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">同步状态</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.accountDetail.field.syncStatus')}
+              </dt>
               <dd>{syncStatusLabel(account.syncStatus)}</dd>
             </div>
             {canCredentials ? (
               <div>
-                <dt className="text-xs text-muted-foreground">凭证</dt>
+                <dt className="text-xs text-muted-foreground">
+                  {t('affiliate.common.credentials')}
+                </dt>
                 <dd>{credentialStatusLabel(account.credentialStatus)}</dd>
               </div>
             ) : null}
             <div>
-              <dt className="text-xs text-muted-foreground">创建时间</dt>
+              <dt className="text-xs text-muted-foreground">{t('affiliate.common.createdAt')}</dt>
               <dd className="text-xs">{formatDateTime(account.createdAt)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">更新时间</dt>
+              <dt className="text-xs text-muted-foreground">{t('affiliate.common.updatedAt')}</dt>
               <dd className="text-xs">{formatDateTime(account.updatedAt)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">账号 ID</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.accountDetail.field.accountId')}
+              </dt>
               <dd className="font-mono text-xs">{account.id}</dd>
             </div>
           </CardGrid>
@@ -474,7 +499,7 @@ export function NetworkAccountDetailPage() {
       {canManage ? (
         <AccountEditForm workspaceId={ws} account={account} />
       ) : (
-        <p className="text-sm text-muted-foreground">只读：你没有修改权限，不能编辑该账号。</p>
+        <p className="text-sm text-muted-foreground">{t('affiliate.accountDetail.readOnly')}</p>
       )}
 
       {canCredentials ? <CredentialsPanel workspaceId={ws} account={account} /> : null}

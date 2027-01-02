@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -24,6 +25,7 @@ import { queryKeys } from '@/lib/queryKeys';
 import { statusLabel } from '@/lib/statusLabels';
 
 function ProgramEditCard({ workspaceId, program }: { workspaceId: string; program: Program }) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [submitting, setSubmitting] = useState(false);
@@ -65,9 +67,9 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
         status: saved.status as ProgramUpdateValues['status'],
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
-      toast.success('已保存。');
+      toast.success(t('affiliate.offer.saved'));
     } catch (error) {
-      setSubmitError(isApiError(error) ? error.message : '保存失败，请稍后重试');
+      setSubmitError(isApiError(error) ? error.message : t('affiliate.common.saveFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -86,9 +88,9 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
       });
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
       setConfirmOpen(false);
-      toast.success('已归档。');
+      toast.success(t('affiliate.offer.savedArchive'));
     } catch (error) {
-      setArchiveError(isApiError(error) ? error.message : '归档失败，请稍后重试');
+      setArchiveError(isApiError(error) ? error.message : t('affiliate.common.archiveFailed'));
     } finally {
       setArchiving(false);
     }
@@ -98,7 +100,7 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">编辑 Program</h2>
+          <h2 className="text-base font-semibold">{t('affiliate.programDetail.editTitle')}</h2>
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -110,7 +112,7 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
           noValidate
         >
           <div className="space-y-1.5">
-            <Label htmlFor="program-edit-name">Program 名称</Label>
+            <Label htmlFor="program-edit-name">{t('affiliate.programs.field.name')}</Label>
             <Input
               id="program-edit-name"
               maxLength={200}
@@ -125,7 +127,7 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
             ) : null}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="program-edit-status">状态</Label>
+            <Label htmlFor="program-edit-status">{t('affiliate.common.status')}</Label>
             <Select id="program-edit-status" {...register('status')}>
               {options.map((option) => (
                 <option key={option} value={option}>
@@ -134,12 +136,13 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
               ))}
             </Select>
             <p className="text-xs text-muted-foreground">
-              状态说明：启用中的 Program 可更新为暂停 / 已结束 /
-              已归档；已归档为最终状态，不能回退。
+              {t('affiliate.programDetail.statusHint')}
             </p>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="program-edit-advertiser">广告主名称</Label>
+            <Label htmlFor="program-edit-advertiser">
+              {t('affiliate.programs.field.advertiser')}
+            </Label>
             <Input id="program-edit-advertiser" maxLength={200} {...register('advertiserName')} />
           </div>
           <div className="space-y-1.5">
@@ -168,7 +171,7 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
           ) : null}
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
             <Button type="submit" loading={submitting}>
-              保存
+              {t('affiliate.common.save')}
             </Button>
             {!archived ? (
               <Button
@@ -179,19 +182,21 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
                   setConfirmOpen(true);
                 }}
               >
-                归档 Program
+                {t('affiliate.programDetail.archive')}
               </Button>
             ) : (
-              <span className="text-xs text-muted-foreground">已归档（不可恢复）。</span>
+              <span className="text-xs text-muted-foreground">
+                {t('affiliate.rule.archivedToast')}
+              </span>
             )}
           </div>
         </form>
       </CardContent>
       <ConfirmDialog
         open={confirmOpen}
-        title="归档 Program？"
-        description="归档后 Program 不可恢复；已归档的 Program 不能用于新建 Offer，关联 Offer 的原有数据仍保留。"
-        confirmLabel="归档"
+        title={t('affiliate.programDetail.archiveConfirmTitle')}
+        description={t('affiliate.programDetail.archiveConfirmDesc')}
+        confirmLabel={t('affiliate.common.archive')}
         pending={archiving}
         error={archiveError}
         onConfirm={() => {
@@ -210,6 +215,7 @@ function ProgramEditCard({ workspaceId, program }: { workspaceId: string; progra
 
 /** Program 详情（4.3）：基本信息 + 编辑/归档（affiliate:manage）。 */
 export function ProgramDetailPage() {
+  const { t } = useI18n();
   const { ws = '', programId = '' } = useParams<{ ws: string; programId: string }>();
   const canManage = useCan('affiliate:manage');
   const query = useQuery({
@@ -217,22 +223,22 @@ export function ProgramDetailPage() {
     queryFn: () => getProgram(ws, programId),
   });
 
-  if (query.isPending) return <PageSkeleton label="正在加载 Program…" />;
+  if (query.isPending) return <PageSkeleton label={t('affiliate.programDetail.loading')} />;
   if (query.isError) {
     const error = query.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {
       return (
         <MissingResource
-          title="Program 不存在或已无权访问"
-          description="该 Program 可能不存在，或你没有访问权限。"
+          title={t('affiliate.programDetail.notFoundTitle')}
+          description={t('affiliate.programDetail.notFoundDesc')}
           backTo={`/w/${ws}/affiliate/programs`}
-          backLabel="返回 Programs"
+          backLabel={t('affiliate.programDetail.back')}
         />
       );
     }
     return (
       <ErrorState
-        message={isApiError(error) ? error.message : '加载 Program 失败'}
+        message={isApiError(error) ? error.message : t('affiliate.programDetail.loadFailed')}
         onRetry={() => {
           void query.refetch();
         }}
@@ -248,7 +254,7 @@ export function ProgramDetailPage() {
         to={`/w/${ws}/affiliate/programs`}
         className="inline-block text-sm text-primary underline-offset-4 hover:underline"
       >
-        ← 返回 Programs
+        {t('affiliate.programDetail.backArrow')}
       </Link>
       <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-xl font-semibold">{program.name}</h1>
@@ -259,17 +265,21 @@ export function ProgramDetailPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">基本信息</h2>
+            <h2 className="text-base font-semibold">{t('affiliate.common.basic')}</h2>
           </CardTitle>
         </CardHeader>
         <CardContent>
           <CardGrid>
             <div>
-              <dt className="text-xs text-muted-foreground">外部 Program ID</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.programs.col.external')}
+              </dt>
               <dd className="font-mono text-xs">{textOrDash(program.externalProgramId)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">广告主</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.programs.col.advertiser')}
+              </dt>
               <dd>{textOrDash(program.advertiserName)}</dd>
             </div>
             <div>
@@ -277,23 +287,27 @@ export function ProgramDetailPage() {
               <dd className="break-all">{textOrDash(program.programUrl)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">平台代码</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.accountDetail.field.networkCode')}
+              </dt>
               <dd className="font-mono text-xs">{program.networkCode}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">来源</dt>
+              <dt className="text-xs text-muted-foreground">{t('affiliate.common.source')}</dt>
               <dd>{textOrDash(program.source)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">平台账号 ID</dt>
+              <dt className="text-xs text-muted-foreground">
+                {t('affiliate.common.networkAccountId')}
+              </dt>
               <dd className="font-mono text-xs">{program.networkAccountId}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">创建时间</dt>
+              <dt className="text-xs text-muted-foreground">{t('affiliate.common.createdAt')}</dt>
               <dd className="text-xs">{formatDateTime(program.createdAt)}</dd>
             </div>
             <div>
-              <dt className="text-xs text-muted-foreground">更新时间</dt>
+              <dt className="text-xs text-muted-foreground">{t('affiliate.common.updatedAt')}</dt>
               <dd className="text-xs">{formatDateTime(program.updatedAt)}</dd>
             </div>
           </CardGrid>
@@ -303,7 +317,7 @@ export function ProgramDetailPage() {
       {canManage ? (
         <ProgramEditCard workspaceId={ws} program={program} />
       ) : (
-        <p className="text-sm text-muted-foreground">只读：你没有修改权限，不能编辑该 Program。</p>
+        <p className="text-sm text-muted-foreground">{t('affiliate.programDetail.readOnly')}</p>
       )}
     </div>
   );

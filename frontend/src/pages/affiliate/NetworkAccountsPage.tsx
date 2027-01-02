@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -53,6 +54,7 @@ interface CreateAccountFormProps {
 }
 
 function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAccountFormProps) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -78,7 +80,7 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(workspaceId) });
       onDone();
     } catch (error) {
-      setSubmitError(isApiError(error) ? error.message : '创建失败，请稍后重试');
+      setSubmitError(isApiError(error) ? error.message : t('affiliate.common.createFailed'));
     } finally {
       setSubmitting(false);
     }
@@ -88,13 +90,13 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">新建平台账号</h2>
+          <h2 className="text-base font-semibold">{t('affiliate.accounts.createTitle')}</h2>
         </CardTitle>
       </CardHeader>
       <CardContent>
         {activeNetworks.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            没有启用中的平台可选，请先在平台目录确认平台状态。
+            {t('affiliate.accounts.noActiveNetworks')}
           </p>
         ) : (
           <form
@@ -105,14 +107,14 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
             noValidate
           >
             <div className="space-y-1.5">
-              <Label htmlFor="account-network">平台</Label>
+              <Label htmlFor="account-network">{t('affiliate.common.network')}</Label>
               <Select
                 id="account-network"
                 aria-invalid={errors.networkId ? true : undefined}
                 aria-describedby={errors.networkId ? 'account-network-error' : undefined}
                 {...register('networkId')}
               >
-                <option value="">请选择平台</option>
+                <option value="">{t('affiliate.accounts.field.networkPlaceholder')}</option>
                 {activeNetworks.map((network) => (
                   <option key={network.id} value={network.id}>
                     {network.name}（{network.code}）
@@ -126,7 +128,7 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="account-label">账号名称</Label>
+              <Label htmlFor="account-label">{t('affiliate.common.accountName')}</Label>
               <Input
                 id="account-label"
                 maxLength={120}
@@ -141,7 +143,9 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
               ) : null}
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="account-external">外部账号 ID（可选）</Label>
+              <Label htmlFor="account-external">
+                {t('affiliate.common.externalAccountIdOptional')}
+              </Label>
               <Input
                 id="account-external"
                 maxLength={255}
@@ -165,10 +169,10 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
             ) : null}
             <div className="flex gap-2 sm:col-span-3">
               <Button type="submit" loading={submitting}>
-                创建账号
+                {t('affiliate.accounts.submit')}
               </Button>
               <Button type="button" variant="outline" onClick={onCancel} disabled={submitting}>
-                取消
+                {t('affiliate.common.cancel')}
               </Button>
             </div>
           </form>
@@ -180,6 +184,7 @@ function CreateAccountForm({ workspaceId, networks, onDone, onCancel }: CreateAc
 
 /** 平台账号列表（4.3）：分页/筛选入 URL；凭证状态与写作仅 affiliate:credentials_manage（仅 OWNER）可见。 */
 export function NetworkAccountsPage() {
+  const { t } = useI18n();
   const { ws = '' } = useParams<{ ws: string }>();
   const { params, setQuery } = useUrlQuery();
   const { page, size } = readPageParams(params);
@@ -211,12 +216,12 @@ export function NetworkAccountsPage() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-semibold">平台账号</h1>
-          <p className="text-sm text-muted-foreground">联盟平台账号；凭证只写不回显。</p>
+          <h1 className="text-xl font-semibold">{t('affiliate.common.networkAccount')}</h1>
+          <p className="text-sm text-muted-foreground">{t('affiliate.accounts.desc')}</p>
         </div>
         {canManage ? (
           <Button onClick={() => setShowCreate((value) => !value)}>
-            {showCreate ? '收起新建表单' : '新建账号'}
+            {showCreate ? t('affiliate.common.collapseForm') : t('affiliate.accounts.new')}
           </Button>
         ) : null}
       </div>
@@ -232,14 +237,14 @@ export function NetworkAccountsPage() {
 
       <div className="flex flex-wrap items-end gap-3">
         <label className="flex items-center gap-2 text-sm">
-          <span>按平台筛选</span>
+          <span>{t('affiliate.accounts.filterNetwork')}</span>
           <Select
-            aria-label="按平台筛选"
+            aria-label={t('affiliate.accounts.filterNetwork')}
             className="h-8 w-44"
             value={networkId}
             onChange={(event) => setQuery({ networkId: event.target.value || null, page: null })}
           >
-            <option value="">全部平台</option>
+            <option value="">{t('affiliate.accounts.allNetworks')}</option>
             {(networksQuery.data ?? []).map((network) => (
               <option key={network.id} value={network.id}>
                 {network.name}
@@ -248,14 +253,14 @@ export function NetworkAccountsPage() {
           </Select>
         </label>
         <label className="flex items-center gap-2 text-sm">
-          <span>按状态筛选</span>
+          <span>{t('affiliate.common.statusFilter')}</span>
           <Select
-            aria-label="按状态筛选"
+            aria-label={t('affiliate.common.statusFilter')}
             className="h-8 w-32"
             value={status}
             onChange={(event) => setQuery({ status: event.target.value || null, page: null })}
           >
-            <option value="">全部</option>
+            <option value="">{t('affiliate.common.all')}</option>
             {ACCOUNT_STATUSES.map((option) => (
               <option key={option} value={option}>
                 {statusLabel(option)}
@@ -269,15 +274,19 @@ export function NetworkAccountsPage() {
             size="sm"
             onClick={() => setQuery({ networkId: null, status: null, page: null })}
           >
-            清除筛选
+            {t('affiliate.common.clearFilter')}
           </Button>
         ) : null}
       </div>
 
-      {listQuery.isPending ? <PageSkeleton label="正在加载平台账号…" /> : null}
+      {listQuery.isPending ? <PageSkeleton label={t('affiliate.accounts.loading')} /> : null}
       {listQuery.isError ? (
         <ErrorState
-          message={isApiError(listQuery.error) ? listQuery.error.message : '加载平台账号失败'}
+          message={
+            isApiError(listQuery.error)
+              ? listQuery.error.message
+              : t('affiliate.accounts.loadFailed')
+          }
           onRetry={() => {
             void listQuery.refetch();
           }}
@@ -290,14 +299,16 @@ export function NetworkAccountsPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>名称</TableHead>
-                  <TableHead>平台</TableHead>
-                  <TableHead>外部账号 ID</TableHead>
-                  <TableHead>状态</TableHead>
-                  {canCredentials ? <TableHead>凭证</TableHead> : null}
-                  <TableHead>同步</TableHead>
-                  <TableHead>更新时间</TableHead>
-                  <TableHead>操作</TableHead>
+                  <TableHead>{t('affiliate.common.name')}</TableHead>
+                  <TableHead>{t('affiliate.common.network')}</TableHead>
+                  <TableHead>{t('affiliate.common.externalAccountId')}</TableHead>
+                  <TableHead>{t('affiliate.common.status')}</TableHead>
+                  {canCredentials ? (
+                    <TableHead>{t('affiliate.common.credentials')}</TableHead>
+                  ) : null}
+                  <TableHead>{t('affiliate.accounts.col.sync')}</TableHead>
+                  <TableHead>{t('affiliate.common.updatedAt')}</TableHead>
+                  <TableHead>{t('affiliate.common.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -305,26 +316,26 @@ export function NetworkAccountsPage() {
                   <TableEmpty colSpan={columnCount}>
                     {hasFilter ? (
                       <EmptyState
-                        title="没有符合条件的结果"
-                        description="可以调整或清除筛选条件。"
+                        title={t('affiliate.common.emptyFilteredTitle')}
+                        description={t('affiliate.common.emptyFilteredDesc')}
                         action={
                           <Button
                             size="sm"
                             variant="outline"
                             onClick={() => setQuery({ networkId: null, status: null, page: null })}
                           >
-                            清除筛选
+                            {t('affiliate.common.clearFilter')}
                           </Button>
                         }
                       />
                     ) : (
                       <EmptyState
-                        title="还没有平台账号"
-                        description="先建一个联盟平台账号并写入凭证（凭证只有所有者可写）。"
+                        title={t('affiliate.accounts.emptyTitle')}
+                        description={t('affiliate.accounts.emptyDesc')}
                         action={
                           canManage ? (
                             <Button size="sm" onClick={() => setShowCreate(true)}>
-                              新建账号
+                              {t('affiliate.accounts.new')}
                             </Button>
                           ) : undefined
                         }
@@ -356,7 +367,7 @@ export function NetworkAccountsPage() {
                           to={`/w/${ws}/affiliate/accounts/${account.id}`}
                           className="text-sm text-primary underline-offset-4 hover:underline"
                         >
-                          查看详情
+                          {t('affiliate.common.viewDetail')}
                         </Link>
                       </TableCell>
                     </TableRow>

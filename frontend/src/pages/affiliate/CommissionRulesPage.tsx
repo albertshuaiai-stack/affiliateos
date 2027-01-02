@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -46,6 +47,7 @@ const EMPTY_RULE_FORM: CommissionRuleValues = {
 
 /** Offer 详情 · 佣金规则 Tab（4.3）：分页 + includeArchived（管理者）+ 新建（含 tiers）/归档（affiliate:manage）。 */
 export function CommissionRulesPage() {
+  const { t } = useI18n();
   const { ws = '', offerId = '' } = useParams<{ ws: string; offerId: string }>();
   const { params, setQuery } = useUrlQuery();
   const { page, size } = readPageParams(params);
@@ -78,7 +80,7 @@ export function CommissionRulesPage() {
       await queryClient.invalidateQueries({ queryKey: queryKeys.affiliate.all(ws) });
       setArchiveTarget(null);
     } catch (error) {
-      setArchiveError(isApiError(error) ? error.message : '归档失败，请稍后重试');
+      setArchiveError(isApiError(error) ? error.message : t('affiliate.common.archiveFailed'));
     } finally {
       setArchiving(false);
     }
@@ -88,31 +90,29 @@ export function CommissionRulesPage() {
     <div className="space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-lg font-semibold">佣金规则</h2>
-          <p className="text-sm text-muted-foreground">
-            规则只存与校验（不计算）；同一 Offer 的 ACTIVE 规则生效期间不可重叠。
-          </p>
+          <h2 className="text-lg font-semibold">{t('affiliate.rules.title')}</h2>
+          <p className="text-sm text-muted-foreground">{t('affiliate.rules.desc')}</p>
         </div>
         {canManage ? (
           <Button
             disabled={offerArchived}
-            title={offerArchived ? 'Offer 已归档，不能新建佣金规则' : undefined}
+            title={offerArchived ? t('affiliate.rules.offerArchived') : undefined}
             onClick={() => setShowCreate((value) => !value)}
           >
-            {showCreate ? '收起新建表单' : '新建规则'}
+            {showCreate ? t('affiliate.common.collapseForm') : t('affiliate.rules.new')}
           </Button>
         ) : null}
       </div>
 
       {offerArchived && canManage ? (
-        <p className="text-xs text-muted-foreground">Offer 已归档，不能新建佣金规则。</p>
+        <p className="text-xs text-muted-foreground">{t('affiliate.rules.offerArchivedNote')}</p>
       ) : null}
 
       {showCreate && canManage && !offerArchived ? (
         <Card>
           <CardHeader>
             <CardTitle>
-              <h3 className="text-base font-semibold">新建佣金规则</h3>
+              <h3 className="text-base font-semibold">{t('affiliate.rules.createTitle')}</h3>
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -120,7 +120,7 @@ export function CommissionRulesPage() {
               workspaceId={ws}
               offerId={offerId}
               defaultValues={EMPTY_RULE_FORM}
-              submitLabel="创建规则"
+              submitLabel={t('affiliate.rules.submit')}
               onSaved={() => setShowCreate(false)}
               onCancel={() => setShowCreate(false)}
             />
@@ -139,7 +139,7 @@ export function CommissionRulesPage() {
                 setQuery({ includeArchived: event.target.checked ? '1' : null, page: null })
               }
             />
-            <span>包含已归档</span>
+            <span>{t('affiliate.common.includeArchived')}</span>
           </label>
         ) : null}
         {includeArchivedParam && canManage ? (
@@ -148,18 +148,22 @@ export function CommissionRulesPage() {
             size="sm"
             onClick={() => setQuery({ includeArchived: null, page: null })}
           >
-            清除筛选
+            {t('affiliate.common.clearFilter')}
           </Button>
         ) : null}
         {!canManage ? (
-          <span className="text-xs text-muted-foreground">只读：归档项仅管理者可见。</span>
+          <span className="text-xs text-muted-foreground">
+            {t('affiliate.common.readOnlyArchived')}
+          </span>
         ) : null}
       </div>
 
-      {listQuery.isPending ? <PageSkeleton label="正在加载佣金规则…" /> : null}
+      {listQuery.isPending ? <PageSkeleton label={t('affiliate.rule.loading')} /> : null}
       {listQuery.isError ? (
         <ErrorState
-          message={isApiError(listQuery.error) ? listQuery.error.message : '加载佣金规则失败'}
+          message={
+            isApiError(listQuery.error) ? listQuery.error.message : t('affiliate.rule.loadFailed')
+          }
           onRetry={() => {
             void listQuery.refetch();
           }}
@@ -172,14 +176,14 @@ export function CommissionRulesPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>类型</TableHead>
-                  <TableHead>费率</TableHead>
-                  <TableHead>币种</TableHead>
-                  <TableHead>生效期</TableHead>
-                  <TableHead>状态</TableHead>
-                  <TableHead>版本</TableHead>
-                  <TableHead>更新时间</TableHead>
-                  <TableHead>操作</TableHead>
+                  <TableHead>{t('affiliate.rules.col.type')}</TableHead>
+                  <TableHead>{t('affiliate.rules.col.rate')}</TableHead>
+                  <TableHead>{t('affiliate.offer.field.currency')}</TableHead>
+                  <TableHead>{t('affiliate.rules.col.effectivePeriod')}</TableHead>
+                  <TableHead>{t('affiliate.common.status')}</TableHead>
+                  <TableHead>{t('affiliate.rules.col.version')}</TableHead>
+                  <TableHead>{t('affiliate.common.updatedAt')}</TableHead>
+                  <TableHead>{t('affiliate.common.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -187,26 +191,26 @@ export function CommissionRulesPage() {
                   <TableEmpty colSpan={8}>
                     {includeArchived ? (
                       <EmptyState
-                        title="没有符合条件的结果"
-                        description="可以清除「包含已归档」后重试。"
+                        title={t('affiliate.common.emptyFilteredTitle')}
+                        description={t('affiliate.rules.emptyFilteredDesc')}
                         action={
                           <Button
                             size="sm"
                             variant="outline"
                             onClick={() => setQuery({ includeArchived: null, page: null })}
                           >
-                            清除筛选
+                            {t('affiliate.common.clearFilter')}
                           </Button>
                         }
                       />
                     ) : (
                       <EmptyState
-                        title="还没有佣金规则"
-                        description="为这个 Offer 添加第一条佣金规则（百分比 / 固定金额 / 阶梯百分比）。"
+                        title={t('affiliate.rules.emptyTitle')}
+                        description={t('affiliate.rules.emptyDesc')}
                         action={
                           canManage ? (
                             <Button size="sm" onClick={() => setShowCreate(true)}>
-                              新建规则
+                              {t('affiliate.rules.new')}
                             </Button>
                           ) : undefined
                         }
@@ -227,7 +231,7 @@ export function CommissionRulesPage() {
                       </TableCell>
                       <TableCell>{rule.currency}</TableCell>
                       <TableCell className="text-xs whitespace-nowrap">
-                        {rule.effectiveFrom} ~ {rule.effectiveTo ?? '长期'}
+                        {rule.effectiveFrom} ~ {rule.effectiveTo ?? t('affiliate.rule.longTerm')}
                       </TableCell>
                       <TableCell>
                         <StatusBadge status={rule.status} />
@@ -242,7 +246,7 @@ export function CommissionRulesPage() {
                             to={`/w/${ws}/affiliate/commission-rules/${rule.id}`}
                             className="text-sm text-primary underline-offset-4 hover:underline"
                           >
-                            查看
+                            {t('affiliate.common.view')}
                           </Link>
                           {canManage && rule.status === 'ACTIVE' ? (
                             <Button
@@ -253,7 +257,7 @@ export function CommissionRulesPage() {
                                 setArchiveTarget(rule);
                               }}
                             >
-                              归档
+                              {t('affiliate.common.archive')}
                             </Button>
                           ) : null}
                         </div>
@@ -280,9 +284,9 @@ export function CommissionRulesPage() {
 
       <ConfirmDialog
         open={archiveTarget !== null}
-        title="归档佣金规则？"
-        description="归档后该规则不可恢复，不再参与后续计算；历史数据仍保留。"
-        confirmLabel="归档"
+        title={t('affiliate.rule.archiveConfirm.title')}
+        description={t('affiliate.rule.archiveConfirm.desc')}
+        confirmLabel={t('affiliate.common.archive')}
         pending={archiving}
         error={archiveError}
         onConfirm={() => {
