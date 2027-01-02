@@ -703,6 +703,169 @@ class CommissionApiPostgresIntegrationTests {
         asOfReport(eur, eurAfterRecord2, day, "EUR", "8.00", "8.00", "8.00");
     }
 
+    @Test
+    void shouldEnforceReconciliationAuthorizationsAndTenantIsolation() throws Exception {
+        // 4.7 §4.1 / §5 (X-03): POST /commission-reconciliations and POST /{id}/resolve are commission:settle =
+        // OWNER only (ADMIN must get 403); GET list/detail is commission:read = OWNER/ADMIN; MEMBER 403 on
+        // everything; anonymous 401; unknown or other-workspace records are 404 through this workspace's path
+        // (resource level), while a non-member gets the workspace-level 403; every response is no-store.
+        // P2-② supplementary coverage (found: the service checked commission:manage, so ADMIN was wrongly
+        // allowed to create/resolve reconciliations -> fixed to commission:settle in the same commit).
+        Instant conversionTime = NOW.minusSeconds(2 * 86_400L);
+        World w = seedWorld(conversionTime);
+        UserAccount admin = seedAgent(w, "ADMIN");
+        UserAccount member = seedAgent(w, "MEMBER");
+        LocalDate day = conversionTime.atZone(ZoneId.of("UTC")).toLocalDate();
+        String period = "\"periodStart\":\"" + day + "\",\"periodEnd\":\"" + day + "\"";
+
+        // OWNER creates + opens a settlement for the reconciliation period (SETTLEMENT scope needs it)
+        String settlementCreated = mockMvc.perform(post(BASE + "/settlements", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"networkAccountId\":\"" + w.networkAccountId + "\",\"currency\":\"USD\"," + period + "}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String settlementId = settlementCreated.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        mockMvc.perform(post(BASE + "/settlements/" + settlementId + "/open", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner)))
+                .andExpect(status().isOk());
+        String reconBody = "{\"networkAccountId\":\"" + w.networkAccountId + "\",\"currency\":\"USD\","
+                + "\"comparisonScope\":\"SETTLEMENT\"," + period + ",\"settlementId\":\"" + settlementId + "\","
+                + "\"platformReportedAmount\":8.00,\"platformReportedCurrency\":\"USD\"}";
+
+        // create: anonymous 401, MEMBER 403, ADMIN 403 (commission:settle is OWNER only)
+        mockMvc.perform(post(BASE + "/commission-reconciliations", w.ws)
+                        .contentType(MediaType.APPLICATION_JSON).content(reconBody))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+        mockMvc.perform(post(BASE + "/commission-reconciliations", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(member))
+                        .contentType(MediaType.APPLICATION_JSON).content(reconBody))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+        mockMvc.perform(post(BASE + "/commission-reconciliations", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content(reconBody))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+
+        // OWNER creates -> 201 MISMATCH
+        String reconCreated = mockMvc.perform(post(BASE + "/commission-reconciliations", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .contentType(MediaType.APPLICATION_JSON).content(reconBody))
+                .andExpect(status().isCreated())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.status").value("MISMATCH"))
+                .andReturn().getResponse().getContentAsString();
+        String reconciliationId = reconCreated.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+
+        // reads: OWNER/ADMIN 200 (commission:read), MEMBER 403, anonymous 401
+        mockMvc.perform(get(BASE + "/commission-reconciliations/" + reconciliationId, w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(reconciliationId));
+        mockMvc.perform(get(BASE + "/commission-reconciliations", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(admin)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1));
+        mockMvc.perform(get(BASE + "/commission-reconciliations", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(member)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+        mockMvc.perform(get(BASE + "/commission-reconciliations", w.ws))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHENTICATED"));
+
+        // resolve: anonymous 401, MEMBER 403, ADMIN 403, then OWNER 200
+        String resolveBody = "{\"resolution\":\"RESOLVED\",\"note\":\"checked with platform\"}";
+        mockMvc.perform(post(BASE + "/commission-reconciliations/" + reconciliationId + "/resolve", w.ws)
+                        .contentType(MediaType.APPLICATION_JSON).content(resolveBody))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(post(BASE + "/commission-reconciliations/" + reconciliationId + "/resolve", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(member))
+                        .contentType(MediaType.APPLICATION_JSON).content(resolveBody))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(BASE + "/commission-reconciliations/" + reconciliationId + "/resolve", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(admin))
+                        .contentType(MediaType.APPLICATION_JSON).content(resolveBody))
+                .andExpect(status().isForbidden())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+        // still MISMATCH after the refused attempts (nothing changed)
+        mockMvc.perform(get(BASE + "/commission-reconciliations/" + reconciliationId, w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("MISMATCH"));
+        mockMvc.perform(post(BASE + "/commission-reconciliations/" + reconciliationId + "/resolve", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .contentType(MediaType.APPLICATION_JSON).content(resolveBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("RESOLVED"));
+
+        // unknown id: ADMIN (read) / OWNER (resolve) -> 404; MEMBER still gets the permission 403 first
+        UUID unknown = UUID.randomUUID();
+        mockMvc.perform(get(BASE + "/commission-reconciliations/" + unknown, w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(admin)))
+                .andExpect(status().isNotFound())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.code").value("COMMISSION_RECONCILIATION_NOT_FOUND"));
+        mockMvc.perform(post(BASE + "/commission-reconciliations/" + unknown + "/resolve", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .contentType(MediaType.APPLICATION_JSON).content(resolveBody))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("COMMISSION_RECONCILIATION_NOT_FOUND"));
+        mockMvc.perform(get(BASE + "/commission-reconciliations/" + unknown, w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(member)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+
+        // cross-workspace (resource level): a reconciliation of another workspace is 404 through ws1's path
+        World other = seedWorld(conversionTime);
+        LocalDate otherDay = conversionTime.atZone(ZoneId.of("UTC")).toLocalDate();
+        String otherPeriod = "\"periodStart\":\"" + otherDay + "\",\"periodEnd\":\"" + otherDay + "\"";
+        String otherSettlement = mockMvc.perform(post(BASE + "/settlements", other.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(other.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"networkAccountId\":\"" + other.networkAccountId + "\",\"currency\":\"USD\"," + otherPeriod + "}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String otherSettlementId = otherSettlement.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        mockMvc.perform(post(BASE + "/settlements/" + otherSettlementId + "/open", other.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(other.owner)))
+                .andExpect(status().isOk());
+        String otherRecon = mockMvc.perform(post(BASE + "/commission-reconciliations", other.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(other.owner))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"networkAccountId\":\"" + other.networkAccountId + "\",\"currency\":\"USD\","
+                                + "\"comparisonScope\":\"SETTLEMENT\"," + otherPeriod + ",\"settlementId\":\"" + otherSettlementId + "\","
+                                + "\"platformReportedAmount\":7.00,\"platformReportedCurrency\":\"USD\"}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String otherReconId = otherRecon.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+        // ws1's member (OWNER) asks ws1's path for the other workspace's record -> 404 (resource level)
+        mockMvc.perform(get(BASE + "/commission-reconciliations/" + otherReconId, w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("COMMISSION_RECONCILIATION_NOT_FOUND"));
+        mockMvc.perform(post(BASE + "/commission-reconciliations/" + otherReconId + "/resolve", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .contentType(MediaType.APPLICATION_JSON).content(resolveBody))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("COMMISSION_RECONCILIATION_NOT_FOUND"));
+        // a non-member (the other workspace's OWNER) hitting ws1's path gets the workspace-level 403
+        mockMvc.perform(get(BASE + "/commission-reconciliations/" + reconciliationId, w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(other.owner)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+        // ws1's OWNER hitting the other workspace's path is not a member there -> workspace-level 403
+        mockMvc.perform(get(BASE + "/commission-reconciliations/" + otherReconId, other.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+    }
+
     private void asOfReport(World w, Instant asOf, LocalDate date, String currency, String approved,
                             String settled, String actualReceived) throws Exception {
         mockMvc.perform(get(BASE + "/commission/reports/as-of", w.ws)
