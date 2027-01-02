@@ -197,7 +197,7 @@ export function CampaignLaunchTasksPage() {
           >
             {t('campaign.launch.noAccountsLink')}
           </Link>{' '}
-          创建。
+          {t('campaign.launch.noAccountsSuffix')}
         </p>
       );
     }

@@ -1,3 +1,4 @@
+import { getCurrentLocale, tFor } from '@/i18n';
 import type { CommissionRule, CommissionRuleTier, UpsertCommissionRuleBody } from '@/api/affiliate';
 import type { CommissionRuleValues } from './schemas';
 
@@ -55,7 +56,10 @@ export function formatRuleRate(
   rule: Pick<CommissionRule, 'ruleType' | 'rate' | 'currency' | 'tiers'>,
 ): string {
   if (rule.ruleType === 'TIERED_PERCENTAGE') {
-    return `${rule.tiers.length} 档（${formatTiers(rule.tiers)}）`;
+    return tFor(getCurrentLocale(), 'affiliate.rule.tiersCount', {
+      n: rule.tiers.length,
+      tiers: formatTiers(rule.tiers),
+    });
   }
   const rate = rule.rate == null ? '—' : String(rule.rate);
   return rule.ruleType === 'PERCENTAGE' ? `${rate}%` : `${rate} ${rule.currency}`;

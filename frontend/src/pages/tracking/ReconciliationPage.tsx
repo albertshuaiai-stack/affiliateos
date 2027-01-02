@@ -304,7 +304,7 @@ export function ReconciliationPage() {
                       </TableCell>
                       <TableCell
                         className="whitespace-nowrap"
-                        title={`统一口径 ${textMoney(item.commissionApprovedNormalized)}；汇率 ${
+                        title={`${t('tracking.recon.tooltip.normalized')}${textMoney(item.commissionApprovedNormalized)}${t('tracking.recon.tooltip.fx')}${
                           item.fxRate ?? '—'
                         }（${item.fxSource ?? '—'}）`}
                       >
@@ -318,9 +318,9 @@ export function ReconciliationPage() {
                         <div className="flex flex-col gap-0.5">
                           <StatusBadge status={item.status} />
                           <span className="text-xs text-muted-foreground">
-                            数据 {statusBadgeText(item.dataState)}
+                            {t('tracking.recon.dataPrefix')} {statusBadgeText(item.dataState)}
                             {item.completeness
-                              ? ` / 完整性 ${statusBadgeText(item.completeness)}`
+                              ? `${t('tracking.recon.completenessPrefix')} ${statusBadgeText(item.completeness)}`
                               : ''}
                           </span>
                         </div>
@@ -331,11 +331,12 @@ export function ReconciliationPage() {
                         ) : (
                           <span
                             className="text-xs"
-                            title={`业务标记：${item.flags.join(', ') || '—'}；质量标记：${
+                            title={`${t('tracking.recon.tooltip.businessFlags')}${item.flags.join(', ') || '—'}${t('tracking.recon.tooltip.qualityFlags')}${
                               item.qualityFlags.join(', ') || '—'
                             }`}
                           >
-                            {[...item.flags, ...item.qualityFlags].length} 项
+                            {[...item.flags, ...item.qualityFlags].length}{' '}
+                            {t('tracking.recon.itemsUnit')}
                           </span>
                         )}
                       </TableCell>

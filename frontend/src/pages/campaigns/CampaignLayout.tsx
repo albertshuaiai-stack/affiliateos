@@ -1,5 +1,6 @@
 import { createContext, useContext, useState } from 'react';
 import { useI18n } from '@/i18n/useI18n';
+import { getCurrentLocale, tFor } from '@/i18n';
 import { Link, useLocation, useParams, useSearchParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -49,7 +50,7 @@ const CampaignContext = createContext<CampaignLayoutContext | null>(null);
 /** Tab 子页面读取布局上下文（campaign/offer/mappings 来自同一个 detail query 缓存）。 */
 export function useCampaignLayout(): CampaignLayoutContext {
   const value = useContext(CampaignContext);
-  if (!value) throw new Error('useCampaignLayout 必须在 Campaign 详情布局内使用');
+  if (!value) throw new Error(tFor(getCurrentLocale(), 'campaign.layout.hookError'));
   return value;
 }
 

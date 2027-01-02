@@ -368,13 +368,13 @@ export function CampaignPlacementsPage() {
       )}
 
       {placementsQuery.isPending ? (
-        <PageSkeleton label="正在加载 Placements…" />
+        <PageSkeleton label={t('campaign.placements.loading')} />
       ) : placementsQuery.isError ? (
         <ErrorState
           message={
             isApiError(placementsQuery.error)
               ? placementsQuery.error.message
-              : '加载 Placements 失败'
+              : t('campaign.placements.loadFailed')
           }
           onRetry={() => {
             void placementsQuery.refetch();

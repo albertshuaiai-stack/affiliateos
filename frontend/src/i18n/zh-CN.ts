@@ -1323,6 +1323,21 @@ export const zhCN = {
   'cred.duplicate': '凭证字段名不能重复：{key}',
   'cred.minFields': '请至少填写一个凭证字段',
   'cred.maxFields': '凭证字段不能超过 32 个',
+  'campaign.createPage.loadingOffers': '正在加载 Offer 列表…',
+  'campaign.createPage.loadOffersFailed': '加载 Offer 列表失败',
+  'affiliate.navAria': 'Affiliate 子导航',
+  'auth.logout': '退出登录',
+  'campaign.placements.loading': '正在加载 Placements…',
+  'campaign.placements.loadFailed': '加载 Placements 失败',
+  'campaign.layout.hookError': 'useCampaignLayout 必须在 Campaign 详情布局内使用',
+  'affiliate.rule.tiersCount': '{n} 档（{tiers}）',
+  'tracking.recon.tooltip.normalized': '统一口径 ',
+  'tracking.recon.tooltip.fx': '；汇率 ',
+  'tracking.recon.tooltip.businessFlags': '业务标记：',
+  'tracking.recon.tooltip.qualityFlags': '；质量标记：',
+  'tracking.recon.dataPrefix': '数据',
+  'tracking.recon.completenessPrefix': ' / 完整性',
+  'tracking.recon.itemsUnit': '项',
 } as const;
 
 export type MessageKey = keyof typeof zhCN;
