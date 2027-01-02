@@ -3,6 +3,7 @@ import { Slot } from '@radix-ui/react-slot';
 import type { VariantProps } from 'class-variance-authority';
 import { Loader2 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { getCurrentLocale, tFor } from '@/i18n';
 import { buttonVariants } from './button-variants';
 
 export interface ButtonProps extends ComponentProps<'button'>, VariantProps<typeof buttonVariants> {
@@ -20,7 +21,7 @@ export function Button({
   size,
   asChild = false,
   loading = false,
-  loadingLabel = '加载中',
+  loadingLabel,
   disabled,
   children,
   ...props
@@ -47,7 +48,11 @@ export function Button({
     >
       {loading ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
       {children}
-      {loading ? <span className="sr-only">{loadingLabel}</span> : null}
+      {loading ? (
+        <span className="sr-only">
+          {loadingLabel ?? tFor(getCurrentLocale(), 'common.loadingShort')}
+        </span>
+      ) : null}
     </button>
   );
 }

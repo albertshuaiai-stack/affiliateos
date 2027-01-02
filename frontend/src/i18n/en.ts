@@ -1438,4 +1438,7 @@ export const en: Record<MessageKey, string> = {
   'tracking.recon.dataPrefix': 'Data',
   'tracking.recon.completenessPrefix': ' / completeness',
   'tracking.recon.itemsUnit': 'items',
+  'common.loadingShort': 'Loading',
+  'common.loadingDots': 'Loading…',
+  'common.loadingEllipsis': 'Loading…',
 };

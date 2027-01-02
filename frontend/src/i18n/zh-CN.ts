@@ -1338,6 +1338,9 @@ export const zhCN = {
   'tracking.recon.dataPrefix': '数据',
   'tracking.recon.completenessPrefix': ' / 完整性',
   'tracking.recon.itemsUnit': '项',
+  'common.loadingShort': '加载中',
+  'common.loadingDots': '正在加载…',
+  'common.loadingEllipsis': '加载中…',
 } as const;
 
 export type MessageKey = keyof typeof zhCN;
