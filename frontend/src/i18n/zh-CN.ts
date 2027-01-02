@@ -1342,6 +1342,8 @@ export const zhCN = {
   'common.loadingDots': '正在加载…',
   'common.loadingEllipsis': '加载中…',
   'analytics.overview.settings.timezoneAuto': '自动（浏览器时区）',
+  'analytics.report.timezoneNoteEn':
+    "Data state is based on each source's last successful refresh and the recent reporting window; metric dates follow the account time zone.",
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

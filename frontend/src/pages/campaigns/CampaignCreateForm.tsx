@@ -15,7 +15,7 @@ import {
   campaignCreateSchema,
   type CampaignCreateValues,
 } from '@/features/campaigns/schemas';
-import { TARGET_TYPES, TARGET_TYPE_LABELS } from '@/features/campaigns/options';
+import { TARGET_TYPES, targetTypeLabel } from '@/features/campaigns/options';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -240,7 +240,7 @@ export function CampaignCreateForm({
               >
                 {TARGET_TYPES.map((type) => (
                   <option key={type} value={type}>
-                    {TARGET_TYPE_LABELS[type]}
+                    {targetTypeLabel(type)}
                   </option>
                 ))}
               </Select>

@@ -598,3 +598,92 @@ test.describe('无障碍扫描（英文界面 · B1 范围）', () => {
     await expectNoViolations(page, 'EN /w/ws-1/settings/profile');
   });
 });
+
+// 中文残留扫描（EN 界面）：白名单仅「中文」语言切换按钮；任何其它 CJK 残留即失败。
+async function expectNoChineseResidual(page: Page, label: string): Promise<void> {
+  const text = await page.locator('body').innerText();
+  const cleaned = text.split('中文').join('');
+  const found = cleaned.match(/[\u4e00-\u9fff]+/g) ?? [];
+  expect(found, `${label} 中文残留：${found.slice(0, 12).join(' | ')}`).toEqual([]);
+}
+
+test.describe('英文界面全站（axe + 无中文残留；i18n 门禁）', () => {
+  test.use({ locale: 'en-US' });
+
+  test('EN：登录 → 工作区/设置/各业务模块/F5 全站关键页：0 WCAG A/AA 违规 + 无中文残留', async ({
+    page,
+  }) => {
+    await mockApi(page);
+    await page.goto('/login');
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign in' })).toBeVisible();
+    await expectNoViolations(page, 'EN /login');
+    await expectNoChineseResidual(page, 'EN /login');
+    await page.getByLabel('Email').fill('owner@example.com');
+    await page.getByLabel('Password').fill('Password123!');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page).toHaveURL(/\/choose-workspace$/);
+    await expect(page.getByRole('heading', { name: 'Choose a workspace' })).toBeVisible();
+    await expectNoViolations(page, 'EN /choose-workspace');
+    await expectNoChineseResidual(page, 'EN /choose-workspace');
+    await page.getByRole('button', { name: /Acme/ }).click();
+    await expect(page).toHaveURL(/\/w\/ws-1$/);
+
+    const scan = async (path: string, readyText: string, label: string): Promise<void> => {
+      await page.goto(path);
+      await expect(page.getByText(readyText).first()).toBeVisible({ timeout: 10_000 });
+      await expectNoViolations(page, `EN ${label}`);
+      await expectNoChineseResidual(page, `EN ${label}`);
+    };
+
+    await scan('/w/ws-1', 'Welcome back', '/w/ws-1（首页）');
+    await scan('/w/ws-1/affiliate/networks', 'Networks', '/affiliate/networks');
+    await scan('/w/ws-1/affiliate/accounts', 'bonus-main', '/affiliate/accounts');
+    await scan('/w/ws-1/campaigns', 'US Cashback DRAFT', '/campaigns');
+    await scan('/w/ws-1/campaigns/camp-1', 'US Cashback DRAFT', '/campaigns/camp-1');
+    await scan('/w/ws-1/tracking/conversions', 'EXT-1001', '/tracking/conversions');
+    await scan('/w/ws-1/settings/profile', 'Preferences', '/settings/profile');
+    await scan('/w/ws-1/settings/members', 'Owner One', '/settings/members');
+    await scan('/w/ws-1/settings/invitations', 'Create invitation', '/settings/invitations');
+    await scan('/w/ws-1/settings/workspace', 'Workspace details', '/settings/workspace');
+    await scan('/w/ws-1/settings/audit', 'workspace.member.roles_updated', '/settings/audit');
+    await scan('/w/ws-1/settings/integrations', 'Google Ads Main', '/settings/integrations');
+    await scan('/w/ws-1/analytics/overview', 'Key metrics', '/analytics/overview');
+    await scan('/w/ws-1/analytics/performance', 'US Cashback DRAFT', '/analytics/performance');
+    await scan('/w/ws-1/analytics/exports', 'Export jobs', '/analytics/exports（列表）');
+    await scan(
+      '/w/ws-1/analytics/exports?status=FAILED',
+      'No export jobs yet',
+      '/analytics/exports（空态）',
+    );
+    await scan(
+      '/w/ws-1/analytics/overview?dateFrom=1999-01-01',
+      'Retry',
+      '/analytics/overview（错误态）',
+    );
+    await scan(
+      '/w/ws-1/analytics/revenue',
+      'Revenue report is not available yet',
+      '/analytics/revenue（门禁）',
+    );
+    await scan('/w/ws-1/analytics/anomalies', 'Anomalies', '/analytics/anomalies（占位）');
+    await scan(
+      '/w/ws-1/commission/as-of',
+      'As-of report is not available yet',
+      '/commission/as-of（门禁）',
+    );
+    await scan(
+      '/w/ws-1/commission/transactions',
+      'Commission entries',
+      '/commission/transactions（占位）',
+    );
+
+    await page.goto('/w/ws-2/analytics/overview');
+    await expect(page.getByRole('heading').first()).toBeVisible();
+    await expectNoViolations(page, 'EN /w/ws-2/analytics/overview（403）');
+    await expectNoChineseResidual(page, 'EN /w/ws-2/analytics/overview（403）');
+    await page.goto('/w/ws-1/no-such-page');
+    await expect(page.getByRole('heading').first()).toBeVisible();
+    await expectNoViolations(page, 'EN /w/ws-1/no-such-page（404）');
+    await expectNoChineseResidual(page, 'EN /w/ws-1/no-such-page（404）');
+  });
+});

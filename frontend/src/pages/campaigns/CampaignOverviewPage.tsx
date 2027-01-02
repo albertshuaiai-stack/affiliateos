@@ -23,7 +23,7 @@ import {
 } from '@/features/campaigns/schemas';
 import {
   TARGET_TYPES,
-  TARGET_TYPE_LABELS,
+  targetTypeLabel,
   campaignEditable,
   formatBudget,
   formatTarget,
@@ -274,7 +274,7 @@ export function CampaignOverviewPage() {
                 >
                   {TARGET_TYPES.map((type) => (
                     <option key={type} value={type}>
-                      {TARGET_TYPE_LABELS[type]}
+                      {targetTypeLabel(type)}
                     </option>
                   ))}
                 </Select>

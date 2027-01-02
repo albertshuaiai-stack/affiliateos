@@ -58,7 +58,11 @@ export function ReportMetaBar({ meta }: { meta: AnalyticsReportMeta }) {
           {t('analytics.report.maxMetricDate', { date: meta.freshness?.maxMetricDate ?? '—' })}
         </span>
         {meta.timezoneNote ? (
-          <span>{t('analytics.report.timezoneNote', { note: meta.timezoneNote })}</span>
+          <span>
+            {t('analytics.report.timezoneNote', {
+              note: locale === 'zh-CN' ? meta.timezoneNote : t('analytics.report.timezoneNoteEn'),
+            })}
+          </span>
         ) : null}
         <span>
           {t('analytics.report.generatedAt', {

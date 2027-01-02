@@ -1442,4 +1442,6 @@ export const en: Record<MessageKey, string> = {
   'common.loadingDots': 'Loading…',
   'common.loadingEllipsis': 'Loading…',
   'analytics.overview.settings.timezoneAuto': 'Automatic (browser time zone)',
+  'analytics.report.timezoneNoteEn':
+    "Data state is based on each source's last successful refresh and the recent reporting window; metric dates follow the account time zone.",
 };
