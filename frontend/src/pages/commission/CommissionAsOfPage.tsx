@@ -1,4 +1,5 @@
 import { EmptyState } from '@/components/feedback/EmptyState';
+import { useI18n } from '@/i18n/useI18n';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 
 /**
@@ -6,18 +7,19 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
  * 门禁 R3-02（业务发生时间 vs 系统记录时间）未关闭前保持禁用态——不做半口径报表、不展示任何数字。
  */
 export function CommissionAsOfPage() {
+  const { t } = useI18n();
   return (
     <Card>
       <CardHeader>
         <CardTitle>
-          <h2 className="text-base font-semibold">截至报表（as-of）</h2>
+          <h2 className="text-base font-semibold">{t('commission.asOf.title')}</h2>
         </CardTitle>
-        <CardDescription>暂未开放（门禁占位）</CardDescription>
+        <CardDescription>{t('commission.asOf.gate')}</CardDescription>
       </CardHeader>
       <CardContent>
         <EmptyState
-          title="截至报表（as-of）暂未开放"
-          description="报表口径（业务发生时间与系统记录时间的区分）仍在确认中；确认后会在此展示截至某一时点的佣金报表。当前不展示任何试算数字，避免口径不一致造成误读。"
+          title={t('commission.asOf.gateTitle')}
+          description={t('commission.asOf.gateDesc')}
         />
       </CardContent>
     </Card>

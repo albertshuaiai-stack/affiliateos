@@ -216,8 +216,8 @@ export const appRoutes: RouteObject[] = [
                     path: 'transactions',
                     element: (
                       <ModulePlaceholderPage
-                        title="佣金分录"
-                        description="佣金分录与金额明细稍后开放；数据接口就绪后在此查看。"
+                        titleKey="commission.ph.transactions.title"
+                        descriptionKey="commission.ph.transactions.desc"
                       />
                     ),
                   },
@@ -225,8 +225,8 @@ export const appRoutes: RouteObject[] = [
                     path: 'facts',
                     element: (
                       <ModulePlaceholderPage
-                        title="佣金事实"
-                        description="当前态佣金（已批准 / 待处理 / 已冲正）稍后开放；数据接口就绪后在此查看。"
+                        titleKey="commission.ph.facts.title"
+                        descriptionKey="commission.ph.facts.desc"
                       />
                     ),
                   },
@@ -234,8 +234,8 @@ export const appRoutes: RouteObject[] = [
                     path: 'settlements',
                     element: (
                       <ModulePlaceholderPage
-                        title="结算单"
-                        description="结算单列表与创建稍后开放；创建结算将需要二次确认。"
+                        titleKey="commission.ph.settlements.title"
+                        descriptionKey="commission.ph.settlements.desc"
                       />
                     ),
                   },
@@ -243,8 +243,8 @@ export const appRoutes: RouteObject[] = [
                     path: 'settlements/:settlementId',
                     element: (
                       <ModulePlaceholderPage
-                        title="结算单详情"
-                        description="结算单详情稍后开放；数据接口就绪后在此查看关联分录与合计。"
+                        titleKey="commission.ph.settlementDetail.title"
+                        descriptionKey="commission.ph.settlementDetail.desc"
                       />
                     ),
                   },
@@ -252,8 +252,8 @@ export const appRoutes: RouteObject[] = [
                     path: 'adjustments',
                     element: (
                       <ModulePlaceholderPage
-                        title="佣金调整"
-                        description="调整 / 冲正稍后开放；提交时将要求填写原因并二次确认。"
+                        titleKey="commission.ph.adjustments.title"
+                        descriptionKey="commission.ph.adjustments.desc"
                       />
                     ),
                   },
@@ -262,8 +262,8 @@ export const appRoutes: RouteObject[] = [
                     path: 'reconciliations',
                     element: (
                       <ModulePlaceholderPage
-                        title="佣金对账"
-                        description="佣金对账记录稍后开放；数据接口就绪后在此查看。"
+                        titleKey="commission.ph.reconciliations.title"
+                        descriptionKey="commission.ph.reconciliations.desc"
                       />
                     ),
                   },
@@ -285,8 +285,8 @@ export const appRoutes: RouteObject[] = [
                     path: 'anomalies',
                     element: (
                       <ModulePlaceholderPage
-                        title="异常"
-                        description="数据异常列表稍后开放；数据接口就绪后在此查看。"
+                        titleKey="commission.ph.anomaly.title"
+                        descriptionKey="commission.ph.anomaly.desc"
                       />
                     ),
                   },

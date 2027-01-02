@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { Link, useParams } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getConversion, rematchConversions } from '@/api/tracking';
@@ -28,6 +29,7 @@ import { queryKeys } from '@/lib/queryKeys';
 
 /** 转化详情（4.6，`/tracking/conversions/:id`）：基本信息 + 当前归因 + 状态历史 + 重新归因（tracking:manage）。 */
 export function ConversionDetailPage() {
+  const { t } = useI18n();
   const { ws = '', conversionId = '' } = useParams<{ ws: string; conversionId: string }>();
   const canManage = useCan('tracking:manage');
   const queryClient = useQueryClient();
@@ -42,22 +44,22 @@ export function ConversionDetailPage() {
     enabled: ws.length > 0 && conversionId.length > 0,
   });
 
-  if (query.isPending) return <PageSkeleton label="正在加载转化…" />;
+  if (query.isPending) return <PageSkeleton label={t('tracking.conversions.loading')} />;
   if (query.isError) {
     const error = query.error;
     if (isApiError(error) && (error.status === 403 || error.status === 404)) {
       return (
         <MissingResource
-          title="转化不存在或已无权访问"
-          description="该转化可能不存在，或你没有访问权限。"
+          title={t('tracking.detail.notFoundTitle')}
+          description={t('tracking.detail.notFoundDesc')}
           backTo={`/w/${ws}/tracking/conversions`}
-          backLabel="返回转化列表"
+          backLabel={t('tracking.detail.back')}
         />
       );
     }
     return (
       <ErrorState
-        message={isApiError(error) ? error.message : '加载转化失败'}
+        message={isApiError(error) ? error.message : t('tracking.detail.loadFailed')}
         code={isApiError(error) ? error.code : undefined}
         onRetry={() => {
           void query.refetch();
@@ -75,11 +77,15 @@ export function ConversionDetailPage() {
       const result = await rematchConversions(ws, { conversionIds: [conversion.id] });
       await queryClient.invalidateQueries({ queryKey: queryKeys.tracking.all(ws) });
       toast.success(
-        `重新归因完成：尝试 ${result.tried}，匹配 ${result.matched}，未匹配 ${result.unmatched}。`,
+        t('tracking.detail.rematchDone', {
+          tried: result.tried,
+          matched: result.matched,
+          unmatched: result.unmatched,
+        }),
       );
       setConfirmOpen(false);
     } catch (error) {
-      setRematchError(isApiError(error) ? error.message : '重新归因失败，请稍后重试');
+      setRematchError(isApiError(error) ? error.message : t('tracking.detail.rematchFailed'));
     } finally {
       setRematching(false);
     }
@@ -91,23 +97,26 @@ export function ConversionDetailPage() {
         to={`/w/${ws}/tracking/conversions`}
         className="inline-block text-sm text-primary underline-offset-4 hover:underline"
       >
-        ← 返回转化列表
+        {t('tracking.detail.backArrow')}
       </Link>
 
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-semibold">转化 {conversion.externalConversionId}</h2>
+            <h2 className="text-lg font-semibold">
+              {t('tracking.detail.title', { id: conversion.externalConversionId })}
+            </h2>
             <StatusBadge status={conversion.status} />
             {conversion.isTest ? (
               <span className="rounded bg-warning-soft px-1.5 py-0.5 text-xs text-warning-foreground">
-                测试数据
+                {t('tracking.conversions.field.isTest')}
               </span>
             ) : null}
           </div>
           <p className="text-xs text-muted-foreground">
-            最后更新：{formatDateTime(conversion.updatedAt)}；归因版本 v
-            {conversion.attributionVersion}
+            {t('tracking.detail.lastUpdatedPrefix')}
+            {formatDateTime(conversion.updatedAt)}
+            {t('tracking.detail.attrVersionPrefix')}v{conversion.attributionVersion}
           </p>
         </div>
         {canManage ? (
@@ -119,7 +128,7 @@ export function ConversionDetailPage() {
               setConfirmOpen(true);
             }}
           >
-            重新归因
+            {t('tracking.detail.rematch')}
           </Button>
         ) : null}
       </div>
@@ -127,30 +136,36 @@ export function ConversionDetailPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h3 className="text-base font-semibold">基本信息</h3>
+            <h3 className="text-base font-semibold">{t('affiliate.offer.basic.title')}</h3>
           </CardTitle>
         </CardHeader>
         <CardContent>
           <CardGrid>
             <div>
-              <div className="text-muted-foreground">外部订单 ID</div>
+              <div className="text-muted-foreground">
+                {t('tracking.detail.field.externalOrderId')}
+              </div>
               <div>{textOrDash(conversion.externalOrderId)}</div>
             </div>
             <div>
-              <div className="text-muted-foreground">平台 / 外部账号</div>
+              <div className="text-muted-foreground">{t('tracking.detail.field.account')}</div>
               <div>
                 {textOrDash(conversion.trafficSource)} / {textOrDash(conversion.externalAccountId)}
               </div>
             </div>
             <div>
-              <div className="text-muted-foreground">外部活动 / 广告组</div>
+              <div className="text-muted-foreground">
+                {t('tracking.detail.field.externalCampaign')}
+              </div>
               <div>
                 {textOrDash(conversion.externalCampaignId)} /{' '}
                 {textOrDash(conversion.externalAdgroupId)}
               </div>
             </div>
             <div>
-              <div className="text-muted-foreground">外部广告 / 点击 ID</div>
+              <div className="text-muted-foreground">
+                {t('tracking.detail.field.externalAdClick')}
+              </div>
               <div>
                 {textOrDash(conversion.externalAdId)} / {textOrDash(conversion.externalClickId)}
               </div>
@@ -186,73 +201,87 @@ export function ConversionDetailPage() {
               </div>
             </div>
             <div>
-              <div className="text-muted-foreground">归因日（账户时区）</div>
+              <div className="text-muted-foreground">
+                {t('tracking.detail.field.attributionDate')}
+              </div>
               <div>{conversion.campaignLocalDate ?? '—'}</div>
             </div>
             <div>
-              <div className="text-muted-foreground">转化时间</div>
+              <div className="text-muted-foreground">
+                {t('tracking.conversions.col.conversionTime')}
+              </div>
               <div>{formatInstant(conversion.conversionTime)}</div>
             </div>
             <div>
-              <div className="text-muted-foreground">接收时间</div>
+              <div className="text-muted-foreground">{t('tracking.detail.field.receivedAt')}</div>
               <div>{formatInstant(conversion.receivedAt)}</div>
             </div>
             <div>
-              <div className="text-muted-foreground">最后事件时间</div>
+              <div className="text-muted-foreground">{t('tracking.detail.field.lastEventAt')}</div>
               <div>{formatInstant(conversion.lastEventAt)}</div>
             </div>
             <div>
-              <div className="text-muted-foreground">金额</div>
+              <div className="text-muted-foreground">{t('tracking.conversions.col.amount')}</div>
               <div>{moneyText(conversion.amount, conversion.amountCurrency)}</div>
             </div>
             <div>
-              <div className="text-muted-foreground">佣金</div>
+              <div className="text-muted-foreground">
+                {t('tracking.conversions.col.commission')}
+              </div>
               <div>{moneyText(conversion.commissionAmount, conversion.commissionCurrency)}</div>
             </div>
             <div>
-              <div className="text-muted-foreground">匹配状态</div>
+              <div className="text-muted-foreground">{t('tracking.detail.field.matchStatus')}</div>
               <StatusBadge status={conversion.matchStatus} />
             </div>
             <div>
-              <div className="text-muted-foreground">归因级别</div>
+              <div className="text-muted-foreground">
+                {t('tracking.detail.field.attributionLevel')}
+              </div>
               <div>{attributionLevelLabel(conversion.attributionLevel)}</div>
             </div>
           </CardGrid>
           <details className="mt-4 rounded border bg-muted/30 p-2">
             <summary className="cursor-pointer text-xs text-muted-foreground">
-              技术信息（内部 ID / 事件 ID / 归因方式）
+              {t('tracking.detail.techInfo1')}
             </summary>
             <div className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
               <div>
-                <div className="text-muted-foreground">转化 ID / 账号 ID</div>
+                <div className="text-muted-foreground">
+                  {t('tracking.detail.field.conversionAccountId')}
+                </div>
                 <div className="font-mono break-all">
                   {conversion.id} / {conversion.networkAccountId}
                 </div>
               </div>
               <div>
-                <div className="text-muted-foreground">广告组 ID</div>
+                <div className="text-muted-foreground">{t('tracking.detail.field.adGroupId')}</div>
                 <div className="font-mono break-all">{textOrDash(conversion.adgroupId)}</div>
               </div>
               <div>
-                <div className="text-muted-foreground">归因方式 / 窗口</div>
+                <div className="text-muted-foreground">
+                  {t('tracking.detail.field.methodWindow')}
+                </div>
                 <div>
                   {textOrDash(conversion.attributionMethod)} /{' '}
                   {textOrDash(conversion.attributionWindow)}
                 </div>
               </div>
               <div>
-                <div className="text-muted-foreground">归因模型版本</div>
+                <div className="text-muted-foreground">
+                  {t('tracking.detail.field.modelVersion')}
+                </div>
                 <div>{textOrDash(conversion.attributionModelVersion)}</div>
               </div>
               <div>
-                <div className="text-muted-foreground">首次 / 最后事件 ID</div>
+                <div className="text-muted-foreground">{t('tracking.detail.field.eventIds')}</div>
                 <div className="font-mono break-all">
                   {textOrDash(conversion.firstWebhookEventId)} /{' '}
                   {textOrDash(conversion.lastWebhookEventId)}
                 </div>
               </div>
               <div>
-                <div className="text-muted-foreground">创建时间</div>
+                <div className="text-muted-foreground">{t('affiliate.common.createdAt')}</div>
                 <div>{formatDateTime(conversion.createdAt)}</div>
               </div>
             </div>
@@ -263,7 +292,7 @@ export function ConversionDetailPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h3 className="text-base font-semibold">当前归因</h3>
+            <h3 className="text-base font-semibold">{t('tracking.detail.currentAttribution')}</h3>
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -271,36 +300,46 @@ export function ConversionDetailPage() {
             <>
               <CardGrid>
                 <div>
-                  <div className="text-muted-foreground">归因版本</div>
+                  <div className="text-muted-foreground">
+                    {t('tracking.detail.field.attributionVersion')}
+                  </div>
                   <div>
                     v{currentAttribution.attributionVersion}
-                    {currentAttribution.isCurrent ? '（当前）' : ''}
+                    {currentAttribution.isCurrent ? t('campaign.common.currentSuffix') : ''}
                   </div>
                 </div>
                 <div>
-                  <div className="text-muted-foreground">归因级别</div>
+                  <div className="text-muted-foreground">
+                    {t('tracking.detail.field.attributionLevel')}
+                  </div>
                   <div>{attributionLevelLabel(currentAttribution.attributionLevel)}</div>
                 </div>
                 <div>
-                  <div className="text-muted-foreground">归因状态</div>
+                  <div className="text-muted-foreground">
+                    {t('tracking.detail.field.attributionStatus')}
+                  </div>
                   <StatusBadge status={currentAttribution.attributionStatus} />
                 </div>
                 <div>
-                  <div className="text-muted-foreground">归因方式 / 窗口</div>
+                  <div className="text-muted-foreground">
+                    {t('tracking.detail.field.methodWindow')}
+                  </div>
                   <div>
                     {textOrDash(currentAttribution.attributionMethod)} /{' '}
                     {textOrDash(currentAttribution.attributionWindow)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-muted-foreground">模型版本 / 规则版本</div>
+                  <div className="text-muted-foreground">{t('tracking.detail.field.versions')}</div>
                   <div>
                     {textOrDash(currentAttribution.attributionModelVersion)} /{' '}
                     {textOrDash(currentAttribution.ruleVersion)}
                   </div>
                 </div>
                 <div>
-                  <div className="text-muted-foreground">匹配时间</div>
+                  <div className="text-muted-foreground">
+                    {t('tracking.detail.field.matchedAt')}
+                  </div>
                   <div>{formatInstant(currentAttribution.matchedAt)}</div>
                 </div>
                 <div>
@@ -336,30 +375,38 @@ export function ConversionDetailPage() {
               </CardGrid>
               <details className="mt-4 rounded border bg-muted/30 p-2">
                 <summary className="cursor-pointer text-xs text-muted-foreground">
-                  技术信息（归因记录 / 原始 subid / 外部标识）
+                  {t('tracking.detail.techInfo2')}
                 </summary>
                 <div className="mt-2 grid gap-2 text-xs sm:grid-cols-2">
                   <div>
-                    <div className="text-muted-foreground">归因记录 ID / 广告组 ID</div>
+                    <div className="text-muted-foreground">
+                      {t('tracking.detail.field.recordAdGroupId')}
+                    </div>
                     <div className="font-mono break-all">
                       {currentAttribution.id} / {textOrDash(currentAttribution.adgroupId)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-muted-foreground">内部广告 ID</div>
+                    <div className="text-muted-foreground">
+                      {t('tracking.detail.field.internalAdId')}
+                    </div>
                     <div className="font-mono break-all">
                       {textOrDash(currentAttribution.internalAdId)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-muted-foreground">原始 subid / subid2</div>
+                    <div className="text-muted-foreground">
+                      {t('tracking.detail.field.rawSubids')}
+                    </div>
                     <div className="font-mono break-all">
                       {textOrDash(currentAttribution.rawSubid)} /{' '}
                       {textOrDash(currentAttribution.rawSubid2)}
                     </div>
                   </div>
                   <div>
-                    <div className="text-muted-foreground">外部活动 / 广告组 / 广告 / 点击</div>
+                    <div className="text-muted-foreground">
+                      {t('tracking.detail.field.externalChain')}
+                    </div>
                     <div className="font-mono break-all">
                       {[
                         currentAttribution.externalCampaignId,
@@ -372,16 +419,14 @@ export function ConversionDetailPage() {
                     </div>
                   </div>
                   <div>
-                    <div className="text-muted-foreground">创建时间</div>
+                    <div className="text-muted-foreground">{t('affiliate.common.createdAt')}</div>
                     <div>{formatDateTime(currentAttribution.createdAt)}</div>
                   </div>
                 </div>
               </details>
             </>
           ) : (
-            <p className="text-sm text-muted-foreground">
-              暂无归因记录：该转化尚未匹配到投放数据（未匹配或待确认）。可稍后重新归因或等待新的回传。
-            </p>
+            <p className="text-sm text-muted-foreground">{t('tracking.detail.emptyAttribution')}</p>
           )}
         </CardContent>
       </Card>
@@ -389,7 +434,7 @@ export function ConversionDetailPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h3 className="text-base font-semibold">状态历史</h3>
+            <h3 className="text-base font-semibold">{t('tracking.detail.statusHistory')}</h3>
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -397,11 +442,11 @@ export function ConversionDetailPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>原状态</TableHead>
-                  <TableHead>新状态</TableHead>
-                  <TableHead>原因</TableHead>
-                  <TableHead>来源事件</TableHead>
-                  <TableHead>发生时间</TableHead>
+                  <TableHead>{t('tracking.detail.col.fromStatus')}</TableHead>
+                  <TableHead>{t('tracking.detail.col.toStatus')}</TableHead>
+                  <TableHead>{t('tracking.detail.col.reason')}</TableHead>
+                  <TableHead>{t('tracking.detail.col.sourceEvent')}</TableHead>
+                  <TableHead>{t('tracking.detail.col.occurredAt')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -424,7 +469,7 @@ export function ConversionDetailPage() {
                     </TableRow>
                   ))
                 ) : (
-                  <TableEmpty colSpan={5}>暂无状态历史</TableEmpty>
+                  <TableEmpty colSpan={5}>{t('tracking.detail.emptyHistory')}</TableEmpty>
                 )}
               </TableBody>
             </Table>
@@ -434,9 +479,9 @@ export function ConversionDetailPage() {
 
       <ConfirmDialog
         open={confirmOpen}
-        title="重新归因？"
-        description="将按当前规则重新匹配该转化的归因；不会修改回传数据本身。"
-        confirmLabel="重新归因"
+        title={t('tracking.detail.rematchTitle')}
+        description={t('tracking.detail.rematchDesc')}
+        confirmLabel={t('tracking.detail.rematch')}
         danger={false}
         acknowledge={false}
         pending={rematching}
