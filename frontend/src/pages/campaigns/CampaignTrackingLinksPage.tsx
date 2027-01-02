@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -55,7 +56,8 @@ import { queryKeys } from '@/lib/queryKeys';
 import { statusLabel } from '@/lib/statusLabels';
 import { useCampaignLayout } from './CampaignLayout';
 
-function CopyButton({ text, label = '复制' }: { text: string; label?: string }) {
+function CopyButton({ text, label }: { text: string; label?: string }) {
+  const { t } = useI18n();
   const [copied, setCopied] = useState(false);
   const toast = useToast();
   const copy = async () => {
@@ -70,54 +72,52 @@ function CopyButton({ text, label = '复制' }: { text: string; label?: string }
     } catch {
       // 复制降级（小舍 P2）：不静默失败，提示手动复制
       setCopied(false);
-      toast.error('复制失败，请手动选择文本后按 Ctrl+C 复制。');
+      toast.error(t('campaign.tl.copyFailed'));
     }
   };
   return (
     <Button size="sm" variant="outline" onClick={() => void copy()}>
-      {copied ? '已复制' : label}
+      {copied ? t('campaign.tl.copied') : (label ?? t('campaign.tl.copy'))}
     </Button>
   );
 }
 
 /** 创建成功后的短链展示（短链 fast-path：origin + shortPath = /api/v1/t/{shortCode}，仅 ACTIVE 时 302）。 */
 function ShortLinkResult({ link }: { link: TrackingLink }) {
+  const { t } = useI18n();
   const shortUrl = absoluteShortUrl(link.shortPath);
   return (
     <div
       role="status"
       className="space-y-2 rounded-md border border-success/30 bg-success/10 p-3 text-sm"
     >
-      <p className="font-medium">Tracking Link 已创建（短码不可修改；仅启用中的链接可跳转）：</p>
+      <p className="font-medium">{t('campaign.tl.createdNote')}</p>
       <div className="space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">shortPath：</span>
           <code className="font-mono text-xs break-all">{link.shortPath}</code>
-          <CopyButton text={shortUrl} label="复制短链" />
+          <CopyButton text={shortUrl} label={t('campaign.tl.copyShort')} />
           <a
             href={link.shortPath}
             target="_blank"
             rel="noopener noreferrer"
-            title="在新窗口打开短链（验证跳转）"
+            title={t('campaign.tl.openTitle')}
             className="text-xs text-primary underline-offset-4 hover:underline"
           >
-            打开短链（新窗口）
+            {t('campaign.tl.open')}
           </a>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-muted-foreground">短链 URL：</span>
+          <span className="text-xs text-muted-foreground">{t('campaign.tl.shortUrlLabel')}</span>
           <code className="font-mono text-xs break-all">{shortUrl}</code>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-xs text-muted-foreground">finalUrl：</span>
           <code className="font-mono text-xs break-all">{link.finalUrl}</code>
-          <CopyButton text={link.finalUrl} label="复制 finalUrl" />
+          <CopyButton text={link.finalUrl} label={t('campaign.tl.copyFinal')} />
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">
-        短链由当前站点域名 + shortPath
-        组成；仅「启用中」的链接会跳转，停用或归档后短链失效；当前版本不记录点击。
-      </p>
+      <p className="text-xs text-muted-foreground">{t('campaign.tl.shortNote')}</p>
     </div>
   );
 }
@@ -130,6 +130,7 @@ interface TrackingLinkEditRowProps {
 }
 
 function TrackingLinkEditRow({ ws, link, campaignArchived, onDone }: TrackingLinkEditRowProps) {
+  const { t } = useI18n();
   const queryClient = useQueryClient();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -150,7 +151,7 @@ function TrackingLinkEditRow({ ws, link, campaignArchived, onDone }: TrackingLin
       await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.all(ws) });
       onDone();
     } catch (caught) {
-      setError(isApiError(caught) ? caught.message : '保存失败，请稍后重试');
+      setError(isApiError(caught) ? caught.message : t('affiliate.common.saveFailed'));
     } finally {
       setSaving(false);
     }
@@ -167,7 +168,9 @@ function TrackingLinkEditRow({ ws, link, campaignArchived, onDone }: TrackingLin
           noValidate
         >
           <div className="space-y-1 sm:col-span-3">
-            <Label htmlFor={`tl-edit-dest-${link.id}`}>Destination URL（编辑）</Label>
+            <Label htmlFor={`tl-edit-dest-${link.id}`}>
+              {t('campaign.tl.field.destinationEdit')}
+            </Label>
             <Input
               id={`tl-edit-dest-${link.id}`}
               aria-invalid={errors.destinationUrl ? true : undefined}
@@ -181,11 +184,11 @@ function TrackingLinkEditRow({ ws, link, campaignArchived, onDone }: TrackingLin
           </div>
           {(
             [
-              ['utmSource', 'utm_source（编辑）'],
-              ['utmMedium', 'utm_medium（编辑）'],
-              ['utmCampaign', 'utm_campaign（编辑）'],
-              ['utmContent', 'utm_content（编辑）'],
-              ['utmTerm', 'utm_term（编辑）'],
+              ['utmSource', t('campaign.tl.utm.sourceEdit')],
+              ['utmMedium', t('campaign.tl.utm.mediumEdit')],
+              ['utmCampaign', t('campaign.tl.utm.campaignEdit')],
+              ['utmContent', t('campaign.tl.utm.contentEdit')],
+              ['utmTerm', t('campaign.tl.utm.termEdit')],
             ] as const
           ).map(([field, label]) => (
             <div key={field} className="space-y-1">
@@ -210,15 +213,13 @@ function TrackingLinkEditRow({ ws, link, campaignArchived, onDone }: TrackingLin
           ) : null}
           <div className="flex gap-2 sm:col-span-3">
             <Button type="submit" size="sm" loading={saving}>
-              保存
+              {t('affiliate.common.save')}
             </Button>
             <Button type="button" size="sm" variant="outline" onClick={onDone}>
-              取消
+              {t('affiliate.common.cancel')}
             </Button>
             <span className="self-center text-xs text-muted-foreground">
-              {campaignArchived
-                ? 'Campaign 已归档：PUT 会返回 409'
-                : 'shortCode / shortPath 不可修改；status 用行内按钮'}
+              {campaignArchived ? t('campaign.tl.archivedPut409') : t('campaign.tl.editHint')}
             </span>
           </div>
         </form>
@@ -229,6 +230,7 @@ function TrackingLinkEditRow({ ws, link, campaignArchived, onDone }: TrackingLin
 
 /** Campaign → Tracking Links Tab（4.4；设计 §5.1 G/H）：创建/编辑/禁用/启用/归档 + 短链展示（fast-path）。 */
 export function CampaignTrackingLinksPage() {
+  const { t, locale } = useI18n();
   const { ws, campaign, offer } = useCampaignLayout();
   const canManage = useCan('campaigns:manage');
   const queryClient = useQueryClient();
@@ -270,7 +272,7 @@ export function CampaignTrackingLinksPage() {
   const onSubmit = handleSubmit(async (values) => {
     if (!hostAllowed(values.destinationUrl, offer)) {
       setError('destinationUrl', {
-        message: 'Destination URL 的 host 必须属于该 Offer 的 landing_url / tracking_url 域名',
+        message: t('campaign.tl.hostError'),
       });
       return;
     }
@@ -283,9 +285,9 @@ export function CampaignTrackingLinksPage() {
       });
       setCreated(link);
       reset(trackingLinkCreateDefaults);
-      toast.success('Tracking Link 已创建。');
+      toast.success(t('campaign.tl.created'));
     } catch (error) {
-      setCreateError(isApiError(error) ? error.message : '创建 Tracking Link 失败，请稍后重试');
+      setCreateError(isApiError(error) ? error.message : t('campaign.tl.createFailed'));
     } finally {
       setCreating(false);
     }
@@ -298,14 +300,14 @@ export function CampaignTrackingLinksPage() {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.campaigns.trackingLinks(ws, campaign.id),
       });
-      toast.success(`已更新状态（→ ${statusLabel(status)}）。`);
+      toast.success(t('campaign.tl.statusUpdated', { status: statusLabel(status, locale) }));
     } catch (error) {
       if (isApiError(error) && error.status === 409) {
         await queryClient.invalidateQueries({
           queryKey: queryKeys.campaigns.trackingLinks(ws, campaign.id),
         });
       }
-      setRowError(isApiError(error) ? error.message : '更新状态失败，请稍后重试');
+      setRowError(isApiError(error) ? error.message : t('campaign.tl.statusUpdateFailed'));
     }
   };
 
@@ -318,10 +320,10 @@ export function CampaignTrackingLinksPage() {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.campaigns.trackingLinks(ws, campaign.id),
       });
-      toast.success('已归档 Tracking Link（短链已失效，不可恢复）。');
+      toast.success(t('campaign.tl.archivedToast'));
       setArchiveTarget(null);
     } catch (error) {
-      setArchiveError(isApiError(error) ? error.message : '归档失败，请稍后重试');
+      setArchiveError(isApiError(error) ? error.message : t('affiliate.common.archiveFailed'));
     } finally {
       setArchiving(false);
     }
@@ -339,13 +341,10 @@ export function CampaignTrackingLinksPage() {
         <Card>
           <CardHeader>
             <CardTitle>
-              <h2 className="text-base font-semibold">新建 Tracking Link</h2>
+              <h2 className="text-base font-semibold">{t('campaign.tl.createTitle')}</h2>
             </CardTitle>
             <p className="text-sm text-muted-foreground">
-              目标地址需为 http(s)、最长 2048，域名需与 Offer 的落地页 / 追踪地址一致，且不能包含
-              subid、sub2id、gclid、irclickid（由追踪模板自动附加）； UTM 参数各最长 200，仅限字母 /
-              数字 / . _ ~ -（按固定顺序追加，不覆盖已有同名参数；建议不要带 #
-              片段）。创建后生成短码与短链路径（不可修改）。
+              {t('campaign.tl.createDesc1')} {t('campaign.tl.createDesc2')}
             </p>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -360,7 +359,11 @@ export function CampaignTrackingLinksPage() {
                 <Label htmlFor="tl-dest">Destination URL</Label>
                 <Input
                   id="tl-dest"
-                  placeholder={offer ? `host 需为 ${offer.landingUrl} 等同域` : 'https://…'}
+                  placeholder={
+                    offer
+                      ? t('campaign.tl.hostPlaceholder', { url: offer.landingUrl })
+                      : 'https://…'
+                  }
                   aria-invalid={errors.destinationUrl ? true : undefined}
                   aria-describedby={errors.destinationUrl ? 'tl-dest-error' : undefined}
                   {...register('destinationUrl')}
@@ -369,11 +372,11 @@ export function CampaignTrackingLinksPage() {
               </div>
               {(
                 [
-                  ['utmSource', 'utm_source（可选）'],
-                  ['utmMedium', 'utm_medium（可选）'],
-                  ['utmCampaign', 'utm_campaign（可选）'],
-                  ['utmContent', 'utm_content（可选）'],
-                  ['utmTerm', 'utm_term（可选）'],
+                  ['utmSource', t('campaign.tl.utm.sourceOptional')],
+                  ['utmMedium', t('campaign.tl.utm.mediumOptional')],
+                  ['utmCampaign', t('campaign.tl.utm.campaignOptional')],
+                  ['utmContent', t('campaign.tl.utm.contentOptional')],
+                  ['utmTerm', t('campaign.tl.utm.termOptional')],
                 ] as const
               ).map(([field, label]) => (
                 <div key={field} className="space-y-1">
@@ -389,9 +392,9 @@ export function CampaignTrackingLinksPage() {
                 </div>
               ))}
               <div className="space-y-1">
-                <Label htmlFor="tl-placement">Placement（可选，本 Campaign）</Label>
+                <Label htmlFor="tl-placement">{t('campaign.tl.placementOptional')}</Label>
                 <Select id="tl-placement" {...register('placementId')}>
-                  <option value="">无</option>
+                  <option value="">{t('campaign.tl.none')}</option>
                   {placements.map((placement) => (
                     <option key={placement.id} value={placement.id}>
                       {placement.name}（{placement.placementType}）
@@ -400,9 +403,9 @@ export function CampaignTrackingLinksPage() {
                 </Select>
               </div>
               <div className="space-y-1">
-                <Label htmlFor="tl-source">流量源（可选）</Label>
+                <Label htmlFor="tl-source">{t('campaign.tl.sourceOptional')}</Label>
                 <Select id="tl-source" {...register('trafficSourceId')}>
-                  <option value="">无</option>
+                  <option value="">{t('campaign.tl.none')}</option>
                   {sources.map((source) => (
                     <option key={source.id} value={source.id}>
                       {source.code} · {source.name}
@@ -412,7 +415,7 @@ export function CampaignTrackingLinksPage() {
               </div>
               <div className="sm:col-span-3">
                 <Button type="submit" loading={creating}>
-                  创建 Tracking Link
+                  {t('campaign.tl.submit')}
                 </Button>
               </div>
             </form>
@@ -422,18 +425,16 @@ export function CampaignTrackingLinksPage() {
         </Card>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {campaignArchived
-            ? 'Campaign 已归档：不能新建 Tracking Link。'
-            : '只读：你没有修改权限，不能新建/修改 Tracking Link。'}
+          {campaignArchived ? t('campaign.tl.archivedNote') : t('campaign.tl.readOnly')}
         </p>
       )}
 
       {linksQuery.isPending ? (
-        <PageSkeleton label="正在加载 Tracking Links…" />
+        <PageSkeleton label={t('campaign.tl.loading')} />
       ) : linksQuery.isError ? (
         <ErrorState
           message={
-            isApiError(linksQuery.error) ? linksQuery.error.message : '加载 Tracking Links 失败'
+            isApiError(linksQuery.error) ? linksQuery.error.message : t('campaign.tl.loadFailed')
           }
           onRetry={() => {
             void linksQuery.refetch();
@@ -450,12 +451,12 @@ export function CampaignTrackingLinksPage() {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>短链（shortCode / shortPath）</TableHead>
-                  <TableHead>状态</TableHead>
+                  <TableHead>{t('campaign.tl.col.shortLink')}</TableHead>
+                  <TableHead>{t('campaign.common.status')}</TableHead>
                   <TableHead>Destination / finalUrl</TableHead>
                   <TableHead>UTM</TableHead>
-                  <TableHead>创建时间</TableHead>
-                  <TableHead>操作</TableHead>
+                  <TableHead>{t('affiliate.common.createdAt')}</TableHead>
+                  <TableHead>{t('campaign.common.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -475,7 +476,7 @@ export function CampaignTrackingLinksPage() {
                               rel="noopener noreferrer"
                               className="text-xs text-primary underline-offset-4 hover:underline"
                             >
-                              打开短链
+                              {t('campaign.tl.openRow')}
                             </a>
                           ) : null}
                         </TableCell>
@@ -516,7 +517,9 @@ export function CampaignTrackingLinksPage() {
                                 variant="outline"
                                 onClick={() => setEditingId(editingId === link.id ? null : link.id)}
                               >
-                                {editingId === link.id ? '收起编辑' : '编辑'}
+                                {editingId === link.id
+                                  ? t('campaign.placements.collapseEdit')
+                                  : t('campaign.common.edit')}
                               </Button>
                               {link.status === 'ACTIVE' ? (
                                 <Button
@@ -524,7 +527,7 @@ export function CampaignTrackingLinksPage() {
                                   variant="outline"
                                   onClick={() => void changeStatus(link, 'DISABLED')}
                                 >
-                                  禁用
+                                  {t('campaign.tl.disable')}
                                 </Button>
                               ) : statusOptions(TRACKING_LINK_TRANSITIONS, link.status).includes(
                                   'ACTIVE',
@@ -534,7 +537,7 @@ export function CampaignTrackingLinksPage() {
                                   variant="outline"
                                   onClick={() => void changeStatus(link, 'ACTIVE')}
                                 >
-                                  启用
+                                  {t('campaign.tl.enable')}
                                 </Button>
                               ) : null}
                               {!campaignArchived ? (
@@ -546,17 +549,17 @@ export function CampaignTrackingLinksPage() {
                                     setArchiveTarget(link);
                                   }}
                                 >
-                                  归档
+                                  {t('campaign.common.archive')}
                                 </Button>
                               ) : null}
                             </div>
                           ) : (
                             <span className="text-xs text-muted-foreground">
                               {link.status === 'ARCHIVED'
-                                ? '已归档（不可恢复）'
+                                ? t('campaign.common.archivedFinal')
                                 : !canManage
-                                  ? '只读'
-                                  : 'Campaign 已归档'}
+                                  ? t('campaign.common.readOnlyShort')
+                                  : t('campaign.common.campaignArchived')}
                             </span>
                           )}
                         </TableCell>
@@ -578,8 +581,8 @@ export function CampaignTrackingLinksPage() {
                 ) : (
                   <TableEmpty colSpan={6}>
                     <EmptyState
-                      title="还没有 Tracking Link"
-                      description="创建后会生成短链与跳转地址；仅启用中的链接会跳转，停用或归档后短链失效。"
+                      title={t('campaign.tl.emptyTitle')}
+                      description={t('campaign.tl.emptyDesc')}
                       action={
                         canManage && !campaignArchived ? (
                           <Button
@@ -589,7 +592,7 @@ export function CampaignTrackingLinksPage() {
                               document.getElementById('tl-dest')?.focus();
                             }}
                           >
-                            新建 Tracking Link
+                            {t('campaign.tl.createTitle')}
                           </Button>
                         ) : undefined
                       }
@@ -604,9 +607,9 @@ export function CampaignTrackingLinksPage() {
 
       <ConfirmDialog
         open={archiveTarget !== null}
-        title="归档 Tracking Link？"
-        description={`shortCode：${archiveTarget?.shortCode ?? ''}\n归档后不可恢复；该短链将失效；历史跳转地址保留在记录中。`}
-        confirmLabel="归档"
+        title={t('campaign.tl.archiveTitle')}
+        description={t('campaign.tl.archiveDesc', { code: archiveTarget?.shortCode ?? '' })}
+        confirmLabel={t('campaign.common.archive')}
         danger
         pending={archiving}
         error={archiveError}

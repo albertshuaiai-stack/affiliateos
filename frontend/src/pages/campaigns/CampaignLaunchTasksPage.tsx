@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useI18n } from '@/i18n/useI18n';
 import { Link } from 'react-router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -35,6 +36,7 @@ import { statusLabel } from '@/lib/statusLabels';
 import { useCampaignLayout } from './CampaignLayout';
 
 function LaunchTaskDetail({ task }: { task: LaunchTask }) {
+  const { t } = useI18n();
   let payloadText = '—';
   if (task.payload !== null && task.payload !== undefined) {
     try {
@@ -54,9 +56,9 @@ function LaunchTaskDetail({ task }: { task: LaunchTask }) {
           <div>
             <div className="text-muted-foreground">approvalId / decisionId</div>
             <div>
-              <span>{task.approvalId ?? '未启用'}</span>
+              <span>{task.approvalId ?? t('campaign.launch.notEnabled')}</span>
               <span> / </span>
-              <span>{task.decisionId ?? '未启用'}</span>
+              <span>{task.decisionId ?? t('campaign.launch.notEnabled')}</span>
             </div>
           </div>
           <div>
@@ -64,16 +66,14 @@ function LaunchTaskDetail({ task }: { task: LaunchTask }) {
             <div className="font-mono break-all">{task.trafficSourceAccountId}</div>
           </div>
           <div>
-            <div className="text-muted-foreground">
-              时间（started / finished / leaseUntil / updated）
-            </div>
+            <div className="text-muted-foreground">{t('campaign.launch.timeLabel')}</div>
             <div>
               {textOrDash(task.startedAt)} / {textOrDash(task.finishedAt)} /{' '}
               {textOrDash(task.leaseUntil)} / {formatDateTime(task.updatedAt)}
             </div>
           </div>
           <div className="sm:col-span-2">
-            <div className="text-muted-foreground">错误信息</div>
+            <div className="text-muted-foreground">{t('campaign.launch.errorLabel')}</div>
             <div>
               {textOrDash(task.errorCategory)} / {textOrDash(task.errorCode)} /{' '}
               {textOrDash(task.errorSummary)}
@@ -82,9 +82,11 @@ function LaunchTaskDetail({ task }: { task: LaunchTask }) {
           <div className="sm:col-span-2">
             <details className="rounded border bg-muted/30 p-2">
               <summary className="cursor-pointer text-xs text-muted-foreground">
-                技术信息（payload / digest / 审批编号）
+                {t('campaign.launch.techInfo')}
               </summary>
-              <div className="mt-2 text-muted-foreground">payload（只读）</div>
+              <div className="mt-2 text-muted-foreground">
+                {t('campaign.launch.payloadReadonly')}
+              </div>
               <pre className="mt-1 max-h-72 overflow-auto rounded border bg-card p-2 font-mono text-[11px] whitespace-pre-wrap">
                 {payloadText}
               </pre>
@@ -98,6 +100,7 @@ function LaunchTaskDetail({ task }: { task: LaunchTask }) {
 
 /** Campaign → Launch Tasks Tab（4.4）：列表（含 payload/digest/错误）+ 创建（仅 DRAFT + campaigns:manage）。 */
 export function CampaignLaunchTasksPage() {
+  const { t, locale } = useI18n();
   const { ws, campaign } = useCampaignLayout();
   const canManage = useCan('campaigns:manage');
   const queryClient = useQueryClient();
@@ -126,7 +129,7 @@ export function CampaignLaunchTasksPage() {
 
   const create = async () => {
     if (accountId === '') {
-      setCreateError('请选择 Traffic Source Account');
+      setCreateError(t('campaign.launch.errAccountRequired'));
       return;
     }
     setCreating(true);
@@ -139,15 +142,15 @@ export function CampaignLaunchTasksPage() {
       await queryClient.invalidateQueries({
         queryKey: queryKeys.campaigns.launchTasks(ws, campaign.id),
       });
-      toast.success('任务已排队，等待执行服务领取。');
+      toast.success(t('campaign.launch.queued'));
     } catch (error) {
       if (isApiError(error) && error.code === 'DATA_CONFLICT') {
-        setCreateError('相同内容的任务已在执行或排队中，请勿重复提交');
+        setCreateError(t('campaign.launch.duplicate'));
       } else if (isApiError(error) && error.status === 409) {
         await queryClient.invalidateQueries({ queryKey: queryKeys.campaigns.all(ws) });
-        setCreateError(`${error.message}（已刷新详情）`);
+        setCreateError(t('campaign.launch.refreshedError', { message: error.message }));
       } else {
-        setCreateError(isApiError(error) ? error.message : '创建 Launch Task 失败，请稍后重试');
+        setCreateError(isApiError(error) ? error.message : t('campaign.launch.createFailed'));
       }
     } finally {
       setCreating(false);
@@ -156,28 +159,27 @@ export function CampaignLaunchTasksPage() {
 
   const renderCreateArea = () => {
     if (!canManage) {
-      return (
-        <p className="text-sm text-muted-foreground">
-          只读：你没有修改权限，不能创建 Launch Task。
-        </p>
-      );
+      return <p className="text-sm text-muted-foreground">{t('campaign.launch.readOnly')}</p>;
     }
     if (!canCreateBase) {
       return (
         <p className="text-sm text-muted-foreground">
-          仅草稿状态的 Campaign 可创建 Launch Task（当前状态：{statusLabel(campaign.status)}
-          ）。任务成功后 Campaign 会自动启用。
+          {t('campaign.launch.onlyDraftPrefix')}
+          {statusLabel(campaign.status, locale)}
+          {t('campaign.launch.onlyDraftSuffix')}
         </p>
       );
     }
     if (accountsQuery.isPending) {
-      return <PageSkeleton label="正在加载流量源账号…" />;
+      return <PageSkeleton label={t('campaign.launch.loadingAccounts')} />;
     }
     if (accountsQuery.isError) {
       return (
         <ErrorState
           message={
-            isApiError(accountsQuery.error) ? accountsQuery.error.message : '加载流量源账号失败'
+            isApiError(accountsQuery.error)
+              ? accountsQuery.error.message
+              : t('campaign.launch.accountsLoadFailed')
           }
           onRetry={() => {
             void accountsQuery.refetch();
@@ -188,12 +190,12 @@ export function CampaignLaunchTasksPage() {
     if (activeAccounts.length === 0) {
       return (
         <p className="text-sm text-muted-foreground">
-          没有可用的 Google Ads 流量源账号。请先到{' '}
+          {t('campaign.launch.noAccountsPrefix')}{' '}
           <Link
             to={`/w/${ws}/settings/integrations#traffic-source-accounts`}
             className="text-primary underline-offset-4 hover:underline"
           >
-            设置 → 流量源账号
+            {t('campaign.launch.noAccountsLink')}
           </Link>{' '}
           创建。
         </p>
@@ -210,7 +212,7 @@ export function CampaignLaunchTasksPage() {
               value={accountId}
               onChange={(event) => setAccountId(event.target.value)}
             >
-              <option value="">请选择启用中的 Google Ads 账号</option>
+              <option value="">{t('campaign.launch.accountPlaceholder')}</option>
               {activeAccounts.map((account) => (
                 <option key={account.id} value={account.id}>
                   {account.name}（{account.externalAccountId}）
@@ -219,13 +221,10 @@ export function CampaignLaunchTasksPage() {
             </Select>
           </div>
           <Button loading={creating} onClick={() => void create()}>
-            创建 Launch Task
+            {t('campaign.launch.createTitle')}
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">
-          将按当前 Campaign、Offer 与 Ad Groups
-          生成待执行内容与校验摘要（提交前不提供预览）；相同内容的任务已经在执行或排队时会被拒绝；审批功能未启用。
-        </p>
+        <p className="text-xs text-muted-foreground">{t('campaign.launch.createDesc')}</p>
         <FieldError id="createError-error" message={createError ?? undefined} />
       </div>
     );
@@ -236,18 +235,20 @@ export function CampaignLaunchTasksPage() {
       <Card>
         <CardHeader>
           <CardTitle>
-            <h2 className="text-base font-semibold">创建 Launch Task</h2>
+            <h2 className="text-base font-semibold">{t('campaign.launch.createTitle')}</h2>
           </CardTitle>
         </CardHeader>
         <CardContent>{renderCreateArea()}</CardContent>
       </Card>
 
       {tasksQuery.isPending ? (
-        <PageSkeleton label="正在加载 Launch Tasks…" />
+        <PageSkeleton label={t('campaign.launch.loading')} />
       ) : tasksQuery.isError ? (
         <ErrorState
           message={
-            isApiError(tasksQuery.error) ? tasksQuery.error.message : '加载 Launch Tasks 失败'
+            isApiError(tasksQuery.error)
+              ? tasksQuery.error.message
+              : t('campaign.launch.loadFailed')
           }
           onRetry={() => {
             void tasksQuery.refetch();
@@ -256,9 +257,7 @@ export function CampaignLaunchTasksPage() {
       ) : (
         <>
           <div className="flex items-center justify-between">
-            <span className="text-xs text-muted-foreground">
-              Launch Tasks（最多显示最近 100 条；状态由后台执行服务更新，可点刷新查看最新）
-            </span>
+            <span className="text-xs text-muted-foreground">{t('campaign.launch.listNote')}</span>
             <Button
               size="sm"
               variant="outline"
@@ -266,21 +265,21 @@ export function CampaignLaunchTasksPage() {
                 void tasksQuery.refetch();
               }}
             >
-              刷新
+              {t('campaign.launch.refresh')}
             </Button>
           </div>
           <TableWrapper>
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>状态</TableHead>
-                  <TableHead>动作</TableHead>
+                  <TableHead>{t('campaign.common.status')}</TableHead>
+                  <TableHead>{t('campaign.launch.col.action')}</TableHead>
                   <TableHead>Traffic Source Account</TableHead>
                   <TableHead>Attempt</TableHead>
                   <TableHead>Lease Until</TableHead>
-                  <TableHead>错误</TableHead>
-                  <TableHead>创建 / 完成</TableHead>
-                  <TableHead>操作</TableHead>
+                  <TableHead>{t('campaign.launch.col.error')}</TableHead>
+                  <TableHead>{t('campaign.launch.col.createdFinished')}</TableHead>
+                  <TableHead>{t('campaign.common.actions')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -323,7 +322,9 @@ export function CampaignLaunchTasksPage() {
                             variant="outline"
                             onClick={() => setExpandedId(expandedId === task.id ? null : task.id)}
                           >
-                            {expandedId === task.id ? '收起详情' : '查看详情'}
+                            {expandedId === task.id
+                              ? t('campaign.launch.collapse')
+                              : t('campaign.common.viewDetail')}
                           </Button>
                         </TableCell>
                       </TableRow>,
@@ -336,8 +337,8 @@ export function CampaignLaunchTasksPage() {
                 ) : (
                   <TableEmpty colSpan={8}>
                     <EmptyState
-                      title="还没有 Launch Task"
-                      description="草稿状态的 Campaign 可创建任务；任务成功后 Campaign 与 Ad Group 会自动启用。"
+                      title={t('campaign.launch.emptyTitle')}
+                      description={t('campaign.launch.emptyDesc')}
                     />
                   </TableEmpty>
                 )}
