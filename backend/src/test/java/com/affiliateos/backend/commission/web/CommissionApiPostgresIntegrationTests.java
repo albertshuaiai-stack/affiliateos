@@ -40,6 +40,8 @@ import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -61,6 +63,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -864,6 +867,162 @@ class CommissionApiPostgresIntegrationTests {
                         .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("WORKSPACE_ACCESS_DENIED"));
+    }
+
+    @Test
+    void shouldEnforceThePermissionMatrixForEveryCommissionEndpoint() throws Exception {
+        // P2 follow-up: table-driven permission matrix over ALL 4.7 endpoints (design §4.1/§5; X-03):
+        // read = commission:read (OWNER/ADMIN); manage = commission:manage (OWNER/ADMIN); settle =
+        // commission:settle (OWNER only). The services check the permission before validation/resource
+        // lookup, so an allowed role only needs "not 401/403" (200/201/404/409 all pass), while a denied
+        // role must get exactly 403 WORKSPACE_ACCESS_DENIED and anonymous exactly 401 UNAUTHENTICATED;
+        // every non-401 response must be no-store.
+        Instant conversionTime = NOW.minusSeconds(2 * 86_400L);
+        World w = seedWorld(conversionTime);
+        UserAccount admin = seedAgent(w, "ADMIN");
+        UserAccount member = seedAgent(w, "MEMBER");
+        LocalDate day = conversionTime.atZone(ZoneId.of("UTC")).toLocalDate();
+        String period = "\"periodStart\":\"" + day + "\",\"periodEnd\":\"" + day + "\"";
+        String random = UUID.randomUUID().toString();
+        String asOf = Instant.now().toString();
+        List<String> read = List.of("OWNER", "ADMIN");
+        List<String> manage = List.of("OWNER", "ADMIN");
+        List<String> settle = List.of("OWNER");
+        List<Endpoint> endpoints = List.of(
+                new Endpoint("GET", "/commission-transactions", null, read),
+                new Endpoint("GET", "/commission-transactions/" + random, null, read),
+                new Endpoint("GET", "/commission-facts", null, read),
+                new Endpoint("GET", "/commission-facts/" + random, null, read),
+                new Endpoint("GET", "/commission-platform-observations", null, read),
+                new Endpoint("GET", "/commission-estimates", null, read),
+                new Endpoint("GET", "/commission-adjustments", null, read),
+                new Endpoint("GET", "/commission-summary?dateFrom=" + day + "&dateTo=" + day, null, read),
+                new Endpoint("GET", "/commission/reports/as-of?asOf=" + asOf + "&dateFrom=" + day + "&dateTo=" + day,
+                        null, read),
+                new Endpoint("POST", "/commission-adjustments",
+                        "{\"targetEntryId\":\"" + w.approvedEntryId + "\",\"kind\":\"ADJUSTMENT\",\"amount\":-1.00,"
+                                + "\"reason\":\"permission matrix probe\"}", manage),
+                new Endpoint("POST", "/commission-adjustments/" + random + "/approve", "{}", settle),
+                new Endpoint("POST", "/commission-adjustments/" + random + "/reject", "{}", settle),
+                new Endpoint("POST", "/commission-adjustments/" + random + "/cancel", "{\"reason\":\"probe\"}", manage),
+                new Endpoint("POST", "/commission-recalculations",
+                        "{\"dateFrom\":\"" + day + "\",\"dateTo\":\"" + day + "\"}", manage),
+                new Endpoint("POST", "/commission/projection/rebuild", "{}", manage),
+                new Endpoint("GET", "/settlements", null, read),
+                new Endpoint("GET", "/settlements/" + random, null, read),
+                new Endpoint("POST", "/settlements",
+                        "{\"networkAccountId\":\"" + w.networkAccountId + "\",\"currency\":\"USD\"," + period + "}",
+                        settle),
+                new Endpoint("POST", "/settlements/" + random + "/refresh", null, settle),
+                new Endpoint("POST", "/settlements/" + random + "/open", null, settle),
+                new Endpoint("POST", "/settlements/" + random + "/void", "{\"reason\":\"probe\"}", settle),
+                new Endpoint("POST", "/settlements/" + random + "/close", "{\"note\":\"probe\"}", settle),
+                new Endpoint("POST", "/settlements/" + random + "/payouts",
+                        "{\"amount\":1.00,\"currency\":\"USD\",\"paidAt\":\"" + asOf + "\"}", settle),
+                new Endpoint("GET", "/payout-records", null, read),
+                new Endpoint("GET", "/payout-records/" + random, null, read),
+                new Endpoint("POST", "/payout-records/" + random + "/void", "{\"reason\":\"probe\"}", settle),
+                new Endpoint("GET", "/commission-reconciliations", null, read),
+                new Endpoint("GET", "/commission-reconciliations/" + random, null, read),
+                new Endpoint("POST", "/commission-reconciliations",
+                        "{\"networkAccountId\":\"" + w.networkAccountId + "\",\"currency\":\"USD\","
+                                + "\"comparisonScope\":\"LEDGER\"," + period + ","
+                                + "\"platformReportedAmount\":1.00,\"platformReportedCurrency\":\"USD\"}", settle),
+                new Endpoint("POST", "/commission-reconciliations/" + random + "/resolve",
+                        "{\"resolution\":\"RESOLVED\",\"note\":\"probe\"}", settle));
+        assertEquals(30, endpoints.size());
+
+        String[] roles = {"OWNER", "ADMIN", "MEMBER", "ANON"};
+        int requests = 0;
+        for (Endpoint endpoint : endpoints) {
+            for (String role : roles) {
+                MockHttpServletRequestBuilder request = "GET".equals(endpoint.method())
+                        ? get(BASE + endpoint.path(), w.ws)
+                        : post(BASE + endpoint.path(), w.ws);
+                if (endpoint.body() != null) {
+                    request = request.contentType(MediaType.APPLICATION_JSON).content(endpoint.body());
+                }
+                if ("OWNER".equals(role)) {
+                    request = request.header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner));
+                } else if ("ADMIN".equals(role)) {
+                    request = request.header(HttpHeaders.AUTHORIZATION, bearerToken(admin));
+                } else if ("MEMBER".equals(role)) {
+                    request = request.header(HttpHeaders.AUTHORIZATION, bearerToken(member));
+                }
+                MvcResult result = mockMvc.perform(request).andReturn();
+                int status = result.getResponse().getStatus();
+                String body = result.getResponse().getContentAsString();
+                requests++;
+                String where = role + " " + endpoint.method() + " " + endpoint.path() + " -> " + status;
+                if ("ANON".equals(role)) {
+                    assertEquals(401, status, where);
+                    assertTrue(body.contains("\"code\":\"UNAUTHENTICATED\""), where + " body=" + body);
+                } else if (endpoint.allowed().contains(role)) {
+                    assertNotEquals(401, status, where);
+                    assertNotEquals(403, status, where);
+                } else {
+                    assertEquals(403, status, where);
+                    assertTrue(body.contains("\"code\":\"WORKSPACE_ACCESS_DENIED\""), where + " body=" + body);
+                }
+                if (status != 401 && status != 400) {
+                    assertEquals("no-store", result.getResponse().getHeader("Cache-Control"), where);
+                }
+            }
+        }
+        assertEquals(120, requests);
+    }
+
+    @Test
+    void shouldExposeRuleAndCalculationSnapshotsOnEstimateAndTransactionDetailViews() throws Exception {
+        // P2-① follow-up assertion: 4.7 §4.1 expects ruleSnapshot/calculationSnapshot readable on the
+        // transaction detail and estimate views (CommissionViews additive fields). Platform-originated
+        // ledger entries carry no rule snapshot (rule not involved; design "可空｜规则参与时必填"), so the
+        // snapshot evidence is an estimate row: seed one ACTIVE estimate with rule snapshot + calculation
+        // snapshot + sha256 hash and read it back through GET /commission-estimates; the transaction detail
+        // of a platform entry keeps working with the additive snapshot fields null/absent.
+        Instant conversionTime = NOW.minusSeconds(2 * 86_400L);
+        World w = seedWorld(conversionTime);
+        LocalDate day = conversionTime.atZone(ZoneId.of("UTC")).toLocalDate();
+        UUID estimateId = UUID.randomUUID();
+        String ruleSnapshot = "{\"ruleId\":\"00000000-0000-4000-8000-000000000001\",\"ruleType\":\"PERCENTAGE\","
+                + "\"rate\":\"9.8\",\"currency\":\"USD\",\"effectiveFrom\":\"2026-12-01\",\"effectiveTo\":\"\","
+                + "\"version\":1,\"source\":\"MANUAL\"}";
+        String calcSnapshot = "{\"baseAmount\":\"120\",\"baseCurrency\":\"USD\",\"rateApplied\":\"9.8\","
+                + "\"ruleType\":\"PERCENTAGE\",\"ruleVersion\":\"1\",\"estimatedAmount\":\"11.76\"}";
+        String hash = "a".repeat(64);
+        jdbc.update("INSERT INTO commission_estimates (id, workspace_id, conversion_id, offer_id, network_account_id, "
+                        + "metric_date, rule_type, rule_version, rule_snapshot, rule_snapshot_hash, engine_version, "
+                        + "base_amount, base_currency, rate_applied, estimated_amount, currency, calculation_snapshot, "
+                        + "status, effective_at, recorded_at, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, 'PERCENTAGE', '1', ?::jsonb, ?, 'v1', 120.00, 'USD', 9.8, 11.76, 'USD', "
+                        + "?::jsonb, 'ACTIVE', now(), now(), now(), now())",
+                estimateId, w.ws, w.conversionId, w.offerId, w.networkAccountId, day, ruleSnapshot, hash, calcSnapshot);
+
+        mockMvc.perform(get(BASE + "/commission-estimates", w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner))
+                        .param("offerId", w.offerId.toString()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].id").value(estimateId.toString()))
+                .andExpect(jsonPath("$.content[0].ruleType").value("PERCENTAGE"))
+                .andExpect(jsonPath("$.content[0].ruleSnapshot.ruleType").value("PERCENTAGE"))
+                .andExpect(jsonPath("$.content[0].ruleSnapshot.rate").value("9.8"))
+                .andExpect(jsonPath("$.content[0].ruleSnapshot.currency").value("USD"))
+                .andExpect(jsonPath("$.content[0].calculationSnapshot.estimatedAmount").value("11.76"))
+                .andExpect(jsonPath("$.content[0].calculationSnapshot.rateApplied").value("9.8"))
+                .andExpect(jsonPath("$.content[0].estimatedAmount").value("11.76"));
+
+        mockMvc.perform(get(BASE + "/commission-transactions/" + w.approvedEntryId, w.ws)
+                        .header(HttpHeaders.AUTHORIZATION, bearerToken(w.owner)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(w.approvedEntryId.toString()))
+                .andExpect(jsonPath("$.ruleType").doesNotExist())
+                .andExpect(jsonPath("$.ruleSnapshot").doesNotExist())
+                .andExpect(jsonPath("$.calculationSnapshot").doesNotExist());
+    }
+
+    private record Endpoint(String method, String path, String body, List<String> allowed) {
     }
 
     private void asOfReport(World w, Instant asOf, LocalDate date, String currency, String approved,
