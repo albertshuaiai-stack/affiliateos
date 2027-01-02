@@ -587,6 +587,48 @@ class DatabaseRolesPostgresIntegrationTests {
             assertPrivilege(statement, "usage_records", "UPDATE", false);
             assertPrivilege(statement, "usage_records", "DELETE", false);
 
+            // 4.8 AI tables: PB-3 retention cleanup prerequisite (2027-01-02) grants DELETE on exactly four
+            // tables. agent_runs / agent_task_outbox keep UPDATE (state transitions) and gain DELETE;
+            // agent_run_steps / model_usage_records stay append-only for the app (no UPDATE) and gain DELETE.
+            // Every other AI table intentionally keeps no DELETE (only UPDATE/append-only/SELECT as before).
+            assertPrivilege(statement, "agent_runs", "SELECT", true);
+            assertPrivilege(statement, "agent_runs", "INSERT", true);
+            assertPrivilege(statement, "agent_runs", "UPDATE", true);
+            assertPrivilege(statement, "agent_runs", "DELETE", true);
+            assertPrivilege(statement, "agent_task_outbox", "SELECT", true);
+            assertPrivilege(statement, "agent_task_outbox", "INSERT", true);
+            assertPrivilege(statement, "agent_task_outbox", "UPDATE", true);
+            assertPrivilege(statement, "agent_task_outbox", "DELETE", true);
+            assertPrivilege(statement, "agent_run_steps", "SELECT", true);
+            assertPrivilege(statement, "agent_run_steps", "INSERT", true);
+            assertPrivilege(statement, "agent_run_steps", "UPDATE", false);
+            assertPrivilege(statement, "agent_run_steps", "DELETE", true);
+            assertPrivilege(statement, "model_usage_records", "SELECT", true);
+            assertPrivilege(statement, "model_usage_records", "INSERT", true);
+            assertPrivilege(statement, "model_usage_records", "UPDATE", false);
+            assertPrivilege(statement, "model_usage_records", "DELETE", true);
+            assertPrivilege(statement, "agent_tasks", "UPDATE", true);
+            assertPrivilege(statement, "agent_tasks", "DELETE", false);
+            assertPrivilege(statement, "agent_approvals", "UPDATE", true);
+            assertPrivilege(statement, "agent_approvals", "DELETE", false);
+            assertPrivilege(statement, "ai_decisions", "UPDATE", true);
+            assertPrivilege(statement, "ai_decisions", "DELETE", false);
+            assertPrivilege(statement, "ai_decision_events", "UPDATE", false);
+            assertPrivilege(statement, "ai_decision_events", "DELETE", false);
+            assertPrivilege(statement, "ai_decision_evaluations", "UPDATE", false);
+            assertPrivilege(statement, "ai_decision_evaluations", "DELETE", false);
+            assertPrivilege(statement, "agents", "UPDATE", true);
+            assertPrivilege(statement, "agents", "DELETE", false);
+            assertPrivilege(statement, "agent_version_tools", "DELETE", false);
+            assertPrivilege(statement, "prompt_versions", "DELETE", false);
+            assertPrivilege(statement, "agent_tools", "SELECT", true);
+            assertPrivilege(statement, "agent_tools", "INSERT", false);
+            assertPrivilege(statement, "agent_tools", "DELETE", false);
+            assertPrivilege(statement, "model_pricing", "SELECT", true);
+            assertPrivilege(statement, "model_pricing", "DELETE", false);
+            assertPrivilege(statement, "action_policies", "SELECT", true);
+            assertPrivilege(statement, "action_policies", "DELETE", false);
+
             // 4.10 analytics: metrics fully managed (window recompute deletes rows);
             // refresh runs and reporting settings SELECT/INSERT/UPDATE.
             assertPrivilege(statement, "daily_metrics", "SELECT", true);

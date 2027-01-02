@@ -309,15 +309,16 @@ BEGIN
 
     -- AI Agent Platform (4.8): owned tables. Mutable tenant tables SELECT/INSERT/UPDATE;
     -- append-only streams SELECT/INSERT; global registries SELECT only.
+    -- PB-3 cleanup prerequisite (2027-01-02): DELETE is granted on exactly four AI tables below
+    -- (agent_runs, agent_task_outbox, agent_run_steps, model_usage_records) so the retention cleanup can
+    -- remove terminal run rows and their steps/outbox/usage rows. Every other AI table stays without DELETE.
     FOREACH table_name IN ARRAY ARRAY[
         'agents',
         'agent_versions',
         'agent_version_tools',
         'prompt_versions',
         'agent_tasks',
-        'agent_runs',
         'agent_approvals',
-        'agent_task_outbox',
         'ai_decisions'
     ]
     LOOP
@@ -330,8 +331,6 @@ BEGIN
     END LOOP;
 
     FOREACH table_name IN ARRAY ARRAY[
-        'agent_run_steps',
-        'model_usage_records',
         'ai_decision_events',
         'ai_decision_evaluations'
     ]
@@ -339,6 +338,35 @@ BEGIN
         IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
             EXECUTE format(
                 'GRANT SELECT, INSERT ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    -- PB-3 retention cleanup (2027-01-02): only these four AI tables receive DELETE.
+    -- agent_runs / agent_task_outbox keep UPDATE (state transitions) and gain DELETE;
+    -- agent_run_steps / model_usage_records stay append-only for the app (no UPDATE) and gain DELETE.
+    FOREACH table_name IN ARRAY ARRAY[
+        'agent_runs',
+        'agent_task_outbox'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO affiliateos_app',
+                table_name
+            );
+        END IF;
+    END LOOP;
+
+    FOREACH table_name IN ARRAY ARRAY[
+        'agent_run_steps',
+        'model_usage_records'
+    ]
+    LOOP
+        IF to_regclass(format('public.%I', table_name)) IS NOT NULL THEN
+            EXECUTE format(
+                'GRANT SELECT, INSERT, DELETE ON TABLE public.%I TO affiliateos_app',
                 table_name
             );
         END IF;
@@ -464,5 +492,8 @@ $$;
 -- additionally receive DELETE (credential delete / tier replacement).
 -- flyway_schema_history is SELECT-only for affiliateos_app.
 --
--- Intentionally no DELETE, TRUNCATE, REFERENCES, TRIGGER, or sequence grants.
+-- DELETE is granted only where a feature requires it (membership_roles, network_account_credentials,
+-- commission_rule_tiers, campaign_tags, daily_metrics, campaign_metrics, revenue_metrics, and - for the
+-- PB-3 retention cleanup - agent_runs, agent_task_outbox, agent_run_steps, model_usage_records).
+-- Everything else intentionally has no DELETE, TRUNCATE, REFERENCES, TRIGGER, or sequence grants.
 -- New tables require an explicit review and an explicit grant update here.
