@@ -55,7 +55,9 @@ describe('F4 · 转化列表（/tracking/conversions）', () => {
       expect(router.state.location.search).not.toContain('status=');
     });
     expect(await screen.findByText('EXT-1001')).toBeInTheDocument();
-    // 仅测试数据
+    // 仅测试数据（清除筛选后日期回到「最近 7 天」，此处显式固定归因日，避免跨日边界把夹具排除在窗口外）
+    fireEvent.change(screen.getByLabelText('归因日起'), { target: { value: '2026-12-24' } });
+    fireEvent.change(screen.getByLabelText('归因日止'), { target: { value: '2026-12-30' } });
     fireEvent.change(screen.getByLabelText('测试数据范围'), { target: { value: 'true' } });
     fireEvent.click(screen.getByRole('button', { name: '应用筛选' }));
     await waitFor(() => {
