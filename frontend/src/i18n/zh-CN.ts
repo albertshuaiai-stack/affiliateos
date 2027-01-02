@@ -1341,6 +1341,7 @@ export const zhCN = {
   'common.loadingShort': '加载中',
   'common.loadingDots': '正在加载…',
   'common.loadingEllipsis': '加载中…',
+  'analytics.overview.settings.timezoneAuto': '自动（浏览器时区）',
 } as const;
 
 export type MessageKey = keyof typeof zhCN;

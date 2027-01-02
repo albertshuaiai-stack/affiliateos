@@ -32,6 +32,7 @@ import {
 } from '@/components/ui/table';
 import { useI18n } from '@/i18n/useI18n';
 import type { MessageKey } from '@/i18n';
+import { useAnalyticsTimeZone } from '@/features/analytics/timezone';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import { readPageParams, useUrlQuery } from '@/lib/url-state';
@@ -172,6 +173,7 @@ export function AnalyticsExportsPage() {
   const queryClient = useQueryClient();
   const toast = useToast();
   const { t } = useI18n();
+  const timeZone = useAnalyticsTimeZone();
   const { params, setQuery } = useUrlQuery();
   const { page, size } = readPageParams(params);
   const statusFilter = params.get('status') ?? '';
@@ -444,7 +446,7 @@ export function AnalyticsExportsPage() {
                     return (
                       <TableRow key={job.exportId}>
                         <TableCell className="whitespace-nowrap">
-                          {formatDateTime(job.createdAt)}
+                          {formatDateTime(job.createdAt, { timeZone })}
                         </TableCell>
                         <TableCell>{reportTypeLabel(job.reportType, t)}</TableCell>
                         <TableCell className="whitespace-nowrap">
@@ -471,7 +473,7 @@ export function AnalyticsExportsPage() {
                           ) : null}
                         </TableCell>
                         <TableCell className="whitespace-nowrap">
-                          {job.expiresAt ? formatDateTime(job.expiresAt) : '—'}
+                          {job.expiresAt ? formatDateTime(job.expiresAt, { timeZone }) : '—'}
                         </TableCell>
                         <TableCell>
                           <div className="flex flex-wrap gap-2">

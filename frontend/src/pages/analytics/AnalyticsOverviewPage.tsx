@@ -36,6 +36,8 @@ import {
 import { useCan } from '@/features/workspace/workspace-context';
 import { useI18n } from '@/i18n/useI18n';
 import type { MessageKey } from '@/i18n';
+import { useAnalyticsTimeZone } from '@/features/analytics/timezone';
+import { timeZoneOptions } from '@/i18n/timezone';
 import { formatDateTime } from '@/lib/format';
 import { queryKeys } from '@/lib/queryKeys';
 import { statusLabel } from '@/lib/statusLabels';
@@ -137,6 +139,7 @@ function FreshnessCard({ ws }: { ws: string }) {
 
 function FreshnessBody({ data }: { data: AnalyticsFreshness }) {
   const { t } = useI18n();
+  const timeZone = useAnalyticsTimeZone();
   return (
     <>
       <div className="flex flex-wrap items-center gap-2 text-sm">
@@ -164,7 +167,7 @@ function FreshnessBody({ data }: { data: AnalyticsFreshness }) {
               return (
                 <TableRow key={source.key}>
                   <TableCell>{t(source.labelKey)}</TableCell>
-                  <TableCell>{formatDateTime(state.lastSuccessAt)}</TableCell>
+                  <TableCell>{formatDateTime(state.lastSuccessAt, { timeZone })}</TableCell>
                   <TableCell>{state.maxMetricDate ?? '—'}</TableCell>
                   <TableCell>{lagText(state.lagSeconds, t)}</TableCell>
                   <TableCell>
@@ -295,6 +298,7 @@ function ManualRefreshCard({ ws }: { ws: string }) {
 /** 刷新记录卡（GET /refresh-runs，Spring 分页）。 */
 function RefreshRunsCard({ ws }: { ws: string }) {
   const { t, locale } = useI18n();
+  const timeZone = useAnalyticsTimeZone();
   const canManage = useCan('analytics:manage');
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(10);
@@ -356,7 +360,7 @@ function RefreshRunsCard({ ws }: { ws: string }) {
                 {runs.map((run) => (
                   <TableRow key={run.refreshRunId}>
                     <TableCell className="whitespace-nowrap">
-                      {formatDateTime(run.createdAt)}
+                      {formatDateTime(run.createdAt, { timeZone })}
                     </TableCell>
                     <TableCell>{statusLabel(run.triggerType, locale)}</TableCell>
                     <TableCell>
@@ -423,7 +427,8 @@ function ReportingSettingsCard({
   settings: ReportingSettings;
   canManage: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, browserTz } = useI18n();
+  const timeZone = useAnalyticsTimeZone();
   const queryClient = useQueryClient();
   const toast = useToast();
   const [timezone, setTimezone] = useState(settings.displayTimezone);
@@ -475,14 +480,23 @@ function ReportingSettingsCard({
               <Label htmlFor="analytics-timezone">
                 {t('analytics.overview.settings.timezone')}
               </Label>
-              <Input
+              <Select
                 id="analytics-timezone"
                 value={timezone}
-                maxLength={64}
-                placeholder="Asia/Shanghai"
                 disabled={!canManage}
                 onChange={(event) => setTimezone(event.target.value)}
-              />
+              >
+                <option value={browserTz}>
+                  {t('analytics.overview.settings.timezoneAuto')} · {browserTz}
+                </option>
+                {timeZoneOptions()
+                  .filter((zone) => zone !== browserTz)
+                  .map((zone) => (
+                    <option key={zone} value={zone}>
+                      {zone}
+                    </option>
+                  ))}
+              </Select>
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="analytics-week-start">
@@ -514,7 +528,7 @@ function ReportingSettingsCard({
               </Button>
               <span className="text-xs text-muted-foreground">
                 {t('analytics.overview.settings.lastUpdated', {
-                  time: formatDateTime(settings.updatedAt),
+                  time: formatDateTime(settings.updatedAt, { timeZone }),
                 })}
               </span>
             </div>

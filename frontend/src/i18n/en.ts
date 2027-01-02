@@ -1441,4 +1441,5 @@ export const en: Record<MessageKey, string> = {
   'common.loadingShort': 'Loading',
   'common.loadingDots': 'Loading…',
   'common.loadingEllipsis': 'Loading…',
+  'analytics.overview.settings.timezoneAuto': 'Automatic (browser time zone)',
 };

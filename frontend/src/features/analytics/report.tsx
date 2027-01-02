@@ -1,6 +1,7 @@
 import type { AnalyticsKpis, AnalyticsReportMeta, AnalyticsTotals } from '@/api/analytics';
 import { Badge } from '@/components/ui/badge';
 import { useI18n } from '@/i18n/useI18n';
+import { useAnalyticsTimeZone } from './timezone';
 import { formatDateTime } from '@/lib/format';
 import { dataStateLabel, flagLabel } from '@/lib/statusLabels';
 import {
@@ -21,6 +22,7 @@ import {
 /** 数据状态 + flags + 时间窗/币种/公式版本/时区 + 刷新信息（R3-05 第 3 点必须带）。 */
 export function ReportMetaBar({ meta }: { meta: AnalyticsReportMeta }) {
   const { locale, t } = useI18n();
+  const timeZone = useAnalyticsTimeZone();
   return (
     <div className="space-y-2 rounded-md border bg-muted/30 p-3 text-xs">
       <div className="flex flex-wrap items-center gap-2">
@@ -49,7 +51,7 @@ export function ReportMetaBar({ meta }: { meta: AnalyticsReportMeta }) {
         <span>{t('analytics.report.formula', { version: meta.formulaVersion })}</span>
         <span>
           {t('analytics.report.lastSuccess', {
-            time: formatDateTime(meta.freshness?.lastSuccessAt),
+            time: formatDateTime(meta.freshness?.lastSuccessAt, { timeZone }),
           })}
         </span>
         <span>
@@ -58,7 +60,11 @@ export function ReportMetaBar({ meta }: { meta: AnalyticsReportMeta }) {
         {meta.timezoneNote ? (
           <span>{t('analytics.report.timezoneNote', { note: meta.timezoneNote })}</span>
         ) : null}
-        <span>{t('analytics.report.generatedAt', { time: formatDateTime(meta.generatedAt) })}</span>
+        <span>
+          {t('analytics.report.generatedAt', {
+            time: formatDateTime(meta.generatedAt, { timeZone }),
+          })}
+        </span>
       </div>
     </div>
   );
