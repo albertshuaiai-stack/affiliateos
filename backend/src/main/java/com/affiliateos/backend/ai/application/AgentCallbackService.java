@@ -5,15 +5,24 @@ import com.affiliateos.backend.ai.application.AiExceptions.AgentRunStateConflict
 import com.affiliateos.backend.ai.application.AiExceptions.AgentTaskNotFoundException;
 import com.affiliateos.backend.ai.application.AiExceptions.AgentToolValidationException;
 import com.affiliateos.backend.ai.application.AiExceptions.AgentValidationException;
+import com.affiliateos.backend.ai.domain.ActionPolicy;
 import com.affiliateos.backend.ai.domain.AgentRun;
 import com.affiliateos.backend.ai.domain.AgentRunStep;
 import com.affiliateos.backend.ai.domain.AgentTask;
 import com.affiliateos.backend.ai.domain.AgentVersion;
+import com.affiliateos.backend.ai.domain.AiDecision;
+import com.affiliateos.backend.ai.domain.AiDecisionDraft;
+import com.affiliateos.backend.ai.domain.AiDecisionEvent;
 import com.affiliateos.backend.ai.domain.ModelUsageRecord;
+import com.affiliateos.backend.ai.domain.OperationClass;
+import com.affiliateos.backend.ai.domain.RiskLevel;
+import com.affiliateos.backend.ai.infrastructure.ActionPolicyRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentRunRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentRunStepRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentTaskRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentVersionRepository;
+import com.affiliateos.backend.ai.infrastructure.AiDecisionEventRepository;
+import com.affiliateos.backend.ai.infrastructure.AiDecisionRepository;
 import com.affiliateos.backend.ai.infrastructure.ModelUsageRecordRepository;
 import com.affiliateos.backend.audit.application.AuditLogService;
 import com.affiliateos.backend.authorization.application.WorkspaceAccessDeniedException;
@@ -26,6 +35,7 @@ import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -46,8 +56,14 @@ import java.util.UUID;
  *    task is NOT changed, conflict audited (AGENT_CALLBACK_CONFLICT);
  *  - duplicate callback with the same terminal status -> 200 {duplicate:true}
  *    and no second usage/steps/audit; a different terminal status -> 409;
- *  - proposals are validated and recorded as VALIDATION steps only (no Decision
- *    creation in this step; Decision flow is 4.8.6/4.8.7).
+ *  - proposals (4.8.7): shape-validated proposals of a schema-valid SUCCEEDED run
+ *    are converted into immutable ai_decisions records (server-classified from
+ *    action_policies; dedupe_key = sha256(taskId|runId|proposalIndex|action
+ *    canonical)). An action_type not registered as ACTIVE is rejected per
+ *    proposal (step + AI_DECISION_PROPOSAL_REJECTED audit) and creates no
+ *    Decision. Proposals of a failed/schema-invalid run are recorded as steps
+ *    only (SKIPPED). Phase B never creates approval rows and never executes;
+ *    accept/reject is record-only (AiDecisionService).
  *
  * Lock order: Workspace -> AgentTask -> AgentRun (short transaction). Every
  * mutating step re-reads state after locking.
@@ -56,6 +72,7 @@ public class AgentCallbackService {
 
     private static final String RESOURCE_TASK = "AGENT_TASK";
     private static final String RESOURCE_RUN = "AGENT_RUN";
+    private static final String RESOURCE_DECISION = "AI_DECISION";
     private static final int MAX_USAGE_ITEMS = 200;
     private static final int MAX_STEPS = 200;
     private static final int MAX_PROPOSALS = 50;
@@ -76,6 +93,9 @@ public class AgentCallbackService {
     private final AgentRunStepRepository stepRepository;
     private final AgentVersionRepository versionRepository;
     private final ModelUsageRecordRepository usageRepository;
+    private final ActionPolicyRepository actionPolicyRepository;
+    private final AiDecisionRepository decisionRepository;
+    private final AiDecisionEventRepository decisionEventRepository;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
 
@@ -87,6 +107,9 @@ public class AgentCallbackService {
             AgentRunStepRepository stepRepository,
             AgentVersionRepository versionRepository,
             ModelUsageRecordRepository usageRepository,
+            ActionPolicyRepository actionPolicyRepository,
+            AiDecisionRepository decisionRepository,
+            AiDecisionEventRepository decisionEventRepository,
             Clock clock,
             PlatformTransactionManager transactionManager
     ) {
@@ -97,6 +120,9 @@ public class AgentCallbackService {
         this.stepRepository = stepRepository;
         this.versionRepository = versionRepository;
         this.usageRepository = usageRepository;
+        this.actionPolicyRepository = actionPolicyRepository;
+        this.decisionRepository = decisionRepository;
+        this.decisionEventRepository = decisionEventRepository;
         this.clock = clock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
@@ -181,10 +207,23 @@ public class AgentCallbackService {
 
     private record ValidatedProposal(
             String actionType,
-            int objectiveLength,
-            boolean hasBudgetImpact,
+            String objective,
+            Map<String, Object> target,
+            Map<String, Object> params,
+            Map<String, Object> budgetImpact,
+            Map<String, Object> expectedImpact,
             Double confidence
     ) {
+        int objectiveLength() {
+            return objective.length();
+        }
+
+        boolean hasBudgetImpact() {
+            return budgetImpact != null;
+        }
+    }
+
+    private record ProposalOutcome(int created, int duplicate, int rejected) {
     }
 
     private record Validated(
@@ -227,7 +266,7 @@ public class AgentCallbackService {
                 // where the replay status differs from the stored terminal run status; the
                 // duplicate response mirrors the stored outcome (schemaValid=false).
                 Boolean duplicateSchemaValid = isSchemaInvalidReplay(run, validated.status()) ? Boolean.FALSE : null;
-                return body(run, task, true, duplicateSchemaValid);
+                return body(run, task, true, duplicateSchemaValid, null);
             }
             throw new AgentRunStateConflictException();
         }
@@ -247,8 +286,6 @@ public class AgentCallbackService {
             completionSum += item.completionTokens();
         }
 
-        appendSteps(run, task, validated, now);
-
         boolean schemaFailed = false;
         Boolean schemaValid = null;
         if (validated.status() == CallbackStatus.SUCCEEDED) {
@@ -264,6 +301,11 @@ public class AgentCallbackService {
                 }
             }
         }
+
+        appendSteps(run, task, validated, now);
+        // 4.8.7: schema-valid SUCCEEDED proposals become immutable Decision records;
+        // proposal steps are appended after the payload steps (stable step order).
+        ProposalOutcome proposals = processProposals(run, task, validated, schemaFailed, now);
 
         // Usage aggregate (tokens; cost 0 = UNPRICED); gateway counters are preserved.
         run.applyUsage(promptSum, completionSum, ZERO_COST, run.getCostCurrency(), now);
@@ -318,7 +360,7 @@ public class AgentCallbackService {
             auditConflict(task, run, validated);
         }
         runRepository.saveAndFlush(run);
-        return body(run, task, false, schemaFailed ? Boolean.FALSE : schemaValid);
+        return body(run, task, false, schemaFailed ? Boolean.FALSE : schemaValid, proposals);
     }
 
     private void appendSteps(AgentRun run, AgentTask task, Validated validated, Instant now) {
@@ -344,11 +386,36 @@ public class AgentCallbackService {
             step.complete(item.status(), null, detail, item.errorCode(), now);
             stepRepository.save(step);
         }
+    }
+
+    /**
+     * 4.8.7 proposals -> Decisions. Shape validation already happened (a bad shape
+     * rejects the whole callback with 400 before any side effect). Here each
+     * proposal is classified server-side:
+     *  - run not SUCCEEDED or output schema invalid -> step only, outcome SKIPPED;
+     *  - action_type not in action_policies (or DISABLED) -> outcome POLICY_REJECTED,
+     *    audit AI_DECISION_PROPOSAL_REJECTED, no Decision;
+     *  - dedupe_key already exists -> outcome DUPLICATE (idempotent, no new row);
+     *  - otherwise an immutable Decision is created (origin AI, server risk/class/
+     *    approval requirement from the policy, digest bound to the action) with a
+     *    CREATED history event and audit AI_DECISION_CREATED.
+     */
+    private ProposalOutcome processProposals(
+            AgentRun run, AgentTask task, Validated validated, boolean schemaFailed, Instant now) {
+        if (validated.proposals().isEmpty()) {
+            return new ProposalOutcome(0, 0, 0);
+        }
+        int index = stepRepository.findTopByRunIdOrderByStepIndexDesc(run.getId())
+                .map(AgentRunStep::getStepIndex)
+                .orElse(0);
+        boolean convertible = validated.status() == CallbackStatus.SUCCEEDED && !schemaFailed;
+        int created = 0;
+        int duplicate = 0;
+        int rejected = 0;
+        int proposalIndex = 0;
         for (ValidatedProposal proposal : validated.proposals()) {
+            proposalIndex++;
             index++;
-            AgentRunStep step = AgentRunStep.start(
-                    run.getWorkspaceId(), task.getId(), run.getId(), index,
-                    AgentRunStep.StepType.VALIDATION, null, null, null, "PROPOSAL", now);
             Map<String, Object> detail = new LinkedHashMap<>();
             detail.put("source", "CALLBACK");
             detail.put("kind", "PROPOSAL");
@@ -358,8 +425,187 @@ public class AgentCallbackService {
             if (proposal.confidence() != null) {
                 detail.put("confidence", proposal.confidence());
             }
+            String outcome;
+            String decisionId = null;
+            String code = null;
+            if (!convertible) {
+                outcome = "SKIPPED";
+                code = schemaFailed ? "SCHEMA_INVALID" : "RUN_NOT_SUCCEEDED";
+            } else {
+                ActionPolicy policy = actionPolicyRepository.findById(proposal.actionType())
+                        .filter(candidate -> candidate.getStatus() == ActionPolicy.Status.ACTIVE)
+                        .orElse(null);
+                if (policy == null) {
+                    outcome = "POLICY_REJECTED";
+                    code = "AI_DECISION_ACTION_NOT_ALLOWED";
+                    rejected++;
+                    auditLogService.recordSuccess(task.getRequestedBy(), run.getWorkspaceId(),
+                            "AI_DECISION_PROPOSAL_REJECTED", RESOURCE_RUN, run.getId().toString(),
+                            AiAudit.metadata(
+                                    "taskId", task.getId().toString(),
+                                    "runId", run.getId().toString(),
+                                    "code", code,
+                                    "actionType", proposal.actionType(),
+                                    "trigger", "CALLBACK"));
+                } else {
+                    String dedupeKey = decisionDedupeKey(task, run, proposalIndex, proposal);
+                    AiDecision existing = decisionRepository
+                            .findByWorkspaceIdAndDedupeKey(run.getWorkspaceId(), dedupeKey)
+                            .orElse(null);
+                    if (existing != null) {
+                        outcome = "DUPLICATE";
+                        duplicate++;
+                        decisionId = existing.getId().toString();
+                    } else {
+                        AiDecision decision = createDecision(task, run, proposal, policy, dedupeKey, validated, now);
+                        decisionRepository.saveAndFlush(decision);
+                        decisionEventRepository.save(AiDecisionEvent.append(
+                                run.getWorkspaceId(), decision.getId(), AiDecisionEvent.EventType.CREATED,
+                                null, AiDecision.Status.PROPOSED, AiDecisionEvent.ActorType.SYSTEM,
+                                task.getRequestedBy(),
+                                AiAudit.metadata(
+                                        "agentTaskId", task.getId().toString(),
+                                        "agentRunId", run.getId().toString(),
+                                        "actionType", proposal.actionType(),
+                                        "operationClass", policy.getOperationClass().name(),
+                                        "riskLevel", decision.getRiskLevel().name(),
+                                        "approvalRequirement", decision.getApprovalRequirement().name(),
+                                        "policyVersion", policy.getPolicyVersion(),
+                                        "actionPayloadDigest", decision.getActionPayloadDigest(),
+                                        "trigger", "CALLBACK"),
+                                now));
+                        run.recordDecision(now);
+                        outcome = "CREATED";
+                        created++;
+                        decisionId = decision.getId().toString();
+                        auditLogService.recordSuccess(task.getRequestedBy(), run.getWorkspaceId(),
+                                "AI_DECISION_CREATED", RESOURCE_DECISION, decision.getId().toString(),
+                                AiAudit.metadata(
+                                        "agentId", task.getAgentId() == null ? null : task.getAgentId().toString(),
+                                        "agentVersionId", run.getAgentVersionId() == null ? null : run.getAgentVersionId().toString(),
+                                        "agentTaskId", task.getId().toString(),
+                                        "agentRunId", run.getId().toString(),
+                                        "actionType", proposal.actionType(),
+                                        "operationClass", policy.getOperationClass().name(),
+                                        "riskLevel", decision.getRiskLevel().name(),
+                                        "approvalRequirement", decision.getApprovalRequirement().name(),
+                                        "policyVersion", policy.getPolicyVersion(),
+                                        "digest", decision.getActionPayloadDigest(),
+                                        "origin", "AI",
+                                        "trigger", "CALLBACK"));
+                    }
+                }
+            }
+            detail.put("outcome", outcome);
+            if (decisionId != null) {
+                detail.put("decisionId", decisionId);
+            }
+            if (code != null) {
+                detail.put("code", code);
+            }
+            AgentRunStep step = AgentRunStep.start(
+                    run.getWorkspaceId(), task.getId(), run.getId(), index,
+                    AgentRunStep.StepType.VALIDATION, null, null, null, "PROPOSAL", now);
             step.complete(AgentRunStep.Status.SUCCEEDED, null, detail, null, now);
             stepRepository.save(step);
+        }
+        return new ProposalOutcome(created, duplicate, rejected);
+    }
+
+    private AiDecision createDecision(
+            AgentTask task, AgentRun run, ValidatedProposal proposal, ActionPolicy policy,
+            String dedupeKey, Validated validated, Instant now) {
+        Map<String, Object> proposedAction = new LinkedHashMap<>();
+        proposedAction.put("action_type", proposal.actionType());
+        if (policy.getToolCode() != null) {
+            proposedAction.put("tool_code", policy.getToolCode());
+        }
+        proposedAction.put("target", new LinkedHashMap<>(proposal.target()));
+        proposedAction.put("params", new LinkedHashMap<>(proposal.params()));
+        if (proposal.budgetImpact() != null) {
+            proposedAction.put("budget_impact", new LinkedHashMap<>(proposal.budgetImpact()));
+        }
+        proposedAction.put("schema_version", "v1");
+
+        Map<String, Object> inputSnapshot = new LinkedHashMap<>();
+        inputSnapshot.put("source", "AGENT_RUN");
+        inputSnapshot.put("agentTaskId", task.getId().toString());
+        inputSnapshot.put("agentRunId", run.getId().toString());
+        inputSnapshot.put("agentVersionId", run.getAgentVersionId() == null ? null : run.getAgentVersionId().toString());
+        inputSnapshot.put("resultDigest", validated.result() == null ? null
+                : JsonHashing.sha256Hex(JsonHashing.canonicalJson(validated.result())));
+        inputSnapshot.put("stepsReported", validated.steps().size());
+        inputSnapshot.put("proposalsReported", validated.proposals().size());
+        inputSnapshot.put("trigger", "CALLBACK");
+
+        Map<String, Object> budgetForDigest = proposal.budgetImpact() == null ? Map.of() : proposal.budgetImpact();
+        String actionPayloadDigest = JsonHashing.sha256Hex(JsonHashing.canonicalJson(Arrays.asList(
+                proposal.actionType(), String.valueOf(policy.getToolCode()),
+                proposal.target(), proposal.params(), budgetForDigest)));
+
+        AiDecisionDraft draft = new AiDecisionDraft(
+                run.getWorkspaceId(),
+                task.getAgentId(),
+                run.getAgentVersionId(),
+                task.getId(),
+                run.getId(),
+                AiDecision.Origin.AI,
+                proposal.objective(),
+                inputSnapshot,
+                null,
+                proposedAction,
+                proposal.expectedImpact() == null ? null : new LinkedHashMap<>(proposal.expectedImpact()),
+                riskLevelOf(policy.getOperationClass()),
+                policy.getOperationClass(),
+                proposal.confidence() == null ? null : BigDecimal.valueOf(proposal.confidence()),
+                policy.isRequiresApproval()
+                        ? AiDecision.ApprovalRequirement.REQUIRED : AiDecision.ApprovalRequirement.NONE,
+                actionPayloadDigest,
+                policy.getPolicyVersion(),
+                task.getRequestedBy(),
+                dedupeKey,
+                null,
+                targetResourceType(proposal.target()),
+                targetResourceId(proposal.target()),
+                task.getRequestedBy());
+        return AiDecision.create(draft, now);
+    }
+
+    private static String decisionDedupeKey(
+            AgentTask task, AgentRun run, int proposalIndex, ValidatedProposal proposal) {
+        return JsonHashing.sha256Hex(JsonHashing.canonicalJson(Arrays.asList(
+                task.getId().toString(), run.getId().toString(), proposalIndex,
+                proposal.actionType(), proposal.target(), proposal.params())));
+    }
+
+    private static RiskLevel riskLevelOf(OperationClass operationClass) {
+        return switch (operationClass) {
+            case READ -> RiskLevel.LOW;
+            case PREPARE -> RiskLevel.LOW;
+            case LOW_RISK_WRITE -> RiskLevel.MEDIUM;
+            case HIGH_RISK_WRITE -> RiskLevel.HIGH;
+            case FINANCIAL_ACTION -> RiskLevel.CRITICAL;
+        };
+    }
+
+    private static String targetResourceType(Map<String, Object> target) {
+        Object value = target.get("resourceType") != null ? target.get("resourceType") : target.get("resource_type");
+        if (value == null) {
+            return null;
+        }
+        String text = value.toString().trim();
+        return text.isEmpty() || text.length() > 40 ? null : text;
+    }
+
+    private static UUID targetResourceId(Map<String, Object> target) {
+        Object value = target.get("resourceId") != null ? target.get("resourceId") : target.get("resource_id");
+        if (value == null) {
+            return null;
+        }
+        try {
+            return UUID.fromString(value.toString());
+        } catch (IllegalArgumentException exception) {
+            return null;
         }
     }
 
@@ -419,7 +665,8 @@ public class AgentCallbackService {
                 && task.getStatus() != AgentTask.Status.CANCELLED;
     }
 
-    private Map<String, Object> body(AgentRun run, AgentTask task, boolean duplicate, Boolean schemaValid) {
+    private Map<String, Object> body(
+            AgentRun run, AgentTask task, boolean duplicate, Boolean schemaValid, ProposalOutcome proposals) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("runId", run.getId().toString());
         body.put("status", run.getStatus().name());
@@ -430,6 +677,11 @@ public class AgentCallbackService {
         }
         if (run.getErrorCode() != null) {
             body.put("errorCode", run.getErrorCode());
+        }
+        if (proposals != null) {
+            body.put("decisionsCreated", proposals.created());
+            body.put("decisionsDuplicate", proposals.duplicate());
+            body.put("decisionsRejected", proposals.rejected());
         }
         return body;
     }
@@ -563,7 +815,13 @@ public class AgentCallbackService {
         if (confidence != null && (confidence < 0.0 || confidence > 1.0)) {
             throw new AgentValidationException("proposal.confidence must be between 0 and 1.");
         }
-        return new ValidatedProposal(actionType, objective.length(), item.budgetImpact() != null, confidence);
+        return new ValidatedProposal(
+                actionType, objective,
+                new LinkedHashMap<>(item.target()),
+                new LinkedHashMap<>(item.params()),
+                item.budgetImpact() == null ? null : new LinkedHashMap<>(item.budgetImpact()),
+                item.expectedImpact() == null ? null : new LinkedHashMap<>(item.expectedImpact()),
+                confidence);
     }
 
     private AgentRunStep.StepType parseStepType(String value) {

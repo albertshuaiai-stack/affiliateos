@@ -5,6 +5,7 @@ import com.affiliateos.backend.ai.application.AiInternalProperties;
 import com.affiliateos.backend.ai.application.ToolGatewayService;
 import com.affiliateos.backend.ai.application.ToolHandler;
 import com.affiliateos.backend.ai.application.ToolHandlerRegistry;
+import com.affiliateos.backend.ai.infrastructure.ActionPolicyRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentApprovalRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentRunRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentRunStepRepository;
@@ -12,6 +13,8 @@ import com.affiliateos.backend.ai.infrastructure.AgentTaskRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentToolRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentVersionRepository;
 import com.affiliateos.backend.ai.infrastructure.AgentVersionToolRepository;
+import com.affiliateos.backend.ai.infrastructure.AiDecisionEventRepository;
+import com.affiliateos.backend.ai.infrastructure.AiDecisionRepository;
 import com.affiliateos.backend.ai.infrastructure.ModelUsageRecordRepository;
 import com.affiliateos.backend.ai.infrastructure.PromptVersionRepository;
 import com.affiliateos.backend.audit.application.AuditLogService;
@@ -50,12 +53,16 @@ public class AiInternalConfiguration {
             AgentRunStepRepository stepRepository,
             AgentVersionRepository versionRepository,
             ModelUsageRecordRepository usageRepository,
+            ActionPolicyRepository actionPolicyRepository,
+            AiDecisionRepository decisionRepository,
+            AiDecisionEventRepository decisionEventRepository,
             Clock clock,
             PlatformTransactionManager transactionManager
     ) {
         return new AgentCallbackService(
                 workspaceLookup, auditLogService, taskRepository, runRepository, stepRepository,
-                versionRepository, usageRepository, clock, transactionManager);
+                versionRepository, usageRepository, actionPolicyRepository, decisionRepository,
+                decisionEventRepository, clock, transactionManager);
     }
 
     @Bean

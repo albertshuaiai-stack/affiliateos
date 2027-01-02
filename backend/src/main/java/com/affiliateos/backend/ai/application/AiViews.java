@@ -7,6 +7,8 @@ import com.affiliateos.backend.ai.domain.AgentRunStep;
 import com.affiliateos.backend.ai.domain.AgentTask;
 import com.affiliateos.backend.ai.domain.AgentTool;
 import com.affiliateos.backend.ai.domain.AgentVersion;
+import com.affiliateos.backend.ai.domain.AiDecision;
+import com.affiliateos.backend.ai.domain.AiDecisionEvent;
 import com.affiliateos.backend.ai.domain.PromptVersion;
 
 import java.math.BigDecimal;
@@ -288,5 +290,117 @@ public final class AiViews {
     }
 
     public record TaskCreated(TaskView task, boolean created) {
+    }
+
+    // ------------------------------------------------------------- decisions (4.8.7)
+
+    /**
+     * Decision list/summary view (Decision domain: ai:approve only). Deliberately
+     * omits analysisSummary / expectedImpact / proposedAction / executionResult /
+     * actualPerformance / evaluationResult (detail only, design §5.4).
+     */
+    public record DecisionSummary(
+            UUID id,
+            UUID agentTaskId,
+            UUID agentRunId,
+            UUID agentId,
+            UUID agentVersionId,
+            String origin,
+            String objective,
+            String actionType,
+            String operationClass,
+            String riskLevel,
+            String approvalRequirement,
+            String approvalStatus,
+            String executionStatus,
+            String status,
+            String policyVersion,
+            String targetResourceType,
+            UUID targetResourceId,
+            BigDecimal confidence,
+            Instant createdAt,
+            Instant updatedAt
+    ) {
+        public static DecisionSummary from(AiDecision decision) {
+            return new DecisionSummary(
+                    decision.getId(), decision.getAgentTaskId(), decision.getAgentRunId(),
+                    decision.getAgentId(), decision.getAgentVersionId(), decision.getOrigin().name(),
+                    decision.getObjective(), actionTypeOf(decision),
+                    decision.getOperationClass().name(), decision.getRiskLevel().name(),
+                    decision.getApprovalRequirement().name(), decision.getApprovalStatus().name(),
+                    decision.getExecutionStatus().name(), decision.getStatus().name(),
+                    decision.getPolicyVersion(), decision.getTargetResourceType(),
+                    decision.getTargetResourceId(), decision.getConfidence(),
+                    decision.getCreatedAt(), decision.getUpdatedAt());
+        }
+    }
+
+    /** Decision detail view (ai:approve only; all read models are redacted server-side data). */
+    public record DecisionDetail(
+            DecisionSummary summary,
+            Map<String, Object> inputSnapshot,
+            String analysisSummary,
+            Map<String, Object> proposedAction,
+            Map<String, Object> expectedImpact,
+            Map<String, Object> budgetImpact,
+            String actionPayloadDigest,
+            String policyVersion,
+            UUID approvalId,
+            UUID actorUserId,
+            UUID createdBy,
+            String executionRef,
+            Map<String, Object> executionResult,
+            Instant verifiedAt,
+            String verificationResult,
+            Map<String, Object> actualPerformance,
+            Map<String, Object> evaluationResult,
+            UUID supersededByDecisionId,
+            Instant evaluationDueAt
+    ) {
+        public static DecisionDetail from(AiDecision decision) {
+            Object budget = decision.getProposedAction() == null ? null
+                    : decision.getProposedAction().get("budget_impact");
+            return new DecisionDetail(
+                    DecisionSummary.from(decision), decision.getInputSnapshot(), decision.getAnalysisSummary(),
+                    decision.getProposedAction(), decision.getExpectedImpact(),
+                    budget instanceof Map<?, ?> map ? castMap(map) : null,
+                    decision.getActionPayloadDigest(), decision.getPolicyVersion(),
+                    decision.getApprovalId(), decision.getActorUserId(), decision.getCreatedBy(),
+                    decision.getExecutionRef(), decision.getExecutionResult(), decision.getVerifiedAt(),
+                    decision.getVerificationResult() == null ? null : decision.getVerificationResult().name(),
+                    decision.getActualPerformance(), decision.getEvaluationResult(),
+                    decision.getSupersededByDecisionId(), decision.getEvaluationDueAt());
+        }
+    }
+
+    public record DecisionEventView(
+            UUID id,
+            String eventType,
+            String fromStatus,
+            String toStatus,
+            String actorType,
+            UUID actorId,
+            Map<String, Object> detail,
+            Instant createdAt
+    ) {
+        public static DecisionEventView from(AiDecisionEvent event) {
+            return new DecisionEventView(
+                    event.getId(), event.getEventType().name(), event.getFromStatus(), event.getToStatus(),
+                    event.getActorType().name(), event.getActorId(), event.getDetail(), event.getCreatedAt());
+        }
+    }
+
+    private static String actionTypeOf(AiDecision decision) {
+        Map<String, Object> proposedAction = decision.getProposedAction();
+        if (proposedAction == null) {
+            return null;
+        }
+        Object value = proposedAction.get("action_type");
+        return value == null ? null : value.toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> castMap(Map<?, ?> map) {
+        return (Map<String, Object>) map;
     }
 }

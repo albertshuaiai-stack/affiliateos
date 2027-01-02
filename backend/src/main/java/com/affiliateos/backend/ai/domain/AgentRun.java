@@ -209,6 +209,13 @@ public class AgentRun {
         this.updatedAt = now;
     }
 
+    /** Count a Decision created from a callback proposal (4.8.7). */
+    public void recordDecision(Instant now) {
+        requireRunning("record a decision");
+        this.decisionCount += 1;
+        this.updatedAt = now;
+    }
+
     /**
      * 4.8.5 callback usage aggregate: tokens and cost only. The tool/approval/decision
      * counters are owned by the tool gateway and must never be reset by a callback.

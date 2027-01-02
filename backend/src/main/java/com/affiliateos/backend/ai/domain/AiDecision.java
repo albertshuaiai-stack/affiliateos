@@ -293,6 +293,35 @@ public class AiDecision {
         this.updatedAt = now;
     }
 
+    /**
+     * 4.8.7 Phase B record-level human acceptance (no approval row is created and
+     * nothing is executed): allowed from PROPOSED only; a decision whose policy
+     * requires approval records approvalStatus APPROVED. Execution, verification
+     * and evaluation stay in Phase C.
+     */
+    public void recordAcceptance(Instant now) {
+        if (status != Status.PROPOSED) {
+            throw new IllegalStateException("Decision cannot be accepted in status " + status);
+        }
+        if (approvalRequirement == ApprovalRequirement.REQUIRED) {
+            this.approvalStatus = ApprovalStatus.APPROVED;
+        }
+        this.status = Status.APPROVED;
+        this.updatedAt = now;
+    }
+
+    /** 4.8.7 Phase B record-level human rejection (from PROPOSED only; nothing is executed). */
+    public void recordRejection(Instant now) {
+        if (status != Status.PROPOSED) {
+            throw new IllegalStateException("Decision cannot be rejected in status " + status);
+        }
+        if (approvalRequirement == ApprovalRequirement.REQUIRED) {
+            this.approvalStatus = ApprovalStatus.REJECTED;
+        }
+        this.status = Status.REJECTED;
+        this.updatedAt = now;
+    }
+
     public void startExecution(Instant now) {
         requireStatus(Status.APPROVED, "start execution");
         this.status = Status.EXECUTING;

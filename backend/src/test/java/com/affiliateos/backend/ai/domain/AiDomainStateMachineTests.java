@@ -431,6 +431,49 @@ class AiDomainStateMachineTests {
                 AiDecision.ApprovalRequirement.REQUIRED, SHA, "v1", USER, SHA, null, "CAMPAIGN", null, USER), T0));
     }
 
+    @Test
+    void decisionRecordAcceptanceAndRejectionAreRecordOnlyTransitions() {
+        AiDecision required = AiDecision.create(new AiDecisionDraft(
+                WS, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                AiDecision.Origin.AI, "objective", Map.of(), null,
+                Map.of("action_type", "campaign.budget.update"), null,
+                RiskLevel.CRITICAL, OperationClass.FINANCIAL_ACTION, new BigDecimal("0.9"),
+                AiDecision.ApprovalRequirement.REQUIRED, SHA, "v1", USER, SHA, null, "CAMPAIGN", null, USER), T0);
+        assertEquals(AiDecision.Status.PROPOSED, required.getStatus());
+        assertEquals(AiDecision.ApprovalStatus.PENDING, required.getApprovalStatus());
+        assertEquals(AiDecision.ExecutionStatus.NOT_STARTED, required.getExecutionStatus());
+
+        required.recordAcceptance(T0);
+        assertEquals(AiDecision.Status.APPROVED, required.getStatus());
+        assertEquals(AiDecision.ApprovalStatus.APPROVED, required.getApprovalStatus(),
+                "record-level acceptance records the approval status without an approval row");
+        assertEquals(AiDecision.ExecutionStatus.NOT_STARTED, required.getExecutionStatus(), "nothing is executed");
+        assertThrows(IllegalStateException.class, () -> required.recordAcceptance(T0));
+        assertThrows(IllegalStateException.class, () -> required.recordRejection(T0));
+
+        AiDecision rejected = AiDecision.create(new AiDecisionDraft(
+                WS, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                AiDecision.Origin.AI, "objective", Map.of(), null,
+                Map.of("action_type", "campaign.budget.update"), null,
+                RiskLevel.CRITICAL, OperationClass.FINANCIAL_ACTION, null,
+                AiDecision.ApprovalRequirement.REQUIRED, SHA, "v1", USER, SHA, null, "CAMPAIGN", null, USER), T0);
+        rejected.recordRejection(T0);
+        assertEquals(AiDecision.Status.REJECTED, rejected.getStatus());
+        assertEquals(AiDecision.ApprovalStatus.REJECTED, rejected.getApprovalStatus());
+        assertThrows(IllegalStateException.class, () -> rejected.recordRejection(T0));
+        assertThrows(IllegalStateException.class, () -> rejected.recordAcceptance(T0));
+
+        AiDecision prepare = AiDecision.create(new AiDecisionDraft(
+                WS, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(),
+                AiDecision.Origin.AI, "objective", Map.of(), null,
+                Map.of("action_type", "content.create_draft_version"), null,
+                RiskLevel.LOW, OperationClass.PREPARE, null,
+                AiDecision.ApprovalRequirement.NONE, SHA, "v1", USER, SHA, null, null, null, USER), T0);
+        prepare.recordAcceptance(T0);
+        assertEquals(AiDecision.Status.APPROVED, prepare.getStatus());
+        assertEquals(AiDecision.ApprovalStatus.NOT_REQUIRED, prepare.getApprovalStatus());
+    }
+
     // ------------------------------------------------------------ pricing
 
     @Test

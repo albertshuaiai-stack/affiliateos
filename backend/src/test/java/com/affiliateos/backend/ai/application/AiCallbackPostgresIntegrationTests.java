@@ -203,7 +203,7 @@ class AiCallbackPostgresIntegrationTests {
         String body = callbackBody("SUCCEEDED", "{\"other\":1}", null,
                 "[{\"provider\":\"mock\",\"model\":\"gpt-test\",\"promptTokens\":10,\"completionTokens\":5,\"totalTokens\":15}]",
                 "[{\"stepIndex\":1,\"stepType\":\"MODEL_CALL\",\"status\":\"SUCCEEDED\",\"name\":\"gpt-test\"}]",
-                "[]");
+                "[{\"actionType\":\"campaign.budget.update\",\"target\":{},\"params\":{},\"objective\":\"x\"}]");
 
         MvcResult result = call(seed.runId(), body).andExpect(status().isOk()).andReturn();
         Map<String, Object> response = parse(result);
@@ -211,6 +211,9 @@ class AiCallbackPostgresIntegrationTests {
         assertEquals("FAILED", response.get("taskStatus"));
         assertEquals("SCHEMA_INVALID", response.get("errorCode"));
         assertEquals(Boolean.FALSE, response.get("schemaValid"));
+        // 4.8.7: a schema-invalid run never converts proposals into Decisions.
+        assertEquals(0, ((Number) response.get("decisionsCreated")).intValue());
+        assertEquals(0, count("SELECT COUNT(*) FROM ai_decisions WHERE workspace_id = ?", seed.workspaceId()));
 
         Map<String, Object> run = jdbc.queryForMap(
                 "SELECT status, error_code, result::text AS result, tokens_total FROM agent_runs WHERE id = ?", seed.runId());
@@ -221,8 +224,15 @@ class AiCallbackPostgresIntegrationTests {
         assertEquals("FAILED", jdbc.queryForObject("SELECT status FROM agent_tasks WHERE id = ?", String.class, seed.taskId()));
         assertEquals("SCHEMA_INVALID", jdbc.queryForObject("SELECT failure_code FROM agent_tasks WHERE id = ?", String.class, seed.taskId()));
         assertEquals(1, count("SELECT COUNT(*) FROM model_usage_records WHERE run_id = ?", seed.runId()));
-        assertEquals(1, count("SELECT COUNT(*) FROM agent_run_steps WHERE run_id = ?", seed.runId()));
+        assertEquals(2, count("SELECT COUNT(*) FROM agent_run_steps WHERE run_id = ?", seed.runId()),
+                "payload MODEL_CALL step + skipped PROPOSAL step");
+        String proposalDetail = jdbc.queryForObject(
+                "SELECT detail::text FROM agent_run_steps WHERE run_id = ? AND name = 'PROPOSAL'",
+                String.class, seed.runId());
+        assertTrue(proposalDetail.contains("SKIPPED"));
+        assertTrue(proposalDetail.contains("SCHEMA_INVALID"));
         assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_TASK_FAILED'", seed.workspaceId()));
+        assertEquals(0, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AI_DECISION_CREATED'", seed.workspaceId()));
 
         // P2-1: replaying the same SUCCEEDED callback after the run became FAILED/SCHEMA_INVALID
         // is an idempotent duplicate (200), not a conflict; nothing is appended twice.
@@ -232,8 +242,9 @@ class AiCallbackPostgresIntegrationTests {
         assertEquals(Boolean.FALSE, replayBody.get("schemaValid"));
         assertEquals("SCHEMA_INVALID", replayBody.get("errorCode"));
         assertEquals(1, count("SELECT COUNT(*) FROM model_usage_records WHERE run_id = ?", seed.runId()));
-        assertEquals(1, count("SELECT COUNT(*) FROM agent_run_steps WHERE run_id = ?", seed.runId()));
+        assertEquals(2, count("SELECT COUNT(*) FROM agent_run_steps WHERE run_id = ?", seed.runId()));
         assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AGENT_TASK_FAILED'", seed.workspaceId()));
+        assertEquals(0, count("SELECT COUNT(*) FROM ai_decisions WHERE workspace_id = ?", seed.workspaceId()));
     }
 
     @Test
@@ -306,7 +317,7 @@ class AiCallbackPostgresIntegrationTests {
     }
 
     @Test
-    void stepsMergeRulesAndProposalsAreRecordedAsStepsWithoutDecision() throws Exception {
+    void stepsMergeRulesAndProposalsCreateDecisionRecords() throws Exception {
         Seed seed = seed();
         // Pre-existing gateway TOOL_CALL step for callId c1.
         jdbc.update("""
@@ -316,17 +327,23 @@ class AiCallbackPostgresIntegrationTests {
                 VALUES (?, ?, ?, 1, 'TOOL_CALL', 'SUCCEEDED', 'analytics.get_overview', 'c1', 'Get Analytics Overview',
                         now(), now())
                 """, seed.workspaceId(), seed.taskId(), seed.runId());
+        UUID campaignId = UUID.randomUUID();
         String body = callbackBody("SUCCEEDED", "{\"summary\":\"ok\"}", null, "[]",
                 "[{\"stepIndex\":1,\"stepType\":\"TOOL_CALL\",\"status\":\"SUCCEEDED\",\"toolCode\":\"analytics.get_overview\","
                         + "\"callId\":\"c1\"},"
                         + "{\"stepIndex\":2,\"stepType\":\"TOOL_CALL\",\"status\":\"SUCCEEDED\",\"toolCode\":\"analytics.get_overview\","
                         + "\"callId\":\"c2\"},"
                         + "{\"stepIndex\":3,\"stepType\":\"MODEL_CALL\",\"status\":\"SUCCEEDED\",\"name\":\"gpt-test\"}]",
-                "[{\"actionType\":\"campaign.budget.update\",\"target\":{\"campaignId\":\"x\"},"
+                "[{\"actionType\":\"campaign.budget.update\",\"target\":{\"resourceType\":\"CAMPAIGN\","
+                        + "\"resourceId\":\"" + campaignId + "\"},"
                         + "\"params\":{\"budget\":1},\"budgetImpact\":{\"amount\":1},\"objective\":\"Optimize budget\","
                         + "\"confidence\":0.9}]");
 
-        call(seed.runId(), body).andExpect(status().isOk());
+        MvcResult result = call(seed.runId(), body).andExpect(status().isOk()).andReturn();
+        Map<String, Object> response = parse(result);
+        assertEquals(1, ((Number) response.get("decisionsCreated")).intValue());
+        assertEquals(0, ((Number) response.get("decisionsDuplicate")).intValue());
+        assertEquals(0, ((Number) response.get("decisionsRejected")).intValue());
 
         assertEquals(4, count("SELECT COUNT(*) FROM agent_run_steps WHERE run_id = ?", seed.runId()),
                 "existing c1 step is skipped; c2 + MODEL_CALL + PROPOSAL are appended");
@@ -337,9 +354,85 @@ class AiCallbackPostgresIntegrationTests {
         String detail = jdbc.queryForObject(
                 "SELECT detail::text FROM agent_run_steps WHERE run_id = ? AND name = 'PROPOSAL'", String.class, seed.runId());
         assertTrue(detail.contains("campaign.budget.update"));
+        assertTrue(detail.contains("CREATED"));
         assertTrue(!detail.contains("budget\":1") || detail.contains("hasBudgetImpact"));
-        // Proposals never create Decisions in 4.8.5.
-        assertEquals(0, count("SELECT COUNT(*) FROM ai_decisions WHERE workspace_id = ?", seed.workspaceId()));
+
+        // 4.8.7: exactly one immutable Decision (server-classified from action_policies).
+        assertEquals(1, count("SELECT COUNT(*) FROM ai_decisions WHERE workspace_id = ?", seed.workspaceId()));
+        Map<String, Object> decision = jdbc.queryForMap(
+                "SELECT id, origin, status, operation_class, risk_level, approval_requirement, approval_status, "
+                        + "execution_status, policy_version, action_payload_digest, dedupe_key, actor_user_id, "
+                        + "created_by, agent_task_id, agent_run_id, agent_id, agent_version_id, "
+                        + "proposed_action::text AS proposed_action, target_resource_type, target_resource_id, "
+                        + "input_snapshot::text AS input_snapshot, objective FROM ai_decisions WHERE workspace_id = ?",
+                seed.workspaceId());
+        assertEquals("AI", decision.get("origin"));
+        assertEquals("PROPOSED", decision.get("status"));
+        assertEquals("FINANCIAL_ACTION", decision.get("operation_class"));
+        assertEquals("CRITICAL", decision.get("risk_level"), "FINANCIAL_ACTION maps to CRITICAL risk");
+        assertEquals("REQUIRED", decision.get("approval_requirement"));
+        assertEquals("PENDING", decision.get("approval_status"), "Phase B records the requirement, no approval row");
+        assertEquals("NOT_STARTED", decision.get("execution_status"));
+        assertEquals("v1", decision.get("policy_version"));
+        assertEquals(64, String.valueOf(decision.get("action_payload_digest")).length());
+        assertEquals(64, String.valueOf(decision.get("dedupe_key")).length());
+        assertEquals(seed.userId().toString(), decision.get("actor_user_id").toString());
+        assertEquals(seed.taskId().toString(), decision.get("agent_task_id").toString());
+        assertEquals(seed.runId().toString(), decision.get("agent_run_id").toString());
+        assertEquals(seed.agentId().toString(), decision.get("agent_id").toString());
+        assertEquals(seed.versionId().toString(), decision.get("agent_version_id").toString());
+        assertTrue(String.valueOf(decision.get("proposed_action")).contains("campaign.budget.update"));
+        assertTrue(String.valueOf(decision.get("proposed_action")).contains("campaign.update_budget"));
+        assertEquals("CAMPAIGN", decision.get("target_resource_type"));
+        assertEquals(campaignId.toString(), decision.get("target_resource_id").toString());
+        assertTrue(String.valueOf(decision.get("input_snapshot")).contains("resultDigest"));
+        assertEquals("Optimize budget", decision.get("objective"));
+        assertTrue(detail.contains(decision.get("id").toString()));
+        // Decision history + audit + run counter.
+        assertEquals(1, count("SELECT COUNT(*) FROM ai_decision_events WHERE decision_id = ? AND event_type = 'CREATED'",
+                UUID.fromString(decision.get("id").toString())));
+        assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AI_DECISION_CREATED'", seed.workspaceId()));
+        assertEquals(1, count("SELECT decision_count FROM agent_runs WHERE id = ?", seed.runId()));
+        assertEquals(0, count("SELECT COUNT(*) FROM agent_approvals WHERE workspace_id = ?", seed.workspaceId()),
+                "Phase B never creates approval rows");
+        // Duplicate callback: idempotent, no second Decision/step/audit/event.
+        MvcResult replay = call(seed.runId(), body).andExpect(status().isOk()).andReturn();
+        assertEquals(Boolean.TRUE, parse(replay).get("duplicate"));
+        assertEquals(1, count("SELECT COUNT(*) FROM ai_decisions WHERE workspace_id = ?", seed.workspaceId()));
+        assertEquals(1, count("SELECT COUNT(*) FROM ai_decision_events WHERE workspace_id = ?", seed.workspaceId()));
+        assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AI_DECISION_CREATED'", seed.workspaceId()));
+        assertEquals(4, count("SELECT COUNT(*) FROM agent_run_steps WHERE run_id = ?", seed.runId()));
+        assertEquals(1, count("SELECT decision_count FROM agent_runs WHERE id = ?", seed.runId()));
+    }
+
+    @Test
+    void unregisteredProposalActionIsRejectedPerProposalWithoutDecision() throws Exception {
+        Seed seed = seed();
+        String body = callbackBody("SUCCEEDED", "{\"summary\":\"ok\"}", null, "[]", "[]",
+                "[{\"actionType\":\"campaign.budget.update\",\"target\":{},\"params\":{\"budget\":1},"
+                        + "\"objective\":\"valid proposal\"},"
+                        + "{\"actionType\":\"campaign.unknown.action\",\"target\":{},\"params\":{},\"objective\":\"unknown\"}]");
+
+        MvcResult result = call(seed.runId(), body).andExpect(status().isOk()).andReturn();
+        Map<String, Object> response = parse(result);
+        assertEquals("SUCCEEDED", response.get("status"));
+        assertEquals(1, ((Number) response.get("decisionsCreated")).intValue());
+        assertEquals(1, ((Number) response.get("decisionsRejected")).intValue());
+
+        // Only the registered action becomes a Decision.
+        assertEquals(1, count("SELECT COUNT(*) FROM ai_decisions WHERE workspace_id = ?", seed.workspaceId()));
+        assertEquals(1, count("SELECT COUNT(*) FROM ai_decisions WHERE workspace_id = ? AND proposed_action->>'action_type' = 'campaign.budget.update'", seed.workspaceId()));
+        assertEquals(0, count("SELECT COUNT(*) FROM ai_decisions WHERE workspace_id = ? AND proposed_action->>'action_type' = 'campaign.unknown.action'", seed.workspaceId()));
+        // The unregistered proposal is traced as a POLICY_REJECTED step and audited against the run.
+        assertEquals(2, count("SELECT COUNT(*) FROM agent_run_steps WHERE run_id = ? AND name = 'PROPOSAL'", seed.runId()));
+        assertEquals(1, count("SELECT COUNT(*) FROM agent_run_steps WHERE run_id = ? AND name = 'PROPOSAL' AND detail->>'outcome' = 'POLICY_REJECTED'", seed.runId()));
+        assertEquals(1, count("SELECT COUNT(*) FROM audit_logs WHERE workspace_id = ? AND action = 'AI_DECISION_PROPOSAL_REJECTED'", seed.workspaceId()));
+        String metadata = jdbc.queryForObject(
+                "SELECT metadata::text FROM audit_logs WHERE workspace_id = ? AND action = 'AI_DECISION_PROPOSAL_REJECTED'",
+                String.class, seed.workspaceId());
+        assertTrue(metadata.contains("AI_DECISION_ACTION_NOT_ALLOWED"));
+        assertTrue(metadata.contains("campaign.unknown.action"));
+        assertEquals(1, count("SELECT decision_count FROM agent_runs WHERE id = ?", seed.runId()));
     }
 
     @Test

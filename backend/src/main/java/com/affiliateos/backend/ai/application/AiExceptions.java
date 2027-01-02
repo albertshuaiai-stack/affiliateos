@@ -393,6 +393,72 @@ public final class AiExceptions {
         }
     }
 
+    /** 4.8.7 Decision domain: decision not found (also used for cross-workspace ids). */
+    public static class AiDecisionNotFoundException extends RuntimeException implements ErrorCodeCarrier {
+        public AiDecisionNotFoundException() {
+            super("The decision was not found.");
+        }
+
+        @Override
+        public String code() {
+            return "AI_DECISION_NOT_FOUND";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.NOT_FOUND;
+        }
+
+        @Override
+        public String title() {
+            return "AI decision not found";
+        }
+    }
+
+    /** 4.8.7 Decision domain: status does not allow the requested transition. */
+    public static class InvalidAiDecisionStateException extends RuntimeException implements ErrorCodeCarrier {
+        public InvalidAiDecisionStateException() {
+            super("The decision status does not allow this operation.");
+        }
+
+        @Override
+        public String code() {
+            return "INVALID_AI_DECISION_STATE";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.CONFLICT;
+        }
+
+        @Override
+        public String title() {
+            return "Invalid AI decision state";
+        }
+    }
+
+    /** 4.8.7 Decision domain: four-eyes - the requester cannot accept/reject their own decision. */
+    public static class AiDecisionSelfApprovalException extends RuntimeException implements ErrorCodeCarrier {
+        public AiDecisionSelfApprovalException() {
+            super("The requester cannot accept or reject their own decision.");
+        }
+
+        @Override
+        public String code() {
+            return "AI_DECISION_SELF_APPROVAL_FORBIDDEN";
+        }
+
+        @Override
+        public HttpStatusCode status() {
+            return HttpStatus.FORBIDDEN;
+        }
+
+        @Override
+        public String title() {
+            return "AI decision self-approval forbidden";
+        }
+    }
+
     /** Unexpected handler failure; rendered as a generic 500 (no internals leaked). */
     public static class AgentToolExecutionException extends RuntimeException implements ErrorCodeCarrier {
         public AgentToolExecutionException() {
